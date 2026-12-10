@@ -870,7 +870,7 @@ details[open] summary::after { transform: rotate(180deg); }
   <script>
 "use strict";
 
-const APP_VERSION = "1.0.99";
+const APP_VERSION = "1.1.0";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -2125,7 +2125,7 @@ async function sendToSlideshow() {
     const { auth, db, storage, fsMod, stMod } = await getFirebaseClients();
     const uid = auth.currentUser.uid;
 
-    const metaRef = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "roomMeta", room);
+    const metaRef = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "roomMeta", room);
     const metaSnap = await fsMod.getDoc(metaRef);
 
     if (!metaSnap.exists() || !metaSnap.data().adminHash) {

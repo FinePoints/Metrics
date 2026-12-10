@@ -1455,7 +1455,7 @@
         setConn("Live Sync", "live");
 
         // Listen to roomMeta/OPD1241
-        const metaRef = doc(db, "artifacts", APP_ID, "public", "roomMeta", ROOM_CODE);
+        const metaRef = doc(db, "artifacts", APP_ID, "public", "data", "roomMeta", ROOM_CODE);
         onSnapshot(metaRef, async snap => {
           state.roomAdminHash = snap.exists() ? (snap.data().adminHash || null) : null;
           if (isAdminUnlocked()) {
@@ -1620,7 +1620,7 @@
 
         try {
           const newHash = await hashPassword(newPass);
-          const metaRef = doc(db, "artifacts", APP_ID, "public", "roomMeta", ROOM_CODE);
+          const metaRef = doc(db, "artifacts", APP_ID, "public", "data", "roomMeta", ROOM_CODE);
 
           if (state.roomAdminHash) {
             const curHash = await hashPassword(curPass);
