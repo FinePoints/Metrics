@@ -777,6 +777,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
     /* ---------------- Locked Configuration ---------------- */
+    const APP_VERSION = "1.1.1";
     const APP_ID = "opdslide";
     const ROOM_CODE = "OPD1241";
     const MAX_FILE_BYTES = 15 * 1024 * 1024;
@@ -1718,9 +1719,27 @@
       }
     }
 
+    async function checkForUpdates() {
+      try {
+        const baseUrl = location.href.split("?")[0];
+        const res = await fetch(`${baseUrl}?nocache=${Date.now()}`, { cache: "no-store" });
+        const text = await res.text();
+        const match = /const APP_VERSION\s*=\s*["']([^"']+)["']/.exec(text);
+        if (match && match[1] !== APP_VERSION) {
+          const params = new URLSearchParams(location.search);
+          params.set("v", match[1]);
+          location.replace(`${baseUrl}?${params.toString()}`);
+        }
+      } catch {
+        console.warn("Could not check for updates (offline or network issue).");
+      }
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
       initUI();
       initFirebase();
+      checkForUpdates();
+      setInterval(checkForUpdates, 60 * 60 * 1000);
     });
   </script>
 </body>
