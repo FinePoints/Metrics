@@ -1,0 +1,1718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>OPD1241 Live Slideshow</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <style>
+    :root {
+      --bg: #081220;
+      --surface: #0f1d32;
+      --surface-2: #162844;
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #f3f7fc;
+      --muted: #9bb0cb;
+      --wm-blue: #0071ce;
+      --wm-blue-hover: #005aa6;
+      --wm-yellow: #ffc220;
+      --wm-navy: #002244;
+      --green: #16a34a;
+      --red: #dc2626;
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* App Shell */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Top Bar */
+    .topbar {
+      height: 60px;
+      padding: 0 16px;
+      background: rgba(10, 22, 40, 0.94);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 30;
+      flex-shrink: 0;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--wm-yellow);
+      box-shadow: 0 0 10px rgba(255, 194, 32, 0.7);
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-weight: 800;
+      font-size: 16px;
+      letter-spacing: 0.2px;
+      white-space: nowrap;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border);
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .pill.locked { background: rgba(0, 113, 206, 0.25); border-color: rgba(0, 113, 206, 0.55); color: #9ad1ff; }
+    .pill.live { background: rgba(22, 163, 74, 0.2); border-color: rgba(22, 163, 74, 0.5); color: #86efac; }
+    .pill.warn { background: rgba(255, 194, 32, 0.18); border-color: rgba(255, 194, 32, 0.5); color: #fde68a; }
+    .pill.err { background: rgba(220, 38, 38, 0.22); border-color: rgba(220, 38, 38, 0.55); color: #fca5a5; }
+    .pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+    }
+
+    button, .btn-link {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      border-radius: 8px;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+    }
+    button:hover, .btn-link:hover { background: #1e355a; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--wm-blue); border-color: var(--wm-blue); color: #fff; }
+    .btn-primary:hover { background: var(--wm-blue-hover); }
+    .btn-yellow { background: var(--wm-yellow); border-color: var(--wm-yellow); color: #000; }
+    .btn-yellow:hover { background: #e5ad19; }
+    .btn-green { background: var(--green); border-color: var(--green); color: #fff; }
+    .btn-green:hover { background: #15803d; }
+    .btn-danger { background: rgba(220, 38, 38, 0.18); border-color: rgba(220, 38, 38, 0.5); color: #fca5a5; }
+    .btn-danger:hover { background: rgba(220, 38, 38, 0.32); }
+
+    /* Stage */
+    .stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .slide-img {
+      max-width: 100%;
+      max-height: 100%;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      transition: opacity 0.35s ease;
+    }
+    .slide-img.fading { opacity: 0; }
+
+    /* Slide Caption Overlay */
+    .caption-bar {
+      position: absolute;
+      left: 20px;
+      bottom: 20px;
+      max-width: min(680px, calc(100% - 170px));
+      padding: 10px 16px;
+      border-radius: 10px;
+      background: rgba(8, 18, 32, 0.78);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      z-index: 10;
+    }
+    .caption-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: #fff;
+    }
+    .caption-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Progress Bar */
+    .progress-track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.12);
+      z-index: 15;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--wm-yellow);
+      transition: width 0.2s linear;
+    }
+
+    /* Corner QR Overlay */
+    .corner-qr {
+      position: absolute;
+      right: 18px;
+      bottom: 18px;
+      background: #fff;
+      color: #002244;
+      padding: 8px;
+      border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      z-index: 16;
+      cursor: pointer;
+    }
+    .corner-qr-box { width: 92px; height: 92px; }
+    .corner-qr-label { font-size: 10px; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; }
+
+    /* Welcome Card (0 slides) */
+    .welcome-card {
+      width: min(560px, 92vw);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 24px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      z-index: 12;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .welcome-card h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 800;
+    }
+    .welcome-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.5;
+      max-width: 440px;
+    }
+    .welcome-qr-wrap {
+      background: #fff;
+      padding: 12px;
+      border-radius: 12px;
+      width: 180px;
+      height: 180px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .welcome-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    /* Bottom Playback Bar */
+    .controlbar {
+      height: 58px;
+      padding: 0 16px;
+      background: rgba(10, 22, 40, 0.94);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      z-index: 30;
+      flex-shrink: 0;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .slide-counter {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+      min-width: 58px;
+      text-align: center;
+    }
+    select.ctrl-select {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .toggle-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .toggle-chip input { cursor: pointer; accent-color: var(--wm-yellow); }
+
+    /* Kiosk Mode */
+    body.kiosk-mode .topbar,
+    body.kiosk-mode .controlbar {
+      display: none !important;
+    }
+    body.kiosk-mode.kiosk-idle {
+      cursor: none;
+    }
+    .exit-kiosk-btn {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 90;
+      background: rgba(8, 18, 32, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #fff;
+      padding: 9px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 1;
+      transition: opacity 0.35s ease;
+    }
+    body.kiosk-mode.kiosk-idle .exit-kiosk-btn {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Gallery Drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      z-index: 60;
+    }
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(380px, 92vw);
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      z-index: 65;
+      display: flex;
+      flex-direction: column;
+      box-shadow: -12px 0 40px rgba(0, 0, 0, 0.5);
+    }
+    .drawer-head {
+      padding: 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .drawer-head h2 { margin: 0; font-size: 17px; }
+    .drawer-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .gallery-item {
+      display: flex;
+      gap: 10px;
+      padding: 10px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      align-items: center;
+    }
+    .gallery-item.active { border-color: var(--wm-yellow); }
+    .gallery-thumb {
+      width: 92px;
+      height: 52px;
+      object-fit: cover;
+      border-radius: 6px;
+      background: #000;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .gallery-info {
+      flex: 1;
+      min-width: 0;
+      cursor: pointer;
+    }
+    .gallery-caption {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .gallery-meta {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Modals */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(4px);
+      z-index: 80;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal {
+      width: min(460px, 100%);
+      max-height: 92vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .modal-head h2 { margin: 0; font-size: 18px; }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .field label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .field input[type="text"],
+    .field input[type="password"] {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #091322;
+      color: #fff;
+      font-size: 14px;
+      outline: none;
+    }
+    .field input:focus { border-color: var(--wm-blue); }
+
+    .qr-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 14px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+    }
+    .qr-box-lg {
+      width: 190px;
+      height: 190px;
+      background: #fff;
+      padding: 10px;
+      border-radius: 10px;
+    }
+    .modal-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .modal-row > * { flex: 1; justify-content: center; }
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 2px 0;
+    }
+    .helper-text {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .dropzone {
+      border: 2px dashed rgba(0, 113, 206, 0.6);
+      border-radius: 12px;
+      padding: 24px 16px;
+      text-align: center;
+      background: rgba(0, 113, 206, 0.08);
+      cursor: pointer;
+    }
+    .dropzone.dragover { background: rgba(0, 113, 206, 0.22); border-color: var(--wm-yellow); }
+    .upload-progress {
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+    .upload-progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--wm-yellow);
+      transition: width 0.2s ease;
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 120;
+      padding: 11px 18px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #fff;
+      background: #1e293b;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s, transform 0.25s;
+    }
+    #toast.show { opacity: 1; }
+    #toast.ok { background: var(--green); }
+    #toast.err { background: var(--red); }
+
+    @media (max-width: 720px) {
+      .brand-title { display: none; }
+      .caption-bar { left: 10px; bottom: 10px; max-width: calc(100% - 20px); }
+      .corner-qr { display: none !important; }
+      .controlbar { height: auto; padding: 8px 10px; flex-wrap: wrap; justify-content: center; }
+    }
+  </style>
+</head>
+<body>
+  <div id="toast" role="alert"></div>
+
+  <button id="exitKioskBtn" class="exit-kiosk-btn" hidden>Exit Kiosk (ESC)</button>
+
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span class="brand-title">OPD Live Slideshow</span>
+        <span class="pill locked" title="Locked to room OPD1241">🔒 OPD1241</span>
+        <span id="connPill" class="pill warn"><span class="pill-dot"></span><span id="connText">Connecting…</span></span>
+      </div>
+
+      <div class="topbar-actions">
+        <a href="index.html" class="btn-link" title="Back to Slide Metrics">← Slide Metrics</a>
+        <button id="galleryBtn" type="button">Gallery (<span id="galleryCount">0</span>)</button>
+        <button id="uploadOpenBtn" type="button" class="btn-primary" hidden>+ Upload</button>
+        <button id="adminStateBtn" type="button">Admin Unlock</button>
+        <button id="adminQrBtn" type="button">Admin QR</button>
+        <button id="kioskBtn" type="button" class="btn-yellow">Kiosk</button>
+      </div>
+    </header>
+
+    <!-- Main Stage -->
+    <main class="stage" id="stage">
+      <img id="slideImg" class="slide-img" alt="Slideshow display" hidden>
+
+      <div id="captionBar" class="caption-bar" hidden>
+        <div id="captionTitle" class="caption-title"></div>
+        <div id="captionSub" class="caption-sub"></div>
+      </div>
+
+      <div id="cornerQr" class="corner-qr" hidden title="Scan to upload or manage slides">
+        <div id="cornerQrBox" class="corner-qr-box"></div>
+        <div class="corner-qr-label">Admin QR</div>
+      </div>
+
+      <div id="welcomeCard" class="welcome-card">
+        <span class="pill locked">🔒 Locked Room: OPD1241</span>
+        <h1>Ready for Live Slides</h1>
+        <p>Send slides directly from <strong>Slide Metrics</strong> or scan the Admin QR code below to upload photos from your phone. New and updated slides appear automatically.</p>
+        <div id="welcomeQrBox" class="welcome-qr-wrap"></div>
+        <div class="welcome-actions">
+          <button id="welcomeKioskBtn" type="button" class="btn-yellow">Launch Kiosk Mode</button>
+          <button id="welcomeAdminBtn" type="button" class="btn-primary">Admin Password &amp; Upload</button>
+          <a href="index.html" class="btn-link">Open Slide Metrics</a>
+        </div>
+      </div>
+
+      <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+    </main>
+
+    <!-- Bottom Playback Bar -->
+    <footer class="controlbar">
+      <div class="ctrl-group">
+        <button id="prevBtn" type="button">◀ Prev</button>
+        <button id="playPauseBtn" type="button" class="btn-primary">Pause</button>
+        <button id="nextBtn" type="button">Next ▶</button>
+        <span id="slideCounter" class="slide-counter">0 / 0</span>
+      </div>
+
+      <div class="ctrl-group">
+        <select id="durationSelect" class="ctrl-select" aria-label="Slide duration">
+          <option value="5000">5 sec</option>
+          <option value="8000" selected>8 sec</option>
+          <option value="12000">12 sec</option>
+          <option value="20000">20 sec</option>
+          <option value="30000">30 sec</option>
+        </select>
+
+        <label class="toggle-chip">
+          <input type="checkbox" id="autoJumpToggle" checked>
+          Auto-Jump
+        </label>
+
+        <label class="toggle-chip">
+          <input type="checkbox" id="captionToggle" checked>
+          Captions
+        </label>
+
+        <label class="toggle-chip">
+          <input type="checkbox" id="cornerQrToggle">
+          Corner QR
+        </label>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Gallery Drawer -->
+  <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
+  <aside id="galleryDrawer" class="drawer" hidden>
+    <div class="drawer-head">
+      <h2>Slides in OPD1241 (<span id="drawerCount">0</span>)</h2>
+      <button id="closeDrawerBtn" type="button">Close</button>
+    </div>
+    <div id="drawerList" class="drawer-list"></div>
+  </aside>
+
+  <!-- Admin QR & Password Settings Modal -->
+  <div id="adminQrModal" class="modal-overlay" hidden>
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Admin QR &amp; Password (OPD1241)</h2>
+        <button type="button" data-close-modal="adminQrModal">Close</button>
+      </div>
+
+      <div class="qr-center">
+        <div id="modalQrBox" class="qr-box-lg"></div>
+        <div class="helper-text" style="text-align:center;">
+          Scan with your phone to open the Admin Password Gate for room <strong>OPD1241</strong>.
+        </div>
+        <div class="modal-row" style="width:100%;">
+          <button id="copyAdminLinkBtn" type="button">Copy Admin Link</button>
+          <button id="copyKioskLinkBtn" type="button">Copy Kiosk Link</button>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div id="passwordSetupSection">
+        <div id="passwordStatusText" class="helper-text" style="margin-bottom:10px;">Checking room password status…</div>
+
+        <div class="field" id="currentPassField" hidden>
+          <label for="currentPassInput">Current Admin Password</label>
+          <input type="password" id="currentPassInput" placeholder="Required to change password" autocomplete="off">
+        </div>
+
+        <div class="field" style="margin-top:8px;">
+          <label for="newPassInput" id="newPassLabel">Set Admin Password</label>
+          <input type="password" id="newPassInput" placeholder="Enter new admin password" autocomplete="off">
+        </div>
+
+        <div class="modal-row" style="margin-top:12px;">
+          <button id="savePassBtn" type="button" class="btn-primary">Save Admin Password</button>
+          <button id="lockAdminBtn" type="button" class="btn-danger" hidden>Lock Admin</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Password Gate Modal -->
+  <div id="adminGateModal" class="modal-overlay" hidden>
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Admin Password Gate</h2>
+        <button type="button" data-close-modal="adminGateModal">Display Only</button>
+      </div>
+      <div class="helper-text">
+        Enter the Admin Password for room <strong>OPD1241</strong> to upload or delete slides.
+      </div>
+      <form id="adminGateForm" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="field">
+          <label for="gatePassInput">Admin Password</label>
+          <input type="password" id="gatePassInput" placeholder="Enter admin password" autocomplete="current-password" required>
+        </div>
+        <div id="gateError" class="helper-text" style="color:#fca5a5;" hidden></div>
+        <div class="modal-row">
+          <button type="submit" id="gateSubmitBtn" class="btn-primary">Unlock Admin</button>
+          <button type="button" data-close-modal="adminGateModal">Switch to Display Only</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin Upload Modal -->
+  <div id="uploadModal" class="modal-overlay" hidden>
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Upload Photo to OPD1241</h2>
+        <button type="button" data-close-modal="uploadModal">Close</button>
+      </div>
+
+      <div class="field">
+        <label for="uploadCaptionInput">Caption (Optional)</label>
+        <input type="text" id="uploadCaptionInput" placeholder="e.g. Weekend Team Recognition">
+      </div>
+
+      <div id="dropzone" class="dropzone">
+        <div style="font-size:15px; font-weight:800; margin-bottom:6px;">Tap to Select Photos or Drop Here</div>
+        <div class="helper-text">Images only (JPG, PNG, WebP) · Max 15 MB per photo</div>
+        <input type="file" id="fileInput" accept="image/*" multiple hidden>
+      </div>
+
+      <div id="uploadProgressWrap" hidden>
+        <div id="uploadStatusText" class="helper-text" style="margin-bottom:6px;">Uploading…</div>
+        <div class="upload-progress"><div id="uploadProgressBar" class="upload-progress-bar"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore, doc, getDoc, setDoc, addDoc, deleteDoc,
+      collection, onSnapshot, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import {
+      getStorage, ref as storageRef, uploadBytesResumable,
+      getDownloadURL, deleteObject
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+
+    /* ---------------- Locked Configuration ---------------- */
+    const APP_ID = "opdslide";
+    const ROOM_CODE = "OPD1241";
+    const MAX_FILE_BYTES = 15 * 1024 * 1024;
+    const SESSION_HASH_KEY = `opdslide_admin_hash_${ROOM_CODE}`;
+
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBe-EAaMUmlruFWCiHQLQ3vND_NPOVwwdc",
+      authDomain: "opdslide.firebaseapp.com",
+      projectId: "opdslide",
+      storageBucket: "opdslide.firebasestorage.app",
+      messagingSenderId: "967593619687",
+      appId: "1:967593619687:web:6f336b6f1112d5d0cd7242",
+      measurementId: "G-QN0GH19BD1"
+    };
+
+    /* ---------------- Zero-Dependency Pure-JS SVG QR Code (Byte Mode, ECC M) ---------------- */
+    const QR = (() => {
+      const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
+      let x = 1;
+      for (let i = 0; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; }
+      for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+      const mul = (a, b) => (a && b) ? EXP[LOG[a] + LOG[b]] : 0;
+
+      // Version table for ECC Level M: [totalCodewords, ecPerBlock, numBlocks, alignCenters]
+      const VER = [
+        null,
+        [26, 10, 1, []],
+        [44, 16, 1, [6, 18]],
+        [70, 26, 1, [6, 22]],
+        [100, 18, 2, [6, 26]],
+        [134, 24, 2, [6, 30]],
+        [172, 16, 4, [6, 34]],
+        [196, 18, 4, [6, 22, 38]],
+        [242, 22, 4, [6, 24, 42]],
+        [292, 22, 5, [6, 26, 46]],
+        [346, 26, 5, [6, 28, 50]]
+      ];
+
+      function rsGenPoly(deg) {
+        let poly = [1];
+        for (let i = 0; i < deg; i++) {
+          const next = new Array(poly.length + 1).fill(0);
+          for (let j = 0; j < poly.length; j++) {
+            next[j] ^= poly[j];
+            next[j + 1] ^= mul(poly[j], EXP[i]);
+          }
+          poly = next;
+        }
+        return poly;
+      }
+
+      function rsEncode(data, ecLen) {
+        const gen = rsGenPoly(ecLen);
+        const rem = new Uint8Array(ecLen);
+        for (let i = 0; i < data.length; i++) {
+          const factor = data[i] ^ rem[0];
+          rem.copyWithin(0, 1);
+          rem[ecLen - 1] = 0;
+          for (let j = 0; j < ecLen; j++) rem[j] ^= mul(gen[j + 1], factor);
+        }
+        return rem;
+      }
+
+      function encode(text) {
+        const bytes = new TextEncoder().encode(text);
+        let ver = 0;
+        for (let v = 1; v < VER.length; v++) {
+          const [total, ec, blocks] = VER[v];
+          const dataCap = total - ec * blocks;
+          const headerBits = 4 + (v >= 10 ? 16 : 8);
+          if (Math.ceil((headerBits + bytes.length * 8) / 8) <= dataCap) { ver = v; break; }
+        }
+        if (!ver) throw new Error("QR text too long");
+
+        const [totalCW, ecPerBlock, numBlocks, aligns] = VER[ver];
+        const totalDataCW = totalCW - ecPerBlock * numBlocks;
+
+        // Build bit buffer (Byte mode = 0100)
+        const bits = [];
+        const pushBits = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+        pushBits(0b0100, 4);
+        pushBits(bytes.length, ver >= 10 ? 16 : 8);
+        for (const b of bytes) pushBits(b, 8);
+        const capBits = totalDataCW * 8;
+        pushBits(0, Math.min(4, capBits - bits.length));
+        while (bits.length % 8 !== 0) bits.push(0);
+        const padBytes = [0xec, 0x11];
+        for (let p = 0; bits.length < capBits; p++) pushBits(padBytes[p & 1], 8);
+
+        const dataCW = new Uint8Array(totalDataCW);
+        for (let i = 0; i < totalDataCW; i++) {
+          let b = 0;
+          for (let k = 0; k < 8; k++) b = (b << 1) | bits[i * 8 + k];
+          dataCW[i] = b;
+        }
+
+        // Split blocks & interleave
+        const shortBlocks = numBlocks - (totalDataCW % numBlocks);
+        const shortLen = Math.floor(totalDataCW / numBlocks);
+        const dBlocks = [], eBlocks = [];
+        let offset = 0;
+        for (let b = 0; b < numBlocks; b++) {
+          const len = shortLen + (b >= shortBlocks ? 1 : 0);
+          const slice = dataCW.subarray(offset, offset + len);
+          offset += len;
+          dBlocks.push(slice);
+          eBlocks.push(rsEncode(slice, ecPerBlock));
+        }
+
+        const finalCW = [];
+        const maxDLen = shortLen + (shortBlocks < numBlocks ? 1 : 0);
+        for (let i = 0; i < maxDLen; i++) {
+          for (let b = 0; b < numBlocks; b++) if (i < dBlocks[b].length) finalCW.push(dBlocks[b][i]);
+        }
+        for (let i = 0; i < ecPerBlock; i++) {
+          for (let b = 0; b < numBlocks; b++) finalCW.push(eBlocks[b][i]);
+        }
+
+        // Matrix setup
+        const size = ver * 4 + 17;
+        const mod = Array.from({ length: size }, () => new Int8Array(size)); // 0=empty, 1=white, 2=black
+        const isFunc = Array.from({ length: size }, () => new Uint8Array(size));
+        const setFunc = (r, c, dark) => {
+          if (r >= 0 && r < size && c >= 0 && c < size) {
+            mod[r][c] = dark ? 2 : 1;
+            isFunc[r][c] = 1;
+          }
+        };
+
+        // Finder patterns + separators
+        const drawFinder = (r0, c0) => {
+          for (let dr = -1; dr <= 7; dr++) {
+            for (let dc = -1; dc <= 7; dc++) {
+              const inBox = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+              const dark = inBox && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+              setFunc(r0 + dr, c0 + dc, dark);
+            }
+          }
+        };
+        drawFinder(0, 0);
+        drawFinder(0, size - 7);
+        drawFinder(size - 7, 0);
+
+        // Timing patterns
+        for (let i = 8; i < size - 8; i++) {
+          setFunc(6, i, (i & 1) === 0);
+          setFunc(i, 6, (i & 1) === 0);
+        }
+
+        // Alignment patterns
+        for (const r of aligns) {
+          for (const c of aligns) {
+            if (isFunc[r][c]) continue;
+            for (let dr = -2; dr <= 2; dr++) {
+              for (let dc = -2; dc <= 2; dc++) {
+                const d = Math.max(Math.abs(dr), Math.abs(dc));
+                setFunc(r + dr, c + dc, d !== 1);
+              }
+            }
+          }
+        }
+
+        // Reserve format info + dark module
+        for (let i = 0; i < 9; i++) {
+          if (!isFunc[8][i]) setFunc(8, i, false);
+          if (!isFunc[i][8]) setFunc(i, 8, false);
+        }
+        for (let i = 0; i < 8; i++) {
+          setFunc(8, size - 1 - i, false);
+          setFunc(size - 1 - i, 8, false);
+        }
+        setFunc(size - 8, 8, true);
+
+        // Version info (ver >= 7)
+        if (ver >= 7) {
+          let rem = ver;
+          for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+          const vBits = (ver << 12) | rem;
+          for (let i = 0; i < 18; i++) {
+            const dark = ((vBits >>> i) & 1) === 1;
+            const a = size - 11 + (i % 3), b = Math.floor(i / 3);
+            setFunc(a, b, dark);
+            setFunc(b, a, dark);
+          }
+        }
+
+        // Place data bits with mask 0 ((r + c) % 2 === 0)
+        let bitIdx = 0;
+        const totalBits = finalCW.length * 8;
+        for (let right = size - 1; right >= 1; right -= 2) {
+          if (right === 6) right = 5;
+          const upward = (((right + 1) & 2) === 0);
+          for (let v = 0; v < size; v++) {
+            const r = upward ? size - 1 - v : v;
+            for (let j = 0; j < 2; j++) {
+              const c = right - j;
+              if (isFunc[r][c]) continue;
+              let dark = false;
+              if (bitIdx < totalBits) {
+                dark = ((finalCW[bitIdx >>> 3] >>> (7 - (bitIdx & 7))) & 1) === 1;
+                bitIdx++;
+              }
+              if (((r + c) & 1) === 0) dark = !dark; // Mask 0
+              mod[r][c] = dark ? 2 : 1;
+            }
+          }
+        }
+
+        // Write format info for ECC M (00) + Mask 0 (000) -> 00000
+        const data5 = 0b00000;
+        let rem = data5;
+        for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+        const fmt = ((data5 << 10) | rem) ^ 0x5412;
+        for (let i = 0; i <= 5; i++) setFunc(8, i, ((fmt >>> (14 - i)) & 1) === 1);
+        setFunc(8, 7, ((fmt >>> 8) & 1) === 1);
+        setFunc(8, 8, ((fmt >>> 7) & 1) === 1);
+        setFunc(7, 8, ((fmt >>> 6) & 1) === 1);
+        for (let i = 9; i < 15; i++) setFunc(14 - i, 8, ((fmt >>> (14 - i)) & 1) === 1);
+        for (let i = 0; i < 8; i++) setFunc(8, size - 1 - i, ((fmt >>> i) & 1) === 1);
+        for (let i = 8; i < 15; i++) setFunc(size - 15 + i, 8, ((fmt >>> i) & 1) === 1);
+
+        // Build crisp SVG
+        const quiet = 3;
+        const dim = size + quiet * 2;
+        let path = "";
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (mod[r][c] === 2) path += `M${c + quiet},${r + quiet}h1v1h-1z`;
+          }
+        }
+        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${dim} ${dim}" width="100%" height="100%" shape-rendering="crispEdges"><rect width="${dim}" height="${dim}" fill="#ffffff"/><path d="${path}" fill="#000000"/></svg>`;
+      }
+
+      return { toSvg: encode };
+    })();
+
+    /* ---------------- State ---------------- */
+    const $ = id => document.getElementById(id);
+
+    const state = {
+      photos: [],
+      currentIndex: 0,
+      playing: true,
+      durationMs: 8000,
+      autoJump: true,
+      showCaptions: true,
+      showCornerQr: false,
+      kiosk: false,
+      roomAdminHash: null,
+      unlockedHash: sessionStorage.getItem(SESSION_HASH_KEY) || null,
+      uid: null,
+      knownTimestamps: new Map(),
+      initialSnapshotDone: false
+    };
+
+    let db = null, storage = null, auth = null;
+    let slideTimer = null;
+    let progressTimer = null;
+    let slideStartedAt = 0;
+    let kioskIdleTimer = null;
+    let wakeLock = null;
+    let toastTimer = null;
+
+    /* ---------------- Helpers ---------------- */
+    function showToast(msg, type = "") {
+      const el = $("toast");
+      el.textContent = msg;
+      el.className = "show" + (type ? ` ${type}` : "");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.className = ""; }, 3200);
+    }
+
+    function setConn(text, kind) {
+      $("connText").textContent = text;
+      $("connPill").className = `pill ${kind}`;
+    }
+
+    async function sha256Hex(str) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    async function hashPassword(password) {
+      return sha256Hex(`${ROOM_CODE}:${password}`);
+    }
+
+    function baseUrl() {
+      return `${location.origin}${location.pathname}`;
+    }
+
+    function adminUrl() {
+      return `${baseUrl()}?room=${ROOM_CODE}&mode=admin`;
+    }
+
+    function kioskUrl() {
+      return `${baseUrl()}?room=${ROOM_CODE}&kiosk=1`;
+    }
+
+    function isAdminUnlocked() {
+      return Boolean(state.roomAdminHash && state.unlockedHash && state.unlockedHash === state.roomAdminHash);
+    }
+
+    function renderAllQrCodes() {
+      try {
+        const svg = QR.toSvg(adminUrl());
+        $("welcomeQrBox").innerHTML = svg;
+        $("modalQrBox").innerHTML = svg;
+        $("cornerQrBox").innerHTML = svg;
+      } catch (err) {
+        console.error("QR render error:", err);
+      }
+    }
+
+    /* ---------------- Admin Session & UI ---------------- */
+    async function registerAdminSession(adminHash) {
+      if (!db || !state.uid || !adminHash) return;
+      try {
+        const sRef = doc(db, "artifacts", APP_ID, "public", "rooms", ROOM_CODE, "adminSessions", state.uid);
+        await setDoc(sRef, {
+          uid: state.uid,
+          adminHash,
+          unlockedAt: serverTimestamp()
+        });
+      } catch (err) {
+        console.warn("Could not register adminSession:", err);
+      }
+    }
+
+    async function clearAdminSession() {
+      state.unlockedHash = null;
+      sessionStorage.removeItem(SESSION_HASH_KEY);
+      if (db && state.uid) {
+        try {
+          const sRef = doc(db, "artifacts", APP_ID, "public", "rooms", ROOM_CODE, "adminSessions", state.uid);
+          await deleteDoc(sRef);
+        } catch {
+          // Ignore if already deleted
+        }
+      }
+      updateAdminUI();
+    }
+
+    function updateAdminUI() {
+      const unlocked = isAdminUnlocked();
+      const hasPass = Boolean(state.roomAdminHash);
+
+      $("uploadOpenBtn").hidden = !unlocked;
+      $("lockAdminBtn").hidden = !unlocked;
+
+      const btn = $("adminStateBtn");
+      if (unlocked) {
+        btn.textContent = "Admin Unlocked";
+        btn.className = "btn-green";
+      } else if (!hasPass) {
+        btn.textContent = "Set Password";
+        btn.className = "btn-yellow";
+      } else {
+        btn.textContent = "Admin Unlock";
+        btn.className = "";
+      }
+
+      // Password modal state
+      if (hasPass) {
+        $("passwordStatusText").textContent = "An Admin Password is active for room OPD1241. Enter the current password to change it.";
+        $("currentPassField").hidden = false;
+        $("newPassLabel").textContent = "New Admin Password";
+      } else {
+        $("passwordStatusText").textContent = "No Admin Password set yet for OPD1241. Set one now to enable uploads from Slide Metrics and phones.";
+        $("currentPassField").hidden = true;
+        $("newPassLabel").textContent = "Set Initial Admin Password";
+      }
+
+      renderGallery();
+    }
+
+    /* ---------------- Slideshow Engine ---------------- */
+    function renderStage(animate = false) {
+      const count = state.photos.length;
+      $("galleryCount").textContent = String(count);
+      $("drawerCount").textContent = String(count);
+
+      if (count === 0) {
+        $("welcomeCard").hidden = false;
+        $("slideImg").hidden = true;
+        $("captionBar").hidden = true;
+        $("cornerQr").hidden = true;
+        $("slideCounter").textContent = "0 / 0";
+        $("progressFill").style.width = "0%";
+        stopPlaybackTimers();
+        return;
+      }
+
+      if (state.currentIndex >= count) state.currentIndex = 0;
+      if (state.currentIndex < 0) state.currentIndex = count - 1;
+
+      const photo = state.photos[state.currentIndex];
+      $("welcomeCard").hidden = true;
+      const img = $("slideImg");
+      img.hidden = false;
+
+      if (animate) {
+        img.classList.add("fading");
+        setTimeout(() => {
+          img.src = photo.url;
+          img.onload = () => img.classList.remove("fading");
+          setTimeout(() => img.classList.remove("fading"), 220);
+        }, 120);
+      } else {
+        img.src = photo.url;
+        img.classList.remove("fading");
+      }
+
+      $("slideCounter").textContent = `${state.currentIndex + 1} / ${count}`;
+
+      if (state.showCaptions && (photo.caption || photo.fileName)) {
+        $("captionTitle").textContent = photo.caption || photo.fileName;
+        const ts = photo.timestamp ? new Date(photo.timestamp).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+        $("captionSub").textContent = [photo.fileName, ts].filter(Boolean).join(" · ");
+        $("captionBar").hidden = false;
+      } else {
+        $("captionBar").hidden = true;
+      }
+
+      $("cornerQr").hidden = !state.showCornerQr;
+      renderGallery();
+      resetPlaybackTimers();
+    }
+
+    function stopPlaybackTimers() {
+      clearTimeout(slideTimer);
+      clearInterval(progressTimer);
+    }
+
+    function resetPlaybackTimers() {
+      stopPlaybackTimers();
+      $("playPauseBtn").textContent = state.playing ? "Pause" : "Play";
+
+      if (!state.playing || state.photos.length <= 1) {
+        $("progressFill").style.width = "0%";
+        return;
+      }
+
+      slideStartedAt = Date.now();
+      $("progressFill").style.width = "0%";
+
+      progressTimer = setInterval(() => {
+        const elapsed = Date.now() - slideStartedAt;
+        const pct = Math.min(100, (elapsed / state.durationMs) * 100);
+        $("progressFill").style.width = `${pct}%`;
+      }, 150);
+
+      slideTimer = setTimeout(() => {
+        state.currentIndex = (state.currentIndex + 1) % state.photos.length;
+        renderStage(true);
+      }, state.durationMs);
+    }
+
+    function renderGallery() {
+      const list = $("drawerList");
+      list.innerHTML = "";
+      if (state.photos.length === 0) {
+        list.innerHTML = `<div class="helper-text" style="text-align:center; padding:24px 8px;">No slides in OPD1241 yet.</div>`;
+        return;
+      }
+
+      const canDelete = isAdminUnlocked();
+      state.photos.forEach((p, idx) => {
+        const item = document.createElement("div");
+        item.className = "gallery-item" + (idx === state.currentIndex ? " active" : "");
+
+        const img = document.createElement("img");
+        img.className = "gallery-thumb";
+        img.src = p.url;
+        img.alt = p.caption || p.fileName || "Slide";
+        img.addEventListener("click", () => {
+          state.currentIndex = idx;
+          renderStage(true);
+          closeDrawer();
+        });
+
+        const info = document.createElement("div");
+        info.className = "gallery-info";
+        info.addEventListener("click", () => {
+          state.currentIndex = idx;
+          renderStage(true);
+          closeDrawer();
+        });
+
+        const cap = document.createElement("div");
+        cap.className = "gallery-caption";
+        cap.textContent = p.caption || p.fileName || "Untitled Slide";
+
+        const meta = document.createElement("div");
+        meta.className = "gallery-meta";
+        meta.textContent = p.fileName || p.id;
+
+        info.append(cap, meta);
+        item.append(img, info);
+
+        if (canDelete) {
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "btn-danger";
+          del.textContent = "Delete";
+          del.style.padding = "6px 9px";
+          del.addEventListener("click", () => deletePhoto(p));
+          item.append(del);
+        }
+
+        list.append(item);
+      });
+    }
+
+    async function deletePhoto(photo) {
+      if (!isAdminUnlocked()) return showToast("Unlock Admin first to delete slides.", "err");
+      try {
+        await deleteDoc(doc(db, "artifacts", APP_ID, "public", "rooms", ROOM_CODE, "photos", photo.id));
+        if (photo.storagePath) {
+          try {
+            await deleteObject(storageRef(storage, photo.storagePath));
+          } catch (sErr) {
+            console.warn("Storage delete note:", sErr);
+          }
+        }
+        showToast("Slide deleted.", "ok");
+      } catch (err) {
+        console.error(err);
+        showToast(`Delete failed (${err.code || "error"}).`, "err");
+      }
+    }
+
+    /* ---------------- Kiosk Mode ---------------- */
+    async function requestWakeLock() {
+      try {
+        if ("wakeLock" in navigator) {
+          wakeLock = await navigator.wakeLock.request("screen");
+        }
+      } catch {
+        // Ignore unsupported / permission errors
+      }
+    }
+
+    function releaseWakeLock() {
+      if (wakeLock) {
+        wakeLock.release().catch(() => {});
+        wakeLock = null;
+      }
+    }
+
+    function bumpKioskActivity() {
+      if (!state.kiosk) return;
+      document.body.classList.remove("kiosk-idle");
+      clearTimeout(kioskIdleTimer);
+      kioskIdleTimer = setTimeout(() => {
+        if (state.kiosk) document.body.classList.add("kiosk-idle");
+      }, 3000);
+    }
+
+    function enterKiosk(tryFullscreen = true) {
+      state.kiosk = true;
+      state.playing = true;
+      state.autoJump = true;
+      $("autoJumpToggle").checked = true;
+      document.body.classList.add("kiosk-mode");
+      $("exitKioskBtn").hidden = false;
+      closeAllModals();
+      closeDrawer();
+      requestWakeLock();
+      bumpKioskActivity();
+      resetPlaybackTimers();
+      if (tryFullscreen && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    }
+
+    function exitKiosk() {
+      state.kiosk = false;
+      document.body.classList.remove("kiosk-mode", "kiosk-idle");
+      $("exitKioskBtn").hidden = true;
+      clearTimeout(kioskIdleTimer);
+      releaseWakeLock();
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    /* ---------------- Modals & Drawer ---------------- */
+    function openModal(id) { $(id).hidden = false; }
+    function closeModal(id) { $(id).hidden = true; }
+    function closeAllModals() {
+      ["adminQrModal", "adminGateModal", "uploadModal"].forEach(closeModal);
+    }
+    function openDrawer() {
+      $("drawerBackdrop").hidden = false;
+      $("galleryDrawer").hidden = false;
+    }
+    function closeDrawer() {
+      $("drawerBackdrop").hidden = true;
+      $("galleryDrawer").hidden = true;
+    }
+
+    /* ---------------- Direct Admin Upload ---------------- */
+    async function handleDirectFiles(fileList) {
+      if (!isAdminUnlocked()) return showToast("Unlock Admin first.", "err");
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+
+      const captionInput = $("uploadCaptionInput").value.trim();
+      $("uploadProgressWrap").hidden = false;
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        if (!file.type.startsWith("image/")) {
+          showToast(`Skipped "${file.name}" (not an image).`, "err");
+          continue;
+        }
+        if (file.size >= MAX_FILE_BYTES) {
+          showToast(`Skipped "${file.name}" (over 15 MB).`, "err");
+          continue;
+        }
+
+        const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+        const path = `artifacts/${APP_ID}/public/rooms/${ROOM_CODE}/${safeName}`;
+        const sRef = storageRef(storage, path);
+
+        $("uploadStatusText").textContent = `Uploading ${i + 1}/${files.length}: ${file.name}…`;
+        $("uploadProgressBar").style.width = "0%";
+
+        try {
+          await new Promise((resolve, reject) => {
+            const task = uploadBytesResumable(sRef, file, {
+              contentType: file.type,
+              customMetadata: {
+                uid: state.uid,
+                adminHash: state.unlockedHash,
+                source: "admin-upload"
+              }
+            });
+            task.on("state_changed",
+              snap => {
+                const pct = Math.round((snap.bytesTransferred / snap.totalBytes) * 100);
+                $("uploadProgressBar").style.width = `${pct}%`;
+              },
+              reject,
+              resolve
+            );
+          });
+
+          const url = await getDownloadURL(sRef);
+          await addDoc(collection(db, "artifacts", APP_ID, "public", "rooms", ROOM_CODE, "photos"), {
+            url,
+            storagePath: path,
+            fileName: file.name,
+            caption: captionInput || file.name.replace(/\.[^.]+$/, ""),
+            uid: state.uid,
+            adminHash: state.unlockedHash,
+            source: "admin-upload",
+            timestamp: Date.now(),
+            createdAt: serverTimestamp()
+          });
+        } catch (err) {
+          console.error("Upload failed:", err);
+          showToast(`Upload failed (${err.code || "error"}).`, "err");
+        }
+      }
+
+      $("uploadProgressWrap").hidden = true;
+      $("uploadCaptionInput").value = "";
+      $("fileInput").value = "";
+      closeModal("uploadModal");
+      showToast("Upload complete!", "ok");
+    }
+
+    /* ---------------- Firebase Live Init ---------------- */
+    async function initFirebase() {
+      try {
+        const app = initializeApp(FIREBASE_CONFIG);
+        auth = getAuth(app);
+        db = getFirestore(app);
+        storage = getStorage(app);
+
+        const cred = await signInAnonymously(auth);
+        state.uid = cred.user.uid;
+        setConn("Live Sync", "live");
+
+        // Listen to roomMeta/OPD1241
+        const metaRef = doc(db, "artifacts", APP_ID, "public", "roomMeta", ROOM_CODE);
+        onSnapshot(metaRef, async snap => {
+          state.roomAdminHash = snap.exists() ? (snap.data().adminHash || null) : null;
+          if (isAdminUnlocked()) {
+            await registerAdminSession(state.unlockedHash);
+          } else if (state.unlockedHash && state.roomAdminHash && state.unlockedHash !== state.roomAdminHash) {
+            // Password was changed remotely; clear stale local unlock
+            state.unlockedHash = null;
+            sessionStorage.removeItem(SESSION_HASH_KEY);
+          }
+          updateAdminUI();
+        }, err => {
+          console.error("roomMeta listener error:", err);
+          setConn(`Rules Error (${err.code})`, "err");
+        });
+
+        // Listen to photos in OPD1241
+        const photosCol = collection(db, "artifacts", APP_ID, "public", "rooms", ROOM_CODE, "photos");
+        onSnapshot(photosCol, snap => {
+          const items = [];
+          snap.forEach(d => {
+            const data = d.data();
+            if (data && data.url) items.push({ id: d.id, ...data });
+          });
+
+          // Sort by timestamp ascending so slide deck order is stable
+          items.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+
+          // Detect newly added or overwritten slide for Auto-Jump
+          let jumpId = null;
+          if (state.initialSnapshotDone) {
+            for (const item of items) {
+              const prevTs = state.knownTimestamps.get(item.id);
+              const curTs = item.timestamp || 0;
+              if (prevTs === undefined || curTs > prevTs) {
+                jumpId = item.id;
+              }
+            }
+          }
+
+          state.knownTimestamps.clear();
+          items.forEach(it => state.knownTimestamps.set(it.id, it.timestamp || 0));
+          state.photos = items;
+          state.initialSnapshotDone = true;
+
+          if (jumpId && state.autoJump) {
+            const idx = items.findIndex(it => it.id === jumpId);
+            if (idx !== -1) state.currentIndex = idx;
+          }
+
+          renderStage(Boolean(jumpId));
+        }, err => {
+          console.error("photos listener error:", err);
+          setConn(`Sync Error (${err.code})`, "err");
+        });
+      } catch (err) {
+        console.error("Firebase init failed:", err);
+        setConn("Offline / Auth Error", "err");
+        showToast(`Firebase connection error (${err.code || err.message}).`, "err");
+      }
+    }
+
+    /* ---------------- Wire UI Events ---------------- */
+    function initUI() {
+      // Normalize URL to locked room without reload
+      const params = new URLSearchParams(location.search);
+      const wantKiosk = params.get("kiosk") === "1";
+      const wantAdmin = params.get("mode") === "admin";
+      if (params.get("room") !== ROOM_CODE) {
+        params.set("room", ROOM_CODE);
+        history.replaceState(null, "", `${location.pathname}?${params.toString()}`);
+      }
+
+      renderAllQrCodes();
+
+      // Playback controls
+      $("prevBtn").addEventListener("click", () => {
+        if (!state.photos.length) return;
+        state.currentIndex = (state.currentIndex - 1 + state.photos.length) % state.photos.length;
+        renderStage(true);
+      });
+      $("nextBtn").addEventListener("click", () => {
+        if (!state.photos.length) return;
+        state.currentIndex = (state.currentIndex + 1) % state.photos.length;
+        renderStage(true);
+      });
+      $("playPauseBtn").addEventListener("click", () => {
+        state.playing = !state.playing;
+        resetPlaybackTimers();
+      });
+      $("durationSelect").addEventListener("change", e => {
+        state.durationMs = Number(e.target.value) || 8000;
+        resetPlaybackTimers();
+      });
+      $("autoJumpToggle").addEventListener("change", e => { state.autoJump = e.target.checked; });
+      $("captionToggle").addEventListener("change", e => {
+        state.showCaptions = e.target.checked;
+        renderStage(false);
+      });
+      $("cornerQrToggle").addEventListener("change", e => {
+        state.showCornerQr = e.target.checked;
+        renderStage(false);
+      });
+      $("cornerQr").addEventListener("click", () => openModal("adminQrModal"));
+
+      // Kiosk triggers
+      $("kioskBtn").addEventListener("click", () => enterKiosk(true));
+      $("welcomeKioskBtn").addEventListener("click", () => enterKiosk(true));
+      $("exitKioskBtn").addEventListener("click", exitKiosk);
+      ["mousemove", "mousedown", "touchstart", "keydown"].forEach(evt => {
+        document.addEventListener(evt, bumpKioskActivity, { passive: true });
+      });
+      document.addEventListener("keydown", e => {
+        if (e.key === "Escape") {
+          if (state.kiosk) exitKiosk();
+          else { closeAllModals(); closeDrawer(); }
+        }
+      });
+      document.addEventListener("visibilitychange", () => {
+        if (state.kiosk && document.visibilityState === "visible") requestWakeLock();
+      });
+
+      // Drawer
+      $("galleryBtn").addEventListener("click", openDrawer);
+      $("closeDrawerBtn").addEventListener("click", closeDrawer);
+      $("drawerBackdrop").addEventListener("click", closeDrawer);
+
+      // Modal close buttons
+      document.querySelectorAll("[data-close-modal]").forEach(btn => {
+        btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
+      });
+
+      // Admin buttons
+      $("adminQrBtn").addEventListener("click", () => openModal("adminQrModal"));
+      $("welcomeAdminBtn").addEventListener("click", () => {
+        if (!state.roomAdminHash) openModal("adminQrModal");
+        else if (isAdminUnlocked()) openModal("uploadModal");
+        else openModal("adminGateModal");
+      });
+      $("adminStateBtn").addEventListener("click", () => {
+        if (!state.roomAdminHash) openModal("adminQrModal");
+        else if (isAdminUnlocked()) openModal("adminQrModal");
+        else openModal("adminGateModal");
+      });
+      $("uploadOpenBtn").addEventListener("click", () => openModal("uploadModal"));
+
+      // Copy links
+      $("copyAdminLinkBtn").addEventListener("click", async () => {
+        await navigator.clipboard.writeText(adminUrl()).catch(() => {});
+        showToast("Admin link copied!", "ok");
+      });
+      $("copyKioskLinkBtn").addEventListener("click", async () => {
+        await navigator.clipboard.writeText(kioskUrl()).catch(() => {});
+        showToast("Kiosk link copied!", "ok");
+      });
+
+      // Save / Change Admin Password
+      $("savePassBtn").addEventListener("click", async () => {
+        if (!db || !state.uid) return showToast("Still connecting to Firebase…", "err");
+        const newPass = $("newPassInput").value.trim();
+        const curPass = $("currentPassInput").value.trim();
+        if (newPass.length < 4) return showToast("Password must be at least 4 characters.", "err");
+
+        try {
+          const newHash = await hashPassword(newPass);
+          const metaRef = doc(db, "artifacts", APP_ID, "public", "roomMeta", ROOM_CODE);
+
+          if (state.roomAdminHash) {
+            const curHash = await hashPassword(curPass);
+            if (curHash !== state.roomAdminHash) {
+              return showToast("Current Admin Password is incorrect.", "err");
+            }
+            await setDoc(metaRef, {
+              adminHash: newHash,
+              previousAdminHash: curHash,
+              updatedAt: serverTimestamp()
+            });
+          } else {
+            await setDoc(metaRef, {
+              adminHash: newHash,
+              updatedAt: serverTimestamp()
+            });
+          }
+
+          state.roomAdminHash = newHash;
+          state.unlockedHash = newHash;
+          sessionStorage.setItem(SESSION_HASH_KEY, newHash);
+          await registerAdminSession(newHash);
+
+          $("newPassInput").value = "";
+          $("currentPassInput").value = "";
+          updateAdminUI();
+          showToast("Admin Password saved for OPD1241!", "ok");
+        } catch (err) {
+          console.error(err);
+          showToast(`Could not save password (${err.code || "error"}).`, "err");
+        }
+      });
+
+      $("lockAdminBtn").addEventListener("click", async () => {
+        await clearAdminSession();
+        closeModal("adminQrModal");
+        showToast("Admin locked.");
+      });
+
+      // Admin Password Gate submit
+      $("adminGateForm").addEventListener("submit", async e => {
+        e.preventDefault();
+        const errEl = $("gateError");
+        errEl.hidden = true;
+        const pass = $("gatePassInput").value.trim();
+
+        if (!state.roomAdminHash) {
+          closeModal("adminGateModal");
+          openModal("adminQrModal");
+          return showToast("No password set yet — create one now.");
+        }
+
+        const enteredHash = await hashPassword(pass);
+        if (enteredHash !== state.roomAdminHash) {
+          errEl.textContent = "Incorrect Admin Password. Try again.";
+          errEl.hidden = false;
+          return;
+        }
+
+        state.unlockedHash = enteredHash;
+        sessionStorage.setItem(SESSION_HASH_KEY, enteredHash);
+        await registerAdminSession(enteredHash);
+        $("gatePassInput").value = "";
+        updateAdminUI();
+        closeModal("adminGateModal");
+        openModal("uploadModal");
+        showToast("Admin unlocked!", "ok");
+      });
+
+      // Dropzone / file upload
+      const dz = $("dropzone");
+      dz.addEventListener("click", () => $("fileInput").click());
+      $("fileInput").addEventListener("change", e => handleDirectFiles(e.target.files));
+      dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dragover"); });
+      dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+      dz.addEventListener("drop", e => {
+        e.preventDefault();
+        dz.classList.remove("dragover");
+        handleDirectFiles(e.dataTransfer.files);
+      });
+
+      if (wantKiosk) {
+        enterKiosk(false);
+      } else if (wantAdmin && !isAdminUnlocked()) {
+        openModal("adminGateModal");
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      initUI();
+      initFirebase();
+    });
+  </script>
+</body>
+</html>
