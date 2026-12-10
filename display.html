@@ -1094,7 +1094,7 @@
     async function registerAdminSession(adminHash) {
       if (!db || !state.uid || !adminHash) return;
       try {
-        const sRef = doc(db, "artifacts", APP_ID, "public", "rooms", ROOM_CODE, "adminSessions", state.uid);
+        const sRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "adminSessions", state.uid);
         await setDoc(sRef, {
           uid: state.uid,
           adminHash,
@@ -1110,7 +1110,7 @@
       sessionStorage.removeItem(SESSION_HASH_KEY);
       if (db && state.uid) {
         try {
-          const sRef = doc(db, "artifacts", APP_ID, "public", "rooms", ROOM_CODE, "adminSessions", state.uid);
+          const sRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "adminSessions", state.uid);
           await deleteDoc(sRef);
         } catch {
           // Ignore if already deleted
@@ -1293,7 +1293,7 @@
     async function deletePhoto(photo) {
       if (!isAdminUnlocked()) return showToast("Unlock Admin first to delete slides.", "err");
       try {
-        await deleteDoc(doc(db, "artifacts", APP_ID, "public", "rooms", ROOM_CODE, "photos", photo.id));
+        await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "photos", photo.id));
         if (photo.storagePath) {
           try {
             await deleteObject(storageRef(storage, photo.storagePath));
@@ -1426,7 +1426,7 @@
           });
 
           const url = await getDownloadURL(sRef);
-          await addDoc(collection(db, "artifacts", APP_ID, "public", "rooms", ROOM_CODE, "photos"), {
+          await addDoc(collection(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "photos"), {
             url,
             storagePath: path,
             fileName: file.name,
@@ -1480,7 +1480,7 @@
         });
 
         // Listen to photos in OPD1241
-        const photosCol = collection(db, "artifacts", APP_ID, "public", "rooms", ROOM_CODE, "photos");
+        const photosCol = collection(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "photos");
         onSnapshot(photosCol, snap => {
           const items = [];
           snap.forEach(d => {
