@@ -160,6 +160,9 @@
       width: 100%;
       height: 100%;
       object-fit: contain;
+      object-position: center;
+      image-rendering: high-quality;
+      image-rendering: -webkit-optimize-contrast;
       display: block;
       transition: opacity 0.35s ease;
     }
@@ -837,7 +840,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.2";
+    const APP_VERSION = "1.2.6";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "OPD1241";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1250,7 +1253,9 @@
       if (animate) {
         img.classList.add("fading");
         const pre = new Image();
-        pre.onload = () => {
+        pre.decoding = "async";
+        pre.onload = async () => {
+          try { if (pre.decode) await pre.decode(); } catch {}
           img.src = freshUrl;
           img.classList.remove("fading");
         };
@@ -1259,8 +1264,9 @@
           img.classList.remove("fading");
         };
         pre.src = freshUrl;
-        setTimeout(() => img.classList.remove("fading"), 600);
+        setTimeout(() => img.classList.remove("fading"), 650);
       } else {
+        img.decoding = "async";
         img.src = freshUrl;
         img.classList.remove("fading");
       }
@@ -1858,6 +1864,13 @@
       });
       $("cornerQrToggle").addEventListener("change", e => {
         state.showCornerQr = e.target.checked;
+        renderStage(false);
+      });
+      if (params.get("fill") === "1") state.fill16x9 = true;
+      $("fill16x9Toggle").checked = state.fill16x9;
+      $("fill16x9Toggle").addEventListener("change", e => {
+        state.fill16x9 = e.target.checked;
+        try { localStorage.setItem("opdslide_fill_16x9", state.fill16x9 ? "1" : "0"); } catch {}
         renderStage(false);
       });
       $("cornerQr").addEventListener("click", () => openModal("adminQrModal"));

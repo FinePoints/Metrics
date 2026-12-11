@@ -98,7 +98,8 @@ input[type="file"] { font-size: 14px; cursor: pointer; }
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: fill;
+  object-fit: cover;
+  object-position: center;
   z-index: 0;
   display: block;
 }
@@ -920,7 +921,9 @@ const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent
 const LOGO_PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="45" viewBox="0 0 150 45"><rect width="100%" height="100%" fill="#0071ce"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="bold" fill="#ffffff">Slide Metrics</text></svg>'
 );
-const EXPORT_SIZE = { width: 1376, height: 768 };
+const EXPORT_SIZE = { width: 1920, height: 1080 };
+const EXPORT_SCALE = 2; // 3840x2160 (4K UHD) crisp raster output
+const EXPORT_JPEG_QUALITY = 0.98;
 const ARC_LENGTH = Math.PI * 80;
 
 /* ---------------- Early PWA Prompt Capture ---------------- */
@@ -1922,18 +1925,46 @@ async function renderSlideCanvas(view) {
   const container = $(VIEWS[view].container);
   const saved = container.getAttribute("style") || "";
   try {
-    // Temporarily pin the slide to a fixed size so exports & slideshow uploads are identical on every device.
+    // Temporarily pin the slide to native 1920x1080 and render at 2x (3840x2160 4K) for sharp text, gauges, and 2K/4K backgrounds.
     const { width, height } = EXPORT_SIZE;
     Object.assign(container.style, {
       width: `${width}px`, maxWidth: `${width}px`, minWidth: `${width}px`,
       height: `${height}px`, minHeight: `${height}px`, aspectRatio: "auto"
     });
     updateContainerFonts();
-    await new Promise(r => setTimeout(r, 100));
+    if (document.fonts && document.fonts.ready) {
+      await document.fonts.ready.catch(() => {});
+    }
+    await new Promise(r => setTimeout(r, 150));
 
-    return await html2canvas(container, {
-      scale: 2, useCORS: true, backgroundColor: "#ffffff", windowWidth: width, windowHeight: height
+    const canvas = await html2canvas(container, {
+      scale: EXPORT_SCALE,
+      useCORS: true,
+      allowTaint: false,
+      backgroundColor: "#ffffff",
+      width,
+      height,
+      windowWidth: width,
+      windowHeight: height,
+      imageTimeout: 0,
+      logging: false,
+      onclone: clonedDoc => {
+        const clonedEl = clonedDoc.getElementById(VIEWS[view].container);
+        if (clonedEl) {
+          clonedEl.style.width = `${width}px`;
+          clonedEl.style.height = `${height}px`;
+          clonedEl.style.maxWidth = "none";
+          clonedEl.style.margin = "0";
+          clonedEl.style.boxShadow = "none";
+        }
+      }
     });
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+    }
+    return canvas;
   } finally {
     // Always restore layout, even if html2canvas throws.
     container.setAttribute("style", saved);
@@ -1953,7 +1984,7 @@ async function exportGraphic() {
     const canvas = await renderSlideCanvas(view);
     const link = document.createElement("a");
     link.download = buildExportName(view);
-    link.href = canvas.toDataURL("image/jpeg", 0.9);
+    link.href = canvas.toDataURL("image/jpeg", EXPORT_JPEG_QUALITY);
     link.click();
   } catch (err) {
     console.error(err);
@@ -2456,7 +2487,7 @@ function buildSlideCaption(view) {
   return state.week ? `${base} — Week ${state.week}` : base;
 }
 
-function canvasToJpegBlob(canvas, quality = 0.9) {
+function canvasToJpegBlob(canvas, quality = EXPORT_JPEG_QUALITY) {
   return new Promise((resolve, reject) => {
     canvas.toBlob(blob => {
       if (blob) resolve(blob);
@@ -2493,7 +2524,7 @@ async function sendToSlideshow() {
 
   try {
     const canvas = await renderSlideCanvas(view);
-    const blob = await canvasToJpegBlob(canvas, 0.9);
+    const blob = await canvasToJpegBlob(canvas, EXPORT_JPEG_QUALITY);
 
     btn.textContent = "Connecting...";
     setSlideshowStatus(password ? "Verifying room password..." : "Using active room session...");
@@ -2588,15 +2619,66 @@ async function sendToSlideshow() {
 
 /* ---------------- Uploads, PWA, updates ---------------- */
 
-function handleImageUpload(event) {
+async function renderFileTo16x9DataUrl(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = url;
+    });
+    if (img.decode) {
+      try { await img.decode(); } catch {}
+    }
+    const natW = img.naturalWidth || 1920;
+    const natH = img.naturalHeight || 1080;
+    const targetRatio = 16 / 9;
+    const srcRatio = natW / natH;
+
+    // Preserve full source resolution (minimum 1920x1080 Full HD, up to 3840x2160 4K UHD)
+    const outW = Math.max(1920, Math.min(3840, Math.round(srcRatio >= targetRatio ? natW : natH * targetRatio)));
+    const outH = Math.round(outW / targetRatio);
+
+    // Center-crop to exact 16:9 widescreen without stretching
+    let sx = 0, sy = 0, sw = natW, sh = natH;
+    if (Math.abs(srcRatio - targetRatio) > 0.002) {
+      if (srcRatio > targetRatio) {
+        sw = Math.round(natH * targetRatio);
+        sx = Math.round((natW - sw) / 2);
+      } else {
+        sh = Math.round(natW / targetRatio);
+        sy = Math.round((natH - sh) / 2);
+      }
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, outW, outH);
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+    return canvas.toDataURL("image/jpeg", EXPORT_JPEG_QUALITY);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function handleImageUpload(event) {
   const file = event.target.files[0];
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = e => {
-    $(VIEWS[currentView()].bg).src = e.target.result;
+  try {
+    const dataUrl = await renderFileTo16x9DataUrl(file);
+    $(VIEWS[currentView()].bg).src = dataUrl;
+  } catch (err) {
+    console.error("Background image load error:", err);
+    showToast("Could not load image. Please select a valid JPG, PNG, or WebP file.");
+  } finally {
     event.target.value = "";
-  };
-  reader.readAsDataURL(file);
+  }
 }
 
 async function checkForUpdates() {
