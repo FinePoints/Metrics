@@ -819,7 +819,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
     /* ---------------- Locked Configuration ---------------- */
-    const APP_VERSION = "1.1.4";
+    const APP_VERSION = "1.1.5";
     const APP_ID = "opdslide";
     const ROOM_CODE = "OPD1241";
     const MAX_FILE_BYTES = 15 * 1024 * 1024;
@@ -1071,7 +1071,7 @@
       roomAdminHash: null,
       unlockedHash: sessionStorage.getItem(SESSION_HASH_KEY) || null,
       uid: null,
-      knownTimestamps: new Map(),
+      knownSignatures: new Map(),
       initialSnapshotDone: false
     };
 
@@ -1220,15 +1220,24 @@
       const img = $("slideImg");
       img.hidden = false;
 
+      const bustSep = photo.url.includes("?") ? "&" : "?";
+      const freshUrl = photo.timestamp ? `${photo.url}${bustSep}ts=${photo.timestamp}` : photo.url;
+
       if (animate) {
         img.classList.add("fading");
-        setTimeout(() => {
-          img.src = photo.url;
-          img.onload = () => img.classList.remove("fading");
-          setTimeout(() => img.classList.remove("fading"), 220);
-        }, 120);
+        const pre = new Image();
+        pre.onload = () => {
+          img.src = freshUrl;
+          img.classList.remove("fading");
+        };
+        pre.onerror = () => {
+          img.src = freshUrl;
+          img.classList.remove("fading");
+        };
+        pre.src = freshUrl;
+        setTimeout(() => img.classList.remove("fading"), 600);
       } else {
-        img.src = photo.url;
+        img.src = freshUrl;
         img.classList.remove("fading");
       }
 
@@ -1438,7 +1447,7 @@
 
         const img = document.createElement("img");
         img.className = "gallery-thumb";
-        img.src = p.url;
+        img.src = p.timestamp ? `${p.url}${p.url.includes("?") ? "&" : "?"}ts=${p.timestamp}` : p.url;
         img.alt = p.caption || p.fileName || "Slide";
         img.addEventListener("click", () => {
           state.currentIndex = idx;
@@ -1714,29 +1723,31 @@
             return (a.timestamp || 0) - (b.timestamp || 0);
           });
 
-          // Detect newly added or overwritten slide for Auto-Jump
-          let jumpId = null;
+          // Detect newly added or overwritten slide (by timestamp OR URL change)
+          let changedId = null;
           if (state.initialSnapshotDone) {
             for (const item of items) {
-              const prevTs = state.knownTimestamps.get(item.id);
-              const curTs = item.timestamp || 0;
-              if (prevTs === undefined || curTs > prevTs) {
-                jumpId = item.id;
+              const sig = `${item.timestamp || 0}|${item.url}`;
+              const prevSig = state.knownSignatures.get(item.id);
+              if (prevSig === undefined || prevSig !== sig) {
+                changedId = item.id;
               }
             }
           }
 
-          state.knownTimestamps.clear();
-          items.forEach(it => state.knownTimestamps.set(it.id, it.timestamp || 0));
+          state.knownSignatures.clear();
+          items.forEach(it => state.knownSignatures.set(it.id, `${it.timestamp || 0}|${it.url}`));
           state.photos = items;
           state.initialSnapshotDone = true;
 
-          if (jumpId && state.autoJump) {
-            const idx = items.findIndex(it => it.id === jumpId);
+          if (changedId && state.autoJump) {
+            const idx = items.findIndex(it => it.id === changedId);
             if (idx !== -1) state.currentIndex = idx;
           }
 
-          renderStage(Boolean(jumpId));
+          const activeId = items[state.currentIndex]?.id;
+          const shouldAnimate = Boolean(changedId && (state.autoJump || activeId === changedId));
+          renderStage(shouldAnimate);
         }, err => {
           console.error("photos listener error:", err);
           setConn(`Sync Error (${err.code})`, "err");
@@ -1953,6 +1964,7 @@
         if (match && match[1] !== APP_VERSION) {
           const params = new URLSearchParams(location.search);
           params.set("v", match[1]);
+          params.set("t", String(Date.now()));
           location.replace(`${baseUrl}?${params.toString()}`);
         }
       } catch {
@@ -1964,7 +1976,11 @@
       initUI();
       initFirebase();
       checkForUpdates();
-      setInterval(checkForUpdates, 60 * 60 * 1000);
+      setInterval(checkForUpdates, 2 * 60 * 1000);
+      window.addEventListener("online", () => {
+        if (!state.uid) initFirebase();
+        else setConn("Live Sync", "live");
+      });
     });
   </script>
 </body>
