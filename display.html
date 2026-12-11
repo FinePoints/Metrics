@@ -166,6 +166,7 @@
       display: block;
       transition: opacity 0.35s ease;
     }
+    body.fill-screen .slide-img { object-fit: cover; }
     .slide-img.fading { opacity: 0; }
 
     /* Slide Caption Overlay */
@@ -715,6 +716,11 @@
           <input type="checkbox" id="cornerQrToggle">
           Corner QR
         </label>
+
+        <label class="toggle-chip" title="Crop slide edges to fill the screen">
+          <input type="checkbox" id="fill16x9Toggle">
+          Fill screen (crop)
+        </label>
       </div>
     </footer>
   </div>
@@ -875,7 +881,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.15";
+    const APP_VERSION = "1.2.16";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1138,6 +1144,7 @@
       playing: true,
       durationMs: 30000,
       autoJump: true,
+      fill16x9: false,
       showCaptions: false,
       showCornerQr: false,
       kiosk: false,
@@ -2131,12 +2138,14 @@
         state.showCornerQr = e.target.checked;
         renderStage(false);
       });
-      if (params.get("fill") === "1") state.fill16x9 = true;
-      if ($("fill16x9Toggle")) $("fill16x9Toggle").checked = state.fill16x9;
-      $("fill16x9Toggle")?.addEventListener("change", e => {
+      try { state.fill16x9 = localStorage.getItem("opdslide_fill_16x9") === "1"; } catch {}
+      if (params.has("fill")) state.fill16x9 = params.get("fill") === "1";
+      document.body.classList.toggle("fill-screen", state.fill16x9);
+      $("fill16x9Toggle").checked = state.fill16x9;
+      $("fill16x9Toggle").addEventListener("change", e => {
         state.fill16x9 = e.target.checked;
+        document.body.classList.toggle("fill-screen", state.fill16x9);
         try { localStorage.setItem("opdslide_fill_16x9", state.fill16x9 ? "1" : "0"); } catch {}
-        renderStage(false);
       });
       $("cornerQr").addEventListener("click", () => openModal("adminQrModal"));
 
