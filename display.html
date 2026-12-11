@@ -166,7 +166,6 @@
       display: block;
       transition: opacity 0.35s ease;
     }
-    body.fill-screen .slide-img { object-fit: cover; }
     .slide-img.fading { opacity: 0; }
 
     /* Slide Caption Overlay */
@@ -630,7 +629,27 @@
       #alertScreen:not([hidden]){position:fixed;inset:0;z-index:2147483647;display:grid;place-content:center;gap:4vh;text-align:center;background:#961e28;color:white;padding:5vmin;overflow-wrap:anywhere;overflow:auto}
     #alertScreen strong{font-size:3.5vmin;letter-spacing:.14em;color:#ffe395}
     #alertBody{font:800 6vmin/1.18 system-ui;max-width:90vw}
-</style>
+    #controlDeck{background:#091322;border:1px solid var(--border);border-radius:14px;padding:16px;margin:18px 0;overflow-wrap:anywhere}
+    #controlDeck h3{margin:0 auto 0 0;font-size:16px}
+    #controlDeck small,.slide-fields small{color:var(--muted)}
+    .tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0}
+    .tools input,.tools select{background:#101e32;border:1px solid var(--border);color:white;color-scheme:dark;border-radius:8px;padding:9px;max-width:100%;min-width:0}
+    #noticeText,.revision span{flex:1 1 210px}
+    .device,.revision{padding:9px 0;border-bottom:1px solid var(--border)}
+    .device strong{display:inline-block;min-width:82px}
+    summary{cursor:pointer;color:#8fcbff;font-weight:650;padding:8px 0;font-size:13px}
+    #controlDeck details{margin-top:12px;border-top:1px solid var(--border);padding-top:5px}
+    .tools label{font-size:12px;max-width:100%}
+    .revision img{max-height:74px;object-fit:contain}
+
+    #roomTools .modal{width:min(850px,100%);display:block;overflow-wrap:anywhere}
+    #roomTools .slide-fields{flex:1 1 225px;min-width:0}
+    #roomTools h3{font-size:16px;margin:12px 0}
+    #roomTools small{color:var(--muted)}
+    #roomTools .modal-head{flex-wrap:wrap}
+    body.kiosk-mode #alertStop{display:none}
+    #alertStop{justify-self:center}
+  </style>
 </head>
 <body>
   <div id="toast" role="alert"></div>
@@ -721,10 +740,6 @@
           Corner QR
         </label>
 
-        <label class="toggle-chip" title="Crop slide edges to fill the screen">
-          <input type="checkbox" id="fill16x9Toggle">
-          Fill screen (crop)
-        </label>
       </div>
     </footer>
   </div>
@@ -824,6 +839,38 @@
   </div>
 
   <!-- Admin Upload Modal -->
+  <div id="roomTools" class="modal-overlay" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="toolsTitle">
+      <div class="modal-head">
+        <h2 id="toolsTitle">Room controls · <span id="toolsRoom"></span></h2>
+        <button id="roomSettings">Settings &amp; lock</button>
+        <button data-close-modal="roomTools">Close</button>
+      </div>
+        <section id="controlDeck">
+          <div class="tools"><h3>Live displays</h3><small>Check-in every 40 seconds · Offline after 100 seconds</small></div>
+          <div id="devices" class="helper-text"></div>
+          <div class="tools" id="remote">
+            <select id="target" aria-label="Target display"><option value="*">All displays</option></select>
+            <button data-action="previous">Previous</button><button data-action="pause">Pause</button>
+            <button data-action="play" class="btn-primary">Resume</button><button data-action="next">Next</button>
+            <button data-action="reload">Reload</button>
+          </div>
+          <details><summary>Emergency announcement</summary>
+            <p id="noticeState" aria-live="polite"></p>
+            <div class="tools">
+              <input type="text" id="noticeText" maxlength="240" placeholder="Message for every screen in this room" aria-label="Announcement">
+              <select id="minutes" aria-label="Announcement duration"><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select>
+              <button id="announce" class="btn-danger">Broadcast</button><button id="clearNotice">End now</button>
+            </div>
+            <small>Online displays only. Use established safety channels for urgent alerts.</small>
+          </details>
+          <details><summary>History &amp; recycle bin · <span id="recoveryCount">0</span></summary><div id="recovery"></div></details>
+        </section>
+      <h3>Slide schedules</h3>
+      <small>Slides run until a scheduled end time. Expired slides stay here for recovery.</small>
+      <div id="roomSchedules"></div>
+    </section>
+  </div>
   <div id="uploadModal" class="modal-overlay" hidden>
     <div class="modal">
       <div class="modal-head">
@@ -849,7 +896,7 @@
     </div>
   </div>
 
-  <aside id="alertScreen" hidden role="alert"><strong>IMPORTANT ANNOUNCEMENT</strong><div id="alertBody"></div></aside>
+  <aside id="alertScreen" hidden role="alert"><strong>IMPORTANT ANNOUNCEMENT</strong><div id="alertBody"></div><button id="alertStop" hidden>End announcement</button></aside>
   <script>
     if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(console.warn);
   </script>
@@ -877,7 +924,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import {
-      getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
+      getFirestore, runTransaction, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
       collection, onSnapshot, serverTimestamp, writeBatch, getDocsFromServer, query, limit
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
@@ -889,7 +936,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.17";
+    const APP_VERSION = "1.2.18";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1152,7 +1199,6 @@
       playing: true,
       durationMs: 30000,
       autoJump: true,
-      fill16x9: false,
       showCaptions: false,
       showCornerQr: false,
       kiosk: false,
@@ -1311,12 +1357,14 @@
       const unlocked = isAdminUnlocked();
       const hasPass = Boolean(state.roomExists);
 
+      $("alertStop").hidden=!unlocked;
+      if(!unlocked && !$("roomTools").hidden)closeModal("roomTools");
       $("uploadOpenBtn").hidden = !unlocked;
       $("lockAdminBtn").hidden = !unlocked;
 
       const btn = $("adminStateBtn");
       if (unlocked) {
-        btn.textContent = "Admin Unlocked";
+        btn.textContent = "Room controls";
         btn.className = "btn-green";
       } else if (!hasPass) {
         btn.textContent = "No Room Available";
@@ -1822,9 +1870,16 @@
       }
       $(id).hidden = false;
     }
-    function closeModal(id) { $(id).hidden = true; }
+    function closeModal(id) {
+      $(id).hidden = true;
+      if(id==="roomTools"){
+        stopMonitoring();
+        $("roomSchedules").replaceChildren();
+        $("recovery").replaceChildren();
+      }
+    }
     function closeAllModals() {
-      ["adminQrModal", "adminGateModal", "uploadModal"].forEach(closeModal);
+      ["adminQrModal", "adminGateModal", "uploadModal", "roomTools"].forEach(closeModal);
     }
     function openDrawer() {
       $("drawerBackdrop").hidden = false;
@@ -1951,7 +2006,7 @@
       state.photos=items;
       state.currentIndex=Math.max(0,items.findIndex(x=>x.id===current));
       if(!items.length)renderGallery();
-      if(!force)renderStage(false);
+      if(!force){renderStage(false);drawRoomSlides();}
     }
     async function downloadSlides(items){
       const run=++downloadGeneration;
@@ -2037,6 +2092,170 @@
         report();
       },console.warn);
     }
+    function revise(ref,patch,uid){
+      return runTransaction(db,async tx=>{
+        const snapshot=await tx.get(ref);
+        if(!snapshot.exists())throw new Error("Slide no longer exists.");
+        const {history=[],updatedAt,...old}=snapshot.data();
+        const versions=old.trashed||patch.trashed?history:[{...old,saved:Date.now()},...history].slice(0,10);
+        tx.update(ref,{...patch,uid,history:versions,updatedAt:serverTimestamp()});
+      });
+    }
+    let monitors = [], screens = [], screenTimer;
+    function roomPath(code) { return ["artifacts",APP_ID,"public","data","rooms",code]; }
+    function stopMonitoring(){
+      monitors.splice(0).forEach(fn=>fn());
+      clearInterval(screenTimer);
+      screens=[];
+      $("devices").replaceChildren();
+      $("noticeState").textContent="";
+      $("noticeText").value="";
+      $("target").replaceChildren(new Option("All displays","*"));
+    }
+    function monitor(code){
+      stopMonitoring();
+      function draw(){
+        const selected=$("target").value;
+        $("target").replaceChildren(new Option("All displays","*"));
+        $("devices").replaceChildren();
+        for(const tv of screens){
+          const age=Math.max(0,Math.floor((Date.now()-tv.seen.toMillis())/1000));
+          const online=age<100;
+          const name="TV "+tv.id.slice(-6);
+          const line=document.createElement("div");
+          line.className="device";
+          const status=document.createElement("strong");
+          status.style.color=online?"#65e6bc":"#ffbe70";
+          status.textContent=online?"● Online":"○ Offline";
+          line.append(status,"  "+name+" · "+tv.status+" · "+tv.slide+" · "+(age<60?age+"s":Math.floor(age/60)+"m")+" ago");
+          $("devices").append(line);
+          $("target").add(new Option(name,tv.id));
+        }
+        if(!screens.length) $("devices").textContent="Waiting for a display to check in…";
+        $("target").value=selected;
+      }
+      const error=e=>showToast("Display controls unavailable. Check Firestore rules. "+e.code,"err");
+      monitors.push(onSnapshot(collection(db,...roomPath(code),"screens"),s=>{
+        screens=s.docs.map(d=>({...d.data(),id:d.id})).filter(x=>x.seen?.toMillis).sort((a,b)=>b.seen-a.seen);
+        draw();
+      },error));
+      screenTimer=setInterval(draw,10000);
+      let notice;
+      function showNotice(){
+        $("noticeState").textContent=notice?.until>Date.now()?"Active until "+new Date(notice.until).toLocaleTimeString()+" · "+notice.message:"No active announcement";
+      }
+      monitors.push(onSnapshot(doc(db,...roomPath(code),"broadcast","notice"),s=>{notice=s.data();showNotice()},error));
+      const ticker=setInterval(showNotice,1000);
+      monitors.push(()=>clearInterval(ticker));
+    }
+    async function sendSignal(kind,fields){
+      const room=ROOM_CODE;
+      if(!room || !navigator.onLine || !isAdminUnlocked()) return showToast("Connect and unlock a room first.","err");
+      try{
+        await setDoc(doc(db,...roomPath(room),"broadcast",kind),{...fields,sent:serverTimestamp()});
+        showToast("Sent to "+room,"ok");
+      }catch(e){showToast("Send failed · "+e.code,"err")}
+    }
+    $("remote").onclick=e=>{
+      const action=e.target.dataset.action,target=$("target").value;
+      if(!action||!target)return;
+      if(action==="reload"&&!confirm("Reload the selected displays?"))return;
+      sendSignal("command",{target,action,token:crypto.randomUUID(),issued:Date.now()});
+    };
+    $("announce").onclick=()=>{
+      const message=$("noticeText").value.trim();
+      if(!message)return $("noticeText").focus();
+      if(confirm("Override every display in "+ROOM_CODE+"?"))
+        sendSignal("notice",{message,until:Date.now()+Number($("minutes").value)*60000});
+    };
+    $("clearNotice").onclick=()=>sendSignal("notice",{message:"",until:0});
+
+    function scheduleEditor(slide){
+      const box=document.createElement("details");
+      const start=slide.starts||0,end=slide.ends||0;
+      const label=end&&end<=Date.now()?"Expired":start>Date.now()?"Scheduled":end?"Ends "+new Date(end).toLocaleString():"Always on";
+      box.innerHTML='<summary>Schedule · </summary><div class="tools"><label>Start <input type="datetime-local"></label><label>End <input type="datetime-local"></label><button type="button">Save times</button></div><small>Local time · Leave blank for no limit</small>';
+      box.firstChild.append(label);
+      const [a,b]=box.querySelectorAll("input");
+      function local(t){return t?new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16):""}
+      a.value=local(start); b.value=local(end);
+      box.querySelector("button").onclick=()=>{
+        const starts=a.value?Date.parse(a.value):0, ends=b.value?Date.parse(b.value):0;
+        if(!a.validity.valid||!b.validity.valid||(ends&&starts>=ends))return showToast("Check the start and end times.","err");
+        editSlide(slide,{starts,ends});
+      };
+      if(end && end<=Date.now()){
+        const resume=document.createElement("button");
+        resume.type="button";
+        resume.textContent="Show again";
+        resume.onclick=()=>editSlide(slide,{starts:0,ends:0});
+        box.querySelector(".tools").append(resume);
+      }
+      return box;
+    }
+    function editSlide(slide,patch){
+      const ref=doc(db,...roomPath(ROOM_CODE),"photos",slide.id);
+      return revise(ref,patch,state.uid).then(()=>showToast("Slide updated","ok")).catch(e=>showToast(e.message,"err"));
+    }
+    function drawHistory(items){
+      const bin=$("recovery");
+      bin.replaceChildren();
+      let count=0;
+      for(const slide of items){
+        const versions=Array.isArray(slide.history)?slide.history:[];
+        for(const version of [slide.trashed?slide:null,...versions]){
+          if(!version)continue;
+          count++;
+          const line=document.createElement("div"),img=document.createElement("img"),name=document.createElement("span"),btn=document.createElement("button");
+          line.className="tools revision";img.src=version.url;img.loading="lazy";img.alt="";img.width=84;
+          name.textContent=(version===slide?"In bin":"Previous version")+" · "+(version.caption||version.fileName)+" · "+new Date(version.trashed||version.saved||version.timestamp).toLocaleString();
+          btn.textContent="Restore";
+          btn.onclick=()=>{
+            if(!confirm("Restore this slide and its saved schedule?"))return;
+            const {history,id,saved,...fields}=version;
+            editSlide(slide,{starts:0,ends:0,...fields,trashed:0,timestamp:Date.now()});
+          };
+          line.append(img,name,btn);bin.append(line);
+        }
+      }
+      $("recoveryCount").textContent=count;
+      if(!count)bin.textContent="No saved versions or deleted slides yet.";
+    }
+
+    let roomSlides=[], expiryTimer;
+    function drawRoomSlides(){
+      if($("roomTools").hidden||!isAdminUnlocked())return;
+      drawHistory(roomSlides);
+      const list=$("roomSchedules");
+      list.replaceChildren();
+      for(const slide of roomSlides){
+        if(slide.trashed)continue;
+        const row=document.createElement("div"),image=document.createElement("img"),fields=document.createElement("div");
+        row.className="tools revision";
+        fields.className="slide-fields";
+        image.alt="";
+        image.src=slide.url;
+        image.width=88;
+        image.loading="lazy";
+        fields.append(String(slide.caption||slide.fileName||slide.id),scheduleEditor(slide));
+        const bin=document.createElement("button");
+        bin.className="btn-danger";
+        bin.textContent="Move to bin";
+        bin.onclick=()=>deletePhoto(slide);
+        row.append(image,fields,bin);
+        list.append(row);
+      }
+      if(!list.childElementCount)list.textContent="No slides yet. Upload an image to start.";
+    }
+    function openRoomTools(){
+      if(!isAdminUnlocked())return;
+      $("toolsRoom").textContent=ROOM_CODE;
+      openModal("roomTools");
+      monitor(ROOM_CODE);
+      drawRoomSlides();
+    }
+    $("alertStop").onclick=()=>sendSignal("notice",{until:0,message:""});
+    $("roomSettings").onclick=()=>{closeModal("roomTools");openModal("adminQrModal")};
     function attachRoomListeners() {
       if (!ROOM_CODE || !db || !state.uid) return;
       if (sessionUnsub) { try { sessionUnsub(); } catch {} sessionUnsub = null; }
@@ -2049,6 +2268,10 @@
       const sessRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "adminSessions", state.uid);
       sessionUnsub = onSnapshot(sessRef, snap => {
         const data = snap.exists() ? snap.data() : null;
+        clearTimeout(expiryTimer);
+        if(data?.expiresAt>Date.now()){
+          expiryTimer=setTimeout(()=>{state.adminUnlocked=false;updateAdminUI()},data.expiresAt-Date.now());
+        }
         state.adminUnlocked = Boolean(data && (data.expiresAt || 0) > Date.now());
         if (state.adminUnlocked) { state.roomExists = true; closeModal("adminGateModal"); }
         updateAdminUI();
@@ -2075,7 +2298,7 @@
         const items = [];
         snap.forEach(d => {
           const data = d.data();
-          if (data && data.url) items.push({ id: d.id, ...data });
+          if (data && data.url) items.push({ ...data, id: d.id });
         });
 
         // Sort by explicit order ascending, falling back to timestamp ascending
@@ -2100,6 +2323,8 @@
 
         state.knownSignatures.clear();
         items.forEach(it => state.knownSignatures.set(it.id, `${it.timestamp || 0}|${it.url}`));
+        roomSlides=items;
+        drawRoomSlides();
         playlist=items.filter(x=>!x.trashed).map(({history,...x})=>x);
         if(!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites){
           if(saveLocal(playlistKey,playlist))downloadSlides(playlist);
@@ -2270,15 +2495,6 @@
         state.showCornerQr = e.target.checked;
         renderStage(false);
       });
-      try { state.fill16x9 = localStorage.getItem("opdslide_fill_16x9") === "1"; } catch {}
-      if (params.has("fill")) state.fill16x9 = params.get("fill") === "1";
-      document.body.classList.toggle("fill-screen", state.fill16x9);
-      $("fill16x9Toggle").checked = state.fill16x9;
-      $("fill16x9Toggle").addEventListener("change", e => {
-        state.fill16x9 = e.target.checked;
-        document.body.classList.toggle("fill-screen", state.fill16x9);
-        try { localStorage.setItem("opdslide_fill_16x9", state.fill16x9 ? "1" : "0"); } catch {}
-      });
       $("cornerQr").addEventListener("click", () => openModal("adminQrModal"));
 
       // Kiosk triggers
@@ -2326,7 +2542,7 @@
         else openModal("adminGateModal");
       });
       $("adminStateBtn").addEventListener("click", () => {
-        if (isAdminUnlocked()) openModal("adminQrModal");
+        if (isAdminUnlocked()) openRoomTools();
         else openModal("adminGateModal");
       });
       $("uploadOpenBtn").addEventListener("click", () => openModal("uploadModal"));

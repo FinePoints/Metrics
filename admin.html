@@ -682,7 +682,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.1.4";
+    const APP_VERSION = "1.1.5";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -1027,6 +1027,13 @@
         if(!a.validity.valid||!b.validity.valid||(ends&&starts>=ends))return showToast("Check the start and end times.","err");
         editSlide(slide,{starts,ends});
       };
+      if(end && end<=Date.now()){
+        const resume=document.createElement("button");
+        resume.type="button";
+        resume.textContent="Show again";
+        resume.onclick=()=>editSlide(slide,{starts:0,ends:0});
+        box.querySelector(".tools").append(resume);
+      }
       return box;
     }
     function editSlide(slide,patch){

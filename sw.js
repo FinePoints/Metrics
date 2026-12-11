@@ -1,4 +1,4 @@
-const CACHE_NAME = "slide-metrics-v1.2.10";
+const CACHE_NAME = "slide-metrics-v1.2.11";
 const scope = self.registration.scope;
 
 const sdk = ["app","auth","storage","functions","firestore"].map(name =>
@@ -49,7 +49,7 @@ self.addEventListener("fetch", event => {
   if (!display && !asset && path !== "" && path !== "index.html") return;
 
   // Only static files use a shared key. Room and timestamp values stay out of storage.
-  const allowed = display ? ["room", "kiosk", "fill", "mode"] : asset ? ["v", "t"] : [];
+  const allowed = display ? ["room", "kiosk", "mode"] : asset ? ["v", "t"] : [];
   for (const key of url.searchParams.keys()) if (!allowed.includes(key)) return;
   url.search = "";
   const key = url.href;
