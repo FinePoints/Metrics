@@ -305,19 +305,24 @@ details[open] summary::after { transform: rotate(180deg); }
   left: 2.5%;
   color: var(--walmart-navy);
   font-size: 2.5em;
-  line-height: 1;
+  line-height: 1.1;
   font-family: 'Bogle', 'Helvetica Neue', Helvetica, Arial, sans-serif;
   font-weight: 900;
   z-index: 5;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.28em;
+  display: block;
   white-space: nowrap;
+}
+.week-main {
+  display: inline-block;
+  vertical-align: middle;
+  line-height: 1.1;
 }
 .fy-date-sub {
   display: inline-block;
+  vertical-align: middle;
+  margin-left: 0.32em;
   font-size: 0.48em;
-  line-height: 1;
+  line-height: 1.1;
   font-weight: 700;
   white-space: nowrap;
   opacity: .9;
@@ -1799,8 +1804,8 @@ function initCalendar() {
 
 function renderWeekDisplay() {
   const html = state.week
-    ? `Week ${escapeHtml(state.week)}` +
-      (state.fyDate ? ` <span class="fy-date-sub">${escapeHtml(state.fyDate)}</span>` : "")
+    ? `<span class="week-main">Week ${escapeHtml(state.week)}</span>` +
+      (state.fyDate ? `<span class="fy-date-sub">${escapeHtml(state.fyDate)}</span>` : "")
     : "";
   document.querySelectorAll(".week-display").forEach(el => { el.innerHTML = html; });
 }
