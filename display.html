@@ -352,6 +352,16 @@
       pointer-events: none;
     }
 
+    .fullscreen-restore-btn {
+      position: fixed;
+      left: 50%; bottom: 20px;
+      transform: translateX(-50%);
+      z-index: 91;
+      background: var(--wm-blue);
+      color: #fff;
+      box-shadow: 0 4px 18px rgba(0,0,0,.5);
+    }
+
     /* Gallery Drawer */
     .drawer-backdrop {
       position: fixed;
@@ -621,6 +631,7 @@
 <body>
   <div id="toast" role="alert"></div>
 
+  <button id="restoreFullscreenBtn" class="fullscreen-restore-btn" type="button" hidden>Tap to restore fullscreen</button>
   <button id="exitKioskBtn" class="exit-kiosk-btn" hidden>Exit Kiosk (ESC)</button>
 
   <div class="app-shell">
@@ -864,7 +875,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.14";
+    const APP_VERSION = "1.2.15";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1709,12 +1720,54 @@
       }, 3000);
     }
 
-    function goFullscreen() {
+    let fullscreenPending = false;
+    let fullscreenAttemptAt = 0;
+
+    function hasFullscreen() {
+      return Boolean(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
+    }
+
+    function fullscreenRequest() {
       const el = document.documentElement;
-      const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
-      if (req && !document.fullscreenElement && !document.webkitFullscreenElement) {
-        Promise.resolve(req.call(el)).catch(() => {});
+      return el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+    }
+
+    function updateFullscreenUI() {
+      $("restoreFullscreenBtn").hidden = !state.kiosk || hasFullscreen() || !fullscreenRequest() || document.fullscreenEnabled === false;
+    }
+
+    async function goFullscreen(fromGesture = false) {
+      updateFullscreenUI();
+      if (!state.kiosk || hasFullscreen() || fullscreenPending || document.visibilityState !== "visible") return;
+      const req = fullscreenRequest();
+      if (!req || document.fullscreenEnabled === false) return;
+      if (!fromGesture && Date.now() - fullscreenAttemptAt < 3000) return;
+      fullscreenAttemptAt = Date.now();
+      fullscreenPending = true;
+      try {
+        await Promise.resolve(req.call(document.documentElement));
+        // An explicit kiosk exit must win over an outstanding fullscreen request.
+        if (!state.kiosk && hasFullscreen()) leaveFullscreen();
+      } catch { /* Browser may require a trusted user gesture. Keep playing. */ }
+      finally { fullscreenPending = false; updateFullscreenUI(); }
+    }
+
+    function leaveFullscreen() {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+      if (hasFullscreen() && exit) {
+        try { Promise.resolve(exit.call(document)).catch(() => {}); } catch {}
       }
+    }
+
+    function onFullscreenChange() {
+      updateFullscreenUI();
+      if (state.kiosk && !hasFullscreen()) requestWakeLock();
+    }
+
+    function recoverKioskFocus() {
+      if (!state.kiosk || document.visibilityState !== "visible") return;
+      requestWakeLock();
+      goFullscreen();
     }
 
     function enterKiosk(tryFullscreen = true) {
@@ -1732,7 +1785,8 @@
       bumpKioskActivity();
       resetPlaybackTimers();
       preloadSlides();
-      if (tryFullscreen) goFullscreen();
+      updateFullscreenUI();
+      if (tryFullscreen) goFullscreen(true);
     }
 
     function exitKiosk() {
@@ -1742,9 +1796,8 @@
       $("exitKioskBtn").hidden = true;
       clearTimeout(kioskIdleTimer);
       releaseWakeLock();
-      if (document.fullscreenElement && document.exitFullscreen) {
-        document.exitFullscreen().catch(() => {});
-      }
+      updateFullscreenUI();
+      leaveFullscreen();
       checkForUpdates();
     }
 
@@ -2091,9 +2144,15 @@
       $("kioskBtn").addEventListener("click", () => enterKiosk(true));
       $("welcomeKioskBtn").addEventListener("click", () => enterKiosk(true));
       $("exitKioskBtn").addEventListener("click", exitKiosk);
-      $("stage").addEventListener("click", () => {
-        if (state.kiosk) goFullscreen();
+      $("restoreFullscreenBtn").addEventListener("click", () => goFullscreen(true));
+      $("stage").addEventListener("click", e => {
+        if (state.kiosk && !e.target.closest("button, a, input, select, textarea, .corner-qr")) goFullscreen(true);
       });
+      ["fullscreenchange", "webkitfullscreenchange", "MSFullscreenChange", "fullscreenerror", "webkitfullscreenerror"].forEach(evt => {
+        document.addEventListener(evt, onFullscreenChange);
+      });
+      window.addEventListener("focus", recoverKioskFocus);
+      window.addEventListener("pageshow", recoverKioskFocus);
       ["mousemove", "mousedown", "touchstart", "keydown"].forEach(evt => {
         document.addEventListener(evt, bumpKioskActivity, { passive: true });
       });
@@ -2101,10 +2160,12 @@
         if (e.key === "Escape") {
           if (state.kiosk) exitKiosk();
           else { closeAllModals(); closeDrawer(); }
+        } else if (state.kiosk && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !e.target.closest?.("input, textarea, select, button, a")) {
+          goFullscreen(true);
         }
       });
       document.addEventListener("visibilitychange", () => {
-        if (state.kiosk && document.visibilityState === "visible") requestWakeLock();
+        recoverKioskFocus();
       });
 
       // Drawer
@@ -2302,6 +2363,7 @@
     async function kioskWatchdog() {
       if (!ROOM_CODE || !state.kiosk || document.visibilityState !== "visible") return;
       requestWakeLock();
+      updateFullscreenUI();
       if (state.playing && (state.photos.length > 1 || !lastGoodUrl) && Date.now() - lastRenderAt > Math.max(90000, state.durationMs + 45000)) {
         renderStage(false);
       }
