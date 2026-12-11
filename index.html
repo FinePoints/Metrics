@@ -809,6 +809,7 @@ details[open] summary::after { transform: rotate(180deg); }
           </div>
         </div>
         <div id="slideshowStatus" class="slideshow-status">Enter your Slideshow Room Code and Admin Password to push slides live.</div>
+        <div id="slideshowLastPush" class="slideshow-status" style="color: var(--walmart-navy); font-weight: bold;" hidden></div>
       </div>
     </details>
 
@@ -881,7 +882,7 @@ details[open] summary::after { transform: rotate(180deg); }
   <script>
 "use strict";
 
-const APP_VERSION = "1.1.5";
+const APP_VERSION = "1.1.6";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -1950,7 +1951,8 @@ const SLIDESHOW_DISPLAY_PAGE = "display.html";
 const SLIDESHOW_STORAGE_KEYS = {
   room: "sm_slideshow_room",
   pass: "sm_slideshow_pass",
-  remember: "sm_slideshow_remember"
+  remember: "sm_slideshow_remember",
+  lastPush: "sm_slideshow_last_push"
 };
 const SLIDE_EXPORT_MAP = {
   fulfillment: { docId: "slide_fulfillment", fileName: "Walmart_Fulfillment_Metrics.jpg" },
@@ -2083,8 +2085,67 @@ function initSlideshowControls() {
     toggleBtn.textContent = showing ? "Show" : "Hide";
   });
 
+  renderLastPushInfo();
+  syncLastPushFromFirestore();
   $("sendSlideBtn").addEventListener("click", sendToSlideshow);
   updateSlideshowUI();
+}
+
+function formatPushTimestamp(ts) {
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return "";
+  const datePart = d.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+  const timePart = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return `${datePart} at ${timePart}`;
+}
+
+function renderLastPushInfo(overrideObj = null) {
+  const el = $("slideshowLastPush");
+  if (!el) return;
+  let info = overrideObj;
+  if (!info) {
+    try {
+      const raw = localStorage.getItem(SLIDESHOW_STORAGE_KEYS.lastPush);
+      if (raw) info = JSON.parse(raw);
+    } catch {}
+  }
+  if (info && info.timestamp) {
+    const formatted = formatPushTimestamp(info.timestamp);
+    const label = info.label ? ` (${info.label})` : "";
+    el.textContent = `Last Update Pushed: ${formatted}${label}`;
+    el.hidden = false;
+  } else {
+    el.hidden = true;
+  }
+}
+
+function saveLastPushInfo(timestamp, label) {
+  const payload = { timestamp, label };
+  try {
+    localStorage.setItem(SLIDESHOW_STORAGE_KEYS.lastPush, JSON.stringify(payload));
+  } catch {}
+  renderLastPushInfo(payload);
+}
+
+async function syncLastPushFromFirestore() {
+  try {
+    const { db, fsMod } = await getFirebaseClients();
+    const colRef = fsMod.collection(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "rooms", LOCKED_ROOM_CODE, "photos");
+    const snap = await fsMod.getDocs(colRef);
+    let latest = null;
+    snap.forEach(docSnap => {
+      const data = docSnap.data();
+      const ts = Number(data && data.timestamp) || 0;
+      if (ts > 0 && (!latest || ts > latest.timestamp)) {
+        latest = { timestamp: ts, label: data.caption || data.fileName || "" };
+      }
+    });
+    if (latest) {
+      saveLastPushInfo(latest.timestamp, latest.label);
+    }
+  } catch {
+    // Keep cached localStorage timestamp if offline
+  }
 }
 
 function buildSlideCaption(view) {
@@ -2194,8 +2255,10 @@ async function sendToSlideshow() {
       updatedAt: fsMod.serverTimestamp()
     }, { merge: true });
 
-    const timeStr = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    setSlideshowStatus(`Updated "${exportMeta.fileName}" in Room ${room} at ${timeStr}.`, "ok");
+    const nowTs = Date.now();
+    saveLastPushInfo(nowTs, caption);
+    const fullStr = formatPushTimestamp(nowTs);
+    setSlideshowStatus(`Updated "${exportMeta.fileName}" in Room ${room} on ${fullStr}.`, "ok");
     showToast(`Updated ${exportMeta.fileName} on Slideshow!`, "success");
   } catch (err) {
     console.error("Send to Slideshow error:", err);
