@@ -4,8 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>OPD1241 Live Slideshow</title>
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="OPD Slideshow">
+  <meta name="theme-color" content="#000000">
+  <link rel="manifest" href="display.webmanifest">
   <style>
     :root {
       --bg: #081220;
@@ -777,7 +781,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
     /* ---------------- Locked Configuration ---------------- */
-    const APP_VERSION = "1.1.1";
+    const APP_VERSION = "1.1.2";
     const APP_ID = "opdslide";
     const ROOM_CODE = "OPD1241";
     const MAX_FILE_BYTES = 15 * 1024 * 1024;
@@ -1336,6 +1340,14 @@
       }, 3000);
     }
 
+    function goFullscreen() {
+      const el = document.documentElement;
+      const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+      if (req && !document.fullscreenElement && !document.webkitFullscreenElement) {
+        Promise.resolve(req.call(el)).catch(() => {});
+      }
+    }
+
     function enterKiosk(tryFullscreen = true) {
       state.kiosk = true;
       state.playing = true;
@@ -1348,9 +1360,7 @@
       requestWakeLock();
       bumpKioskActivity();
       resetPlaybackTimers();
-      if (tryFullscreen && document.documentElement.requestFullscreen && !document.fullscreenElement) {
-        document.documentElement.requestFullscreen().catch(() => {});
-      }
+      if (tryFullscreen) goFullscreen();
     }
 
     function exitKiosk() {
@@ -1574,6 +1584,9 @@
       $("kioskBtn").addEventListener("click", () => enterKiosk(true));
       $("welcomeKioskBtn").addEventListener("click", () => enterKiosk(true));
       $("exitKioskBtn").addEventListener("click", exitKiosk);
+      $("stage").addEventListener("click", () => {
+        if (state.kiosk) goFullscreen();
+      });
       ["mousemove", "mousedown", "touchstart", "keydown"].forEach(evt => {
         document.addEventListener(evt, bumpKioskActivity, { passive: true });
       });
