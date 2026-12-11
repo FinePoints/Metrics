@@ -860,7 +860,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.8";
+    const APP_VERSION = "1.2.9";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "OPD1241";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1725,22 +1725,120 @@
       showToast("Upload complete!", "ok");
     }
 
-    /* ---------------- Firebase Live Init ---------------- */
-    async function initFirebase() {
-      try {
-        const app = initializeApp(FIREBASE_CONFIG);
-        auth = getAuth(app);
-        db = getFirestore(app);
-        storage = getStorage(app);
+    /* ---------------- Firebase Live Init & Auto-Reconnect ---------------- */
+    let firebaseApp = null;
+    let photosUnsub = null;
+    let sessionUnsub = null;
+    let fbRetryTimer = null;
+    let fbRetryDelayMs = 3000;
+    let fbInitializing = false;
 
-        functions = getFunctions(app);
-        setConn("Signing in…", "warn");
-        const authTimeout = new Promise((_, reject) =>
-          setTimeout(() => reject(Object.assign(new Error("Firebase sign-in timed out."), { code: "auth/timeout" })), 12000)
-        );
-        const cred = await Promise.race([signInAnonymously(auth), authTimeout]);
-        state.uid = cred.user.uid;
-        setConn("Live Sync", "live");
+    function attachRoomListeners() {
+      if (!db || !state.uid) return;
+      if (sessionUnsub) { try { sessionUnsub(); } catch {} sessionUnsub = null; }
+      if (photosUnsub) { try { photosUnsub(); } catch {} photosUnsub = null; }
+
+      setConn("Syncing slides…", "warn");
+
+      // Listen to our own server-minted adminSessions/{uid} document
+      const sessRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "adminSessions", state.uid);
+      sessionUnsub = onSnapshot(sessRef, snap => {
+        const data = snap.exists() ? snap.data() : null;
+        state.adminUnlocked = Boolean(data && (data.expiresAt || 0) > Date.now());
+        if (state.adminUnlocked) state.roomExists = true;
+        updateAdminUI();
+      }, err => {
+        console.warn("adminSessions listener note:", err);
+      });
+
+      // Listen to photos in active room
+      const photosCol = collection(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "photos");
+      photosUnsub = onSnapshot(photosCol, { includeMetadataChanges: true }, snap => {
+        fbRetryDelayMs = 3000;
+        if (snap.metadata && snap.metadata.fromCache && !navigator.onLine) {
+          setConn("Offline (Cached)", "warn");
+        } else {
+          setConn("Live Sync", "live");
+        }
+
+        const items = [];
+        snap.forEach(d => {
+          const data = d.data();
+          if (data && data.url) items.push({ id: d.id, ...data });
+        });
+
+        // Sort by explicit order ascending, falling back to timestamp ascending
+        items.sort((a, b) => {
+          const ao = typeof a.order === "number" ? a.order : Number.MAX_SAFE_INTEGER;
+          const bo = typeof b.order === "number" ? b.order : Number.MAX_SAFE_INTEGER;
+          if (ao !== bo) return ao - bo;
+          return (a.timestamp || 0) - (b.timestamp || 0);
+        });
+
+        // Detect newly added or overwritten slide (by timestamp OR URL change)
+        let changedId = null;
+        if (state.initialSnapshotDone) {
+          for (const item of items) {
+            const sig = `${item.timestamp || 0}|${item.url}`;
+            const prevSig = state.knownSignatures.get(item.id);
+            if (prevSig === undefined || prevSig !== sig) {
+              changedId = item.id;
+            }
+          }
+        }
+
+        state.knownSignatures.clear();
+        items.forEach(it => state.knownSignatures.set(it.id, `${it.timestamp || 0}|${it.url}`));
+        state.photos = items;
+        state.initialSnapshotDone = true;
+
+        if (changedId && state.autoJump) {
+          const idx = items.findIndex(it => it.id === changedId);
+          if (idx !== -1) state.currentIndex = idx;
+        }
+
+        const activeId = items[state.currentIndex]?.id;
+        const shouldAnimate = Boolean(changedId && (state.autoJump || activeId === changedId));
+        renderStage(shouldAnimate);
+      }, err => {
+        console.error("photos listener error:", err);
+        setConn(`Reconnecting (${err.code || "net"})…`, "warn");
+        scheduleFirebaseReconnect();
+      });
+    }
+
+    function scheduleFirebaseReconnect() {
+      clearTimeout(fbRetryTimer);
+      fbRetryTimer = setTimeout(() => {
+        if (!state.uid) initFirebase();
+        else attachRoomListeners();
+      }, fbRetryDelayMs);
+      fbRetryDelayMs = Math.min(30000, Math.round(fbRetryDelayMs * 1.6));
+    }
+
+    async function initFirebase() {
+      if (fbInitializing) return;
+      fbInitializing = true;
+      clearTimeout(fbRetryTimer);
+      try {
+        if (!firebaseApp) {
+          firebaseApp = initializeApp(FIREBASE_CONFIG);
+          auth = getAuth(firebaseApp);
+          db = getFirestore(firebaseApp);
+          storage = getStorage(firebaseApp);
+          functions = getFunctions(firebaseApp);
+        }
+
+        if (!auth.currentUser) {
+          setConn("Signing in…", "warn");
+          const authTimeout = new Promise((_, reject) =>
+            setTimeout(() => reject(Object.assign(new Error("Firebase sign-in timed out."), { code: "auth/timeout" })), 12000)
+          );
+          const cred = await Promise.race([signInAnonymously(auth), authTimeout]);
+          state.uid = cred.user.uid;
+        } else {
+          state.uid = auth.currentUser.uid;
+        }
 
         // Verify room existence in parallel (never block live slide sync on Cloud Function cold start)
         httpsCallable(functions, "checkRoomStatus")({ roomCode: ROOM_CODE })
@@ -1751,73 +1849,17 @@
           })
           .catch(err => {
             console.warn("checkRoomStatus error:", err);
-            state.roomExists = false;
-            state.adminUnlocked = false;
-            updateAdminUI();
           });
 
-        // Listen to our own server-minted adminSessions/{uid} document
-        const sessRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "adminSessions", state.uid);
-        onSnapshot(sessRef, snap => {
-          const data = snap.exists() ? snap.data() : null;
-          state.adminUnlocked = Boolean(data && (data.expiresAt || 0) > Date.now());
-          if (state.adminUnlocked) state.roomExists = true;
-          updateAdminUI();
-        }, err => {
-          console.warn("adminSessions listener note:", err);
-        });
-
-        // Listen to photos in OPD1241
-        const photosCol = collection(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "photos");
-        onSnapshot(photosCol, snap => {
-          const items = [];
-          snap.forEach(d => {
-            const data = d.data();
-            if (data && data.url) items.push({ id: d.id, ...data });
-          });
-
-          // Sort by explicit order ascending, falling back to timestamp ascending
-          items.sort((a, b) => {
-            const ao = typeof a.order === "number" ? a.order : Number.MAX_SAFE_INTEGER;
-            const bo = typeof b.order === "number" ? b.order : Number.MAX_SAFE_INTEGER;
-            if (ao !== bo) return ao - bo;
-            return (a.timestamp || 0) - (b.timestamp || 0);
-          });
-
-          // Detect newly added or overwritten slide (by timestamp OR URL change)
-          let changedId = null;
-          if (state.initialSnapshotDone) {
-            for (const item of items) {
-              const sig = `${item.timestamp || 0}|${item.url}`;
-              const prevSig = state.knownSignatures.get(item.id);
-              if (prevSig === undefined || prevSig !== sig) {
-                changedId = item.id;
-              }
-            }
-          }
-
-          state.knownSignatures.clear();
-          items.forEach(it => state.knownSignatures.set(it.id, `${it.timestamp || 0}|${it.url}`));
-          state.photos = items;
-          state.initialSnapshotDone = true;
-
-          if (changedId && state.autoJump) {
-            const idx = items.findIndex(it => it.id === changedId);
-            if (idx !== -1) state.currentIndex = idx;
-          }
-
-          const activeId = items[state.currentIndex]?.id;
-          const shouldAnimate = Boolean(changedId && (state.autoJump || activeId === changedId));
-          renderStage(shouldAnimate);
-        }, err => {
-          console.error("photos listener error:", err);
-          setConn(`Sync Error (${err.code})`, "err");
-        });
+        attachRoomListeners();
       } catch (err) {
         console.error("Firebase init failed:", err);
         const detail = [err.code, err.message].filter(Boolean).join(": ") || "Unknown error";
-        setConn(`Auth Error (${err.code || "err"})`, "err");
-        showToast(`Firebase connection error — ${detail}`, "err");
+        setConn(`Reconnecting (${err.code || "net"})…`, "err");
+        showToast(`Connection interrupted — retrying (${detail})`, "err");
+        scheduleFirebaseReconnect();
+      } finally {
+        fbInitializing = false;
       }
     }
 
@@ -2047,7 +2089,9 @@
       try {
         const baseUrl = location.href.split("?")[0];
         const res = await fetch(`${baseUrl}?nocache=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) return;
         const text = await res.text();
+        if (!text.includes("<!DOCTYPE html>")) return;
         const match = /const APP_VERSION\s*=\s*["']([^"']+)["']/.exec(text);
         if (match && match[1] !== APP_VERSION) {
           const params = new URLSearchParams(location.search);
@@ -2093,7 +2137,13 @@
       setInterval(checkForUpdates, 2 * 60 * 1000);
       window.addEventListener("online", () => {
         if (!state.uid) initFirebase();
-        else setConn("Live Sync", "live");
+        else attachRoomListeners();
+      });
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+          if (!state.uid) initFirebase();
+          else attachRoomListeners();
+        }
       });
     }
 
