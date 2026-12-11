@@ -14,8 +14,9 @@
   <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
   <link rel="icon" href="favicon.ico">
   <link rel="manifest" href="site.webmanifest">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://cdnjs.cloudflare.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://*.firebasestorage.app; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net https://*.run.app https://firebasestorage.googleapis.com https://*.firebasestorage.app; font-src 'self' data:; object-src 'none'; base-uri 'self';">
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
   <style>
 :root {
   --walmart-navy: #002244;
@@ -801,7 +802,7 @@ details[open] summary::after { transform: rotate(180deg); }
         <div class="slideshow-footer">
           <label class="remember-label">
             <input type="checkbox" id="slideshowRemember" checked>
-            Remember Room &amp; Password on this device
+            Remember Room Code on this device
           </label>
           <div class="slideshow-links">
             <a id="openDisplayLink" href="display.html?room=OPD1241" target="_blank" rel="noopener" class="link-btn">Open Display</a>
@@ -882,7 +883,7 @@ details[open] summary::after { transform: rotate(180deg); }
   <script>
 "use strict";
 
-const APP_VERSION = "1.2.3";
+const APP_VERSION = "1.3.0";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -1951,10 +1952,10 @@ const DEFAULT_ROOM_CODE = "OPD1241";
 const SLIDESHOW_DISPLAY_PAGE = "display.html";
 const SLIDESHOW_STORAGE_KEYS = {
   room: "sm_slideshow_room",
-  pass: "sm_slideshow_pass",
   remember: "sm_slideshow_remember",
   lastPush: "sm_slideshow_last_push"
 };
+try { localStorage.removeItem("sm_slideshow_pass"); } catch {}
 const SLIDE_EXPORT_MAP = {
   fulfillment: { docId: "slide_fulfillment", fileName: "Walmart_Fulfillment_Metrics.jpg" },
   department:  { docId: "slide_department",  fileName: "Walmart_Department_Metrics.jpg" },
@@ -1968,11 +1969,12 @@ let fbCache = null;
 async function getFirebaseClients() {
   if (fbCache) return fbCache;
   const ver = "11.6.1";
-  const [appMod, authMod, fsMod, stMod] = await Promise.all([
+  const [appMod, authMod, fsMod, stMod, fnMod] = await Promise.all([
     import(`https://www.gstatic.com/firebasejs/${ver}/firebase-app.js`),
     import(`https://www.gstatic.com/firebasejs/${ver}/firebase-auth.js`),
     import(`https://www.gstatic.com/firebasejs/${ver}/firebase-firestore.js`),
-    import(`https://www.gstatic.com/firebasejs/${ver}/firebase-storage.js`)
+    import(`https://www.gstatic.com/firebasejs/${ver}/firebase-storage.js`),
+    import(`https://www.gstatic.com/firebasejs/${ver}/firebase-functions.js`)
   ]);
   const app = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(SLIDESHOW_FIREBASE_CONFIG);
   const auth = authMod.getAuth(app);
@@ -1983,32 +1985,12 @@ async function getFirebaseClients() {
     auth,
     db: fsMod.getFirestore(app),
     storage: stMod.getStorage(app),
+    functions: fnMod.getFunctions(app),
     fsMod,
-    stMod
+    stMod,
+    fnMod
   };
   return fbCache;
-}
-
-async function sha256Hex(str) {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
-  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
-}
-
-/** Verifies password against the room's stored adminHash across standard salt formats. */
-async function matchRoomAdminHash(roomCode, password, storedHash) {
-  const candidates = [
-    `${roomCode}:${password}`,
-    `${roomCode.toUpperCase()}:${password}`,
-    `${password}:${roomCode}`,
-    `${SLIDESHOW_APP_ID}:${roomCode}:${password}`,
-    `luminacast:${roomCode}:${password}`,
-    password
-  ];
-  for (const c of candidates) {
-    const h = await sha256Hex(c);
-    if (h === storedHash) return h;
-  }
-  return null;
 }
 
 function normalizeRoomCode(raw) {
@@ -2028,13 +2010,12 @@ function getActiveRoomCode() {
   return clean || DEFAULT_ROOM_CODE;
 }
 
-let verifiedConnection = { room: "", hash: "" };
+let verifiedConnection = { room: "", unlocked: false };
 let verifyConnSeq = 0;
 
 function updateSlideshowUI() {
   const rawRoom = normalizeRoomCode($("slideshowRoomInput").value);
   const room = rawRoom || DEFAULT_ROOM_CODE;
-  const pass = $("slideshowPassInput").value.trim();
   const pill = $("slideshowPill");
   const dispLink = $("openDisplayLink");
   const kioskLink = $("openKioskLink");
@@ -2042,7 +2023,7 @@ function updateSlideshowUI() {
   dispLink.href = `${SLIDESHOW_DISPLAY_PAGE}?room=${encodeURIComponent(room)}`;
   kioskLink.href = `${SLIDESHOW_DISPLAY_PAGE}?room=${encodeURIComponent(room)}&kiosk=1`;
 
-  if (rawRoom && pass && verifiedConnection.room === rawRoom && verifiedConnection.hash) {
+  if (rawRoom && verifiedConnection.room === rawRoom && verifiedConnection.unlocked) {
     pill.textContent = `Connected to Room: ${rawRoom}`;
     pill.classList.add("ready");
   } else {
@@ -2056,34 +2037,42 @@ async function verifySlideshowConnection() {
   const rawRoom = normalizeRoomCode($("slideshowRoomInput").value);
   const pass = $("slideshowPassInput").value.trim();
 
-  if (!rawRoom || !pass) {
-    verifiedConnection = { room: "", hash: "" };
+  if (!rawRoom) {
+    verifiedConnection = { room: "", unlocked: false };
     updateSlideshowUI();
     return;
   }
 
   try {
-    const { db, fsMod } = await getFirebaseClients();
-    if (seq !== verifyConnSeq) return;
-    const metaRef = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "roomMeta", rawRoom);
-    const metaSnap = await fsMod.getDoc(metaRef);
+    const { functions, fnMod } = await getFirebaseClients();
     if (seq !== verifyConnSeq) return;
 
-    if (metaSnap.exists() && metaSnap.data().adminHash) {
-      const matched = await matchRoomAdminHash(rawRoom, pass, metaSnap.data().adminHash);
+    if (pass) {
+      const unlockFn = fnMod.httpsCallable(functions, "unlockRoom");
+      const res = await unlockFn({ roomCode: rawRoom, password: pass });
       if (seq !== verifyConnSeq) return;
-      if (matched) {
-        verifiedConnection = { room: rawRoom, hash: matched };
+      if (res.data && res.data.ok) {
+        verifiedConnection = { room: rawRoom, unlocked: true };
+        updateSlideshowUI();
+        return;
+      }
+    } else {
+      // Check if this browser's anonymous Firebase UID already has an active server session
+      const statusFn = fnMod.httpsCallable(functions, "checkRoomStatus");
+      const res = await statusFn({ roomCode: rawRoom });
+      if (seq !== verifyConnSeq) return;
+      if (res.data && res.data.unlocked) {
+        verifiedConnection = { room: rawRoom, unlocked: true };
         updateSlideshowUI();
         return;
       }
     }
   } catch {
-    // Ignore transient offline errors; pill stays Enter Room Details until verified
+    // Keep neutral pill until valid room + password are entered
   }
 
   if (seq === verifyConnSeq) {
-    verifiedConnection = { room: "", hash: "" };
+    verifiedConnection = { room: "", unlocked: false };
     updateSlideshowUI();
   }
 }
@@ -2091,16 +2080,14 @@ async function verifySlideshowConnection() {
 function saveSlideshowPrefs() {
   const remember = $("slideshowRemember").checked;
   const room = getActiveRoomCode();
-  const pass = $("slideshowPassInput").value;
   try {
     localStorage.setItem(SLIDESHOW_STORAGE_KEYS.remember, remember ? "1" : "0");
     if (remember) {
       localStorage.setItem(SLIDESHOW_STORAGE_KEYS.room, room);
-      localStorage.setItem(SLIDESHOW_STORAGE_KEYS.pass, pass);
     } else {
       localStorage.removeItem(SLIDESHOW_STORAGE_KEYS.room);
-      localStorage.removeItem(SLIDESHOW_STORAGE_KEYS.pass);
     }
+    localStorage.removeItem("sm_slideshow_pass");
   } catch {
     // Ignore storage quota / private mode errors
   }
@@ -2121,7 +2108,6 @@ function initSlideshowControls() {
     if (rememberBox.checked) {
       const savedRoom = normalizeRoomCode(localStorage.getItem(SLIDESHOW_STORAGE_KEYS.room) || "");
       roomInput.value = savedRoom || DEFAULT_ROOM_CODE;
-      passInput.value = localStorage.getItem(SLIDESHOW_STORAGE_KEYS.pass) || "";
     } else {
       roomInput.value = DEFAULT_ROOM_CODE;
     }
@@ -2133,20 +2119,20 @@ function initSlideshowControls() {
     const pos = roomInput.selectionStart;
     roomInput.value = roomInput.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "");
     try { roomInput.setSelectionRange(pos, pos); } catch {}
-    verifiedConnection = { room: "", hash: "" };
+    verifiedConnection = { room: "", unlocked: false };
     saveSlideshowPrefs();
     renderLastPushInfo();
     clearTimeout(roomSyncTimer);
     roomSyncTimer = setTimeout(() => syncLastPushFromFirestore(), 450);
     clearTimeout(verifyTimer);
-    verifyTimer = setTimeout(() => verifySlideshowConnection(), 350);
+    verifyTimer = setTimeout(() => verifySlideshowConnection(), 450);
   });
 
   passInput.addEventListener("input", () => {
-    verifiedConnection = { room: "", hash: "" };
-    saveSlideshowPrefs();
+    verifiedConnection = { room: "", unlocked: false };
+    updateSlideshowUI();
     clearTimeout(verifyTimer);
-    verifyTimer = setTimeout(() => verifySlideshowConnection(), 350);
+    verifyTimer = setTimeout(() => verifySlideshowConnection(), 500);
   });
   rememberBox.addEventListener("change", saveSlideshowPrefs);
   toggleBtn.addEventListener("click", () => {
@@ -2157,11 +2143,11 @@ function initSlideshowControls() {
 
   $("openDisplayLink").addEventListener("click", e => {
     e.preventDefault();
-    openDisplayWithAuth(false);
+    openDisplaySecure(false);
   });
   $("openKioskLink").addEventListener("click", e => {
     e.preventDefault();
-    openDisplayWithAuth(true);
+    openDisplaySecure(true);
   });
 
   renderLastPushInfo();
@@ -2171,44 +2157,29 @@ function initSlideshowControls() {
   updateSlideshowUI();
 }
 
-async function openDisplayWithAuth(kioskMode = false) {
+async function openDisplaySecure(kioskMode = false) {
   const room = getActiveRoomCode();
   const password = $("slideshowPassInput").value.trim();
-  const remember = $("slideshowRemember").checked;
   const params = new URLSearchParams();
   params.set("room", room);
   if (kioskMode) params.set("kiosk", "1");
 
-  if (password) {
+  // If password is entered, ensure the server-side adminSessions/{uid} doc is minted first.
+  // Because index.html and display.html share the same origin & Firebase Anonymous Auth UID,
+  // display.html automatically sees the active server session without any secret in the URL!
+  if (password && !(verifiedConnection.room === room && verifiedConnection.unlocked)) {
     try {
-      const defaultHash = await sha256Hex(`${room}:${password}`);
-      let finalHash = defaultHash;
-
-      // Also verify against Firestore roomMeta if online so custom salt formats match too
-      try {
-        const { db, fsMod } = await getFirebaseClients();
-        const metaRef = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "roomMeta", room);
-        const metaSnap = await fsMod.getDoc(metaRef);
-        if (metaSnap.exists() && metaSnap.data().adminHash) {
-          const matched = await matchRoomAdminHash(room, password, metaSnap.data().adminHash);
-          if (matched) finalHash = matched;
-        }
-      } catch {}
-
-      params.set("auth", finalHash);
-      // Persist into display.html's same-origin storage keys so reload/reopen stays unlocked
-      try {
-        localStorage.setItem("opdslide_last_room", room);
-        localStorage.setItem(`opdslide_admin_remember_${room}`, remember ? "1" : "0");
-        if (remember) {
-          localStorage.setItem(`opdslide_admin_hash_${room}`, finalHash);
-        } else {
-          sessionStorage.setItem(`opdslide_admin_hash_${room}`, finalHash);
-        }
-      } catch {}
+      const { functions, fnMod } = await getFirebaseClients();
+      const unlockFn = fnMod.httpsCallable(functions, "unlockRoom");
+      const res = await unlockFn({ roomCode: room, password });
+      if (res.data && res.data.ok) {
+        verifiedConnection = { room, unlocked: true };
+        updateSlideshowUI();
+      }
     } catch {}
   }
 
+  try { localStorage.setItem("opdslide_last_room", room); } catch {}
   window.open(`${SLIDESHOW_DISPLAY_PAGE}?${params.toString()}`, "_blank", "noopener");
 }
 
@@ -2358,21 +2329,11 @@ async function sendToSlideshow() {
     btn.textContent = "Connecting...";
     setSlideshowStatus("Verifying room password...");
 
-    const { auth, db, storage, fsMod, stMod } = await getFirebaseClients();
+    const { auth, db, storage, functions, fsMod, stMod, fnMod } = await getFirebaseClients();
     const uid = auth.currentUser.uid;
 
-    const metaRef = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "roomMeta", room);
-    const metaSnap = await fsMod.getDoc(metaRef);
-
-    if (!metaSnap.exists() || !metaSnap.data().adminHash) {
-      throw new Error(`NO_ROOM_PASSWORD`);
-    }
-
-    const storedHash = metaSnap.data().adminHash;
-    const verifiedHash = await matchRoomAdminHash(room, password, storedHash);
-    if (!verifiedHash) {
-      throw new Error("WRONG_PASSWORD");
-    }
+    const unlockFn = fnMod.httpsCallable(functions, "unlockRoom");
+    await unlockFn({ roomCode: room, password });
 
     btn.textContent = "Uploading...";
     setSlideshowStatus(`Uploading to Room ${room}...`);
@@ -2386,7 +2347,6 @@ async function sendToSlideshow() {
       cacheControl: "no-cache, max-age=0",
       customMetadata: {
         uid,
-        adminHash: verifiedHash,
         source: "slide-metrics",
         slideType: view
       }
@@ -2402,24 +2362,15 @@ async function sendToSlideshow() {
       fileName: exportMeta.fileName,
       caption,
       uid,
-      adminHash: verifiedHash,
       source: "slide-metrics",
       slideType: view,
       timestamp: Date.now(),
       updatedAt: fsMod.serverTimestamp()
     }, { merge: true });
 
-    verifiedConnection = { room, hash: verifiedHash };
+    verifiedConnection = { room, unlocked: true };
     updateSlideshowUI();
-
-    // Also save verifiedHash into display.html's storage keys so Open Display/Kiosk stays unlocked
-    try {
-      const rem = $("slideshowRemember").checked;
-      localStorage.setItem("opdslide_last_room", room);
-      localStorage.setItem(`opdslide_admin_remember_${room}`, rem ? "1" : "0");
-      if (rem) localStorage.setItem(`opdslide_admin_hash_${room}`, verifiedHash);
-      else sessionStorage.setItem(`opdslide_admin_hash_${room}`, verifiedHash);
-    } catch {}
+    try { localStorage.setItem("opdslide_last_room", room); } catch {}
 
     const nowTs = Date.now();
     saveLastPushInfo(view, nowTs, caption, room);
@@ -2428,17 +2379,22 @@ async function sendToSlideshow() {
     showToast(`Updated ${exportMeta.fileName} on Slideshow!`, "success");
   } catch (err) {
     console.error("Send to Slideshow error:", err);
+    const code = (err && err.code) || "";
+    const rawMsg = (err && err.message) || "";
     let msg = "Could not send slide. Check your connection and Firebase rules.";
-    if (err && err.message === "NO_ROOM_PASSWORD") {
+    if (code.includes("not-found") || rawMsg.includes("No Room Available")) {
       msg = "No Room Available";
       $("slideshowDetails").open = true;
-    } else if (err && err.message === "WRONG_PASSWORD") {
+    } else if (code.includes("permission-denied") || rawMsg.includes("Incorrect Admin Password")) {
       msg = `Incorrect Admin Password for Room "${room}".`;
+      $("slideshowDetails").open = true;
+    } else if (code.includes("resource-exhausted")) {
+      msg = rawMsg || "Too many failed attempts. Try again later.";
       $("slideshowDetails").open = true;
     } else if (err && err.name === "SecurityError") {
       msg = "Browser blocked local image export. Re-select the background image at the bottom.";
-    } else if (err && err.code) {
-      msg = `Firebase error (${err.code}). Verify Anonymous Auth and Security Rules.`;
+    } else if (code) {
+      msg = `Firebase error (${code}).`;
     }
     setSlideshowStatus(msg, "err");
     showToast(msg);

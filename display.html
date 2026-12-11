@@ -10,6 +10,7 @@
   <meta name="apple-mobile-web-app-title" content="OPD Slideshow">
   <meta name="theme-color" content="#000000">
   <link rel="manifest" href="display.webmanifest">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://*.firebasestorage.app; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net https://*.run.app https://firebasestorage.googleapis.com https://*.firebasestorage.app; font-src 'self' data:; object-src 'none'; base-uri 'self';">
   <style>
     :root {
       --bg: #081220;
@@ -831,9 +832,12 @@
       getStorage, ref as storageRef, uploadBytesResumable,
       getDownloadURL, deleteObject
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+    import {
+      getFunctions, httpsCallable
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.1.9";
+    const APP_VERSION = "1.2.0";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "OPD1241";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -849,17 +853,11 @@
     const ROOM_CODE = _paramRoom || _storedRoom || DEFAULT_ROOM_CODE;
     try { localStorage.setItem(LAST_ROOM_KEY, ROOM_CODE); } catch {}
 
-    const SAVED_HASH_KEY = `opdslide_admin_hash_${ROOM_CODE}`;
-    const REMEMBER_PREF_KEY = `opdslide_admin_remember_${ROOM_CODE}`;
-
-    // Accept verified admin hash passed from index.html ("Open Display" / "Open Kiosk")
-    const _passedAuthHash = (_initParams.get("auth") || "").trim().toLowerCase();
-    if (/^[0-9a-f]{64}$/.test(_passedAuthHash)) {
-      try {
-        localStorage.setItem(REMEMBER_PREF_KEY, "1");
-        localStorage.setItem(SAVED_HASH_KEY, _passedAuthHash);
-      } catch {}
-    }
+    // Clean up any legacy client-side password hashes from localStorage/sessionStorage
+    try {
+      localStorage.removeItem(`opdslide_admin_hash_${ROOM_CODE}`);
+      sessionStorage.removeItem(`opdslide_admin_hash_${ROOM_CODE}`);
+    } catch {}
 
     const FIREBASE_CONFIG = {
       apiKey: "AIzaSyBe-EAaMUmlruFWCiHQLQ3vND_NPOVwwdc",
@@ -1104,14 +1102,14 @@
       showCaptions: false,
       showCornerQr: false,
       kiosk: false,
-      roomAdminHash: null,
-      unlockedHash: (localStorage.getItem(REMEMBER_PREF_KEY) !== "0" ? localStorage.getItem(SAVED_HASH_KEY) : null) || sessionStorage.getItem(SAVED_HASH_KEY) || null,
+      roomExists: false,
+      adminUnlocked: false,
       uid: null,
       knownSignatures: new Map(),
       initialSnapshotDone: false
     };
 
-    let db = null, storage = null, auth = null;
+    let db = null, storage = null, auth = null, functions = null;
     let slideTimer = null;
     let progressTimer = null;
     let slideStartedAt = 0;
@@ -1133,15 +1131,6 @@
       $("connPill").className = `pill ${kind}`;
     }
 
-    async function sha256Hex(str) {
-      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
-      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
-    }
-
-    async function hashPassword(password) {
-      return sha256Hex(`${ROOM_CODE}:${password}`);
-    }
-
     function baseUrl() {
       return `${location.origin}${location.pathname}`;
     }
@@ -1154,8 +1143,12 @@
       return `${baseUrl()}?room=${ROOM_CODE}&kiosk=1`;
     }
 
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    }
+
     function isAdminUnlocked() {
-      return Boolean(state.roomAdminHash && state.unlockedHash && state.unlockedHash === state.roomAdminHash);
+      return Boolean(state.roomExists && state.adminUnlocked);
     }
 
     function renderAllQrCodes() {
@@ -1170,57 +1163,19 @@
     }
 
     /* ---------------- Admin Session & UI ---------------- */
-    async function registerAdminSession(adminHash) {
-      if (!db || !state.uid || !adminHash) return;
-      try {
-        const sRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "adminSessions", state.uid);
-        await setDoc(sRef, {
-          uid: state.uid,
-          adminHash,
-          unlockedAt: serverTimestamp()
-        });
-      } catch (err) {
-        console.warn("Could not register adminSession:", err);
-      }
-    }
-
-    function persistAdminHash(hash, remember = true) {
-      state.unlockedHash = hash;
-      try {
-        localStorage.setItem(REMEMBER_PREF_KEY, remember ? "1" : "0");
-        if (remember && hash) {
-          localStorage.setItem(SAVED_HASH_KEY, hash);
-          sessionStorage.removeItem(SAVED_HASH_KEY);
-        } else {
-          localStorage.removeItem(SAVED_HASH_KEY);
-          if (hash) sessionStorage.setItem(SAVED_HASH_KEY, hash);
-          else sessionStorage.removeItem(SAVED_HASH_KEY);
-        }
-      } catch {
-        if (hash) sessionStorage.setItem(SAVED_HASH_KEY, hash);
-      }
-    }
-
     async function clearAdminSession() {
-      state.unlockedHash = null;
-      try {
-        localStorage.removeItem(SAVED_HASH_KEY);
-        sessionStorage.removeItem(SAVED_HASH_KEY);
-      } catch {}
-      if (db && state.uid) {
+      state.adminUnlocked = false;
+      if (functions) {
         try {
-          const sRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "adminSessions", state.uid);
-          await deleteDoc(sRef);
-        } catch {
-          // Ignore if already deleted
-        }
+          await httpsCallable(functions, "lockRoom")({ roomCode: ROOM_CODE });
+        } catch {}
       }
       updateAdminUI();
     }
 
     function updateAdminUI() {
       const unlocked = isAdminUnlocked();
-      const hasPass = Boolean(state.roomAdminHash);
+      const hasPass = Boolean(state.roomExists);
 
       $("uploadOpenBtn").hidden = !unlocked;
       $("lockAdminBtn").hidden = !unlocked;
@@ -1352,8 +1307,7 @@
           const ref = doc(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "photos", p.id);
           batch.update(ref, {
             order: i,
-            uid: state.uid,
-            adminHash: state.unlockedHash
+            uid: state.uid
           });
         });
         await batch.commit();
@@ -1390,7 +1344,7 @@
       const list = $("drawerList");
       list.innerHTML = "";
       if (state.photos.length === 0) {
-        list.innerHTML = `<div class="helper-text" style="text-align:center; padding:24px 8px;">No slides in ${ROOM_CODE} yet.</div>`;
+        list.innerHTML = `<div class="helper-text" style="text-align:center; padding:24px 8px;">No slides in ${escapeHtml(ROOM_CODE)} yet.</div>`;
         return;
       }
 
@@ -1695,7 +1649,6 @@
               contentType: file.type,
               customMetadata: {
                 uid: state.uid,
-                adminHash: state.unlockedHash,
                 source: "admin-upload"
               }
             });
@@ -1716,7 +1669,6 @@
             fileName: file.name,
             caption: captionInput || file.name.replace(/\.[^.]+$/, ""),
             uid: state.uid,
-            adminHash: state.unlockedHash,
             source: "admin-upload",
             order: state.photos.length,
             timestamp: Date.now(),
@@ -1743,28 +1695,32 @@
         db = getFirestore(app);
         storage = getStorage(app);
 
+        functions = getFunctions(app);
         const cred = await signInAnonymously(auth);
         state.uid = cred.user.uid;
         setConn("Live Sync", "live");
 
-        // Listen to roomMeta/OPD1241
-        const metaRef = doc(db, "artifacts", APP_ID, "public", "data", "roomMeta", ROOM_CODE);
-        onSnapshot(metaRef, async snap => {
-          state.roomAdminHash = snap.exists() ? (snap.data().adminHash || null) : null;
-          if (isAdminUnlocked()) {
-            await registerAdminSession(state.unlockedHash);
-          } else if (state.unlockedHash && state.roomAdminHash && state.unlockedHash !== state.roomAdminHash) {
-            // Password was changed remotely; clear stale saved unlock
-            state.unlockedHash = null;
-            try {
-              localStorage.removeItem(SAVED_HASH_KEY);
-              sessionStorage.removeItem(SAVED_HASH_KEY);
-            } catch {}
-          }
+        // Verify room existence via Cloud Function (roomMeta is locked from direct client reads)
+        try {
+          const statusRes = await httpsCallable(functions, "checkRoomStatus")({ roomCode: ROOM_CODE });
+          state.roomExists = Boolean(statusRes.data && statusRes.data.exists);
+          state.adminUnlocked = Boolean(statusRes.data && statusRes.data.unlocked);
+        } catch (err) {
+          console.warn("checkRoomStatus error:", err);
+          state.roomExists = false;
+          state.adminUnlocked = false;
+        }
+        updateAdminUI();
+
+        // Listen to our own server-minted adminSessions/{uid} document
+        const sessRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "adminSessions", state.uid);
+        onSnapshot(sessRef, snap => {
+          const data = snap.exists() ? snap.data() : null;
+          state.adminUnlocked = Boolean(data && (data.expiresAt || 0) > Date.now());
+          if (state.adminUnlocked) state.roomExists = true;
           updateAdminUI();
         }, err => {
-          console.error("roomMeta listener error:", err);
-          setConn(`Rules Error (${err.code})`, "err");
+          console.warn("adminSessions listener note:", err);
         });
 
         // Listen to photos in OPD1241
@@ -1846,10 +1802,8 @@
       const params = new URLSearchParams(location.search);
       const wantKiosk = params.get("kiosk") === "1";
       const wantAdmin = params.get("mode") === "admin";
-      const hadAuth = params.has("auth");
-      if (params.get("room") !== ROOM_CODE || hadAuth) {
+      if (params.get("room") !== ROOM_CODE) {
         params.set("room", ROOM_CODE);
-        params.delete("auth");
         history.replaceState(null, "", `${location.pathname}?${params.toString()}`);
       }
 
@@ -1930,12 +1884,12 @@
       // Admin buttons
       $("adminQrBtn").addEventListener("click", () => openModal("adminQrModal"));
       $("welcomeAdminBtn").addEventListener("click", () => {
-        if (!state.roomAdminHash) openModal("adminQrModal");
+        if (!state.roomExists) openModal("adminQrModal");
         else if (isAdminUnlocked()) openModal("uploadModal");
         else openModal("adminGateModal");
       });
       $("adminStateBtn").addEventListener("click", () => {
-        if (!state.roomAdminHash) openModal("adminQrModal");
+        if (!state.roomExists) openModal("adminQrModal");
         else if (isAdminUnlocked()) openModal("adminQrModal");
         else openModal("adminGateModal");
       });
@@ -1958,34 +1912,23 @@
         const curPass = $("currentPassInput").value.trim();
         if (newPass.length < 4) return showToast("Password must be at least 4 characters.", "err");
 
+        if (!state.roomExists) {
+          return showToast("No Room Available", "err");
+        }
         try {
-          const newHash = await hashPassword(newPass);
-          const metaRef = doc(db, "artifacts", APP_ID, "public", "data", "roomMeta", ROOM_CODE);
-
-          if (!state.roomAdminHash) {
-            return showToast("No Room Available", "err");
-          }
-          const curHash = await hashPassword(curPass);
-          if (curHash !== state.roomAdminHash) {
-            return showToast("Current Admin Password is incorrect.", "err");
-          }
-          await setDoc(metaRef, {
-            adminHash: newHash,
-            previousAdminHash: curHash,
-            updatedAt: serverTimestamp()
-          }, { merge: true });
-
-          state.roomAdminHash = newHash;
-          persistAdminHash(newHash, true);
-          await registerAdminSession(newHash);
-
+          await httpsCallable(functions, "changeRoomPassword")({
+            roomCode: ROOM_CODE,
+            currentPassword: curPass,
+            newPassword: newPass
+          });
+          state.adminUnlocked = true;
           $("newPassInput").value = "";
           $("currentPassInput").value = "";
           updateAdminUI();
           showToast(`Admin Password saved for ${ROOM_CODE}!`, "ok");
         } catch (err) {
           console.error(err);
-          showToast(`Could not save password (${err.code || "error"}).`, "err");
+          showToast(err.message || "Could not save password.", "err");
         }
       });
 
@@ -2002,27 +1945,31 @@
         errEl.hidden = true;
         const pass = $("gatePassInput").value.trim();
 
-        if (!state.roomAdminHash) {
+        if (!state.roomExists) {
           closeModal("adminGateModal");
           openModal("adminQrModal");
           return showToast("No Room Available", "err");
         }
 
-        const enteredHash = await hashPassword(pass);
-        if (enteredHash !== state.roomAdminHash) {
-          errEl.textContent = "Incorrect Admin Password. Try again.";
+        const submitBtn = $("gateSubmitBtn");
+        submitBtn.disabled = true;
+        try {
+          await httpsCallable(functions, "unlockRoom")({
+            roomCode: ROOM_CODE,
+            password: pass
+          });
+          state.adminUnlocked = true;
+          $("gatePassInput").value = "";
+          updateAdminUI();
+          closeModal("adminGateModal");
+          openModal("uploadModal");
+          showToast("Admin unlocked!", "ok");
+        } catch (err) {
+          errEl.textContent = err.message || "Incorrect Admin Password. Try again.";
           errEl.hidden = false;
-          return;
+        } finally {
+          submitBtn.disabled = false;
         }
-
-        const remember = $("gateRememberCheck") ? $("gateRememberCheck").checked : true;
-        persistAdminHash(enteredHash, remember);
-        await registerAdminSession(enteredHash);
-        $("gatePassInput").value = "";
-        updateAdminUI();
-        closeModal("adminGateModal");
-        openModal("uploadModal");
-        showToast("Admin unlocked!", "ok");
       });
 
       // Dropzone / file upload

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Slide Metrics — Master Admin</title>
   <meta name="theme-color" content="#002244">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://*.firebasestorage.app; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net https://*.run.app https://firebasestorage.googleapis.com https://*.firebasestorage.app; font-src 'self' data:; object-src 'none'; base-uri 'self';">
   <style>
     :root {
       --bg: #081220;
@@ -619,12 +620,16 @@
         </div>
         <div class="grid-2" style="align-items:end;">
           <div class="field">
-            <label for="newMasterPassInput">Change Master Admin Password</label>
+            <label for="curMasterPassInput">Current Master Password</label>
+            <input type="password" id="curMasterPassInput" placeholder="Required to change password" autocomplete="current-password">
+          </div>
+          <div class="field">
+            <label for="newMasterPassInput">New Master Admin Password</label>
             <input type="password" id="newMasterPassInput" placeholder="Enter new master password" autocomplete="new-password">
           </div>
-          <div class="row-actions">
-            <button id="saveMasterPassBtn" type="button">Update Master Password</button>
-          </div>
+        </div>
+        <div class="row-actions">
+          <button id="saveMasterPassBtn" type="button" class="btn-primary">Update Master Password</button>
         </div>
       </div>
     </section>
@@ -641,12 +646,20 @@
       getStorage, ref as storageRef, uploadBytesResumable,
       getDownloadURL, deleteObject
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+    import {
+      getFunctions, httpsCallable
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.0.4";
+    const APP_VERSION = "1.1.0";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
-    const MASTER_HASH_KEY = "opdslide_master_admin_hash";
+
+    // Clean up any legacy client-side master password hash
+    try {
+      localStorage.removeItem("opdslide_master_admin_hash");
+      sessionStorage.removeItem("opdslide_master_admin_hash");
+    } catch {}
 
     const FIREBASE_CONFIG = {
       apiKey: "AIzaSyBe-EAaMUmlruFWCiHQLQ3vND_NPOVwwdc",
@@ -662,15 +675,15 @@
 
     const state = {
       uid: null,
-      masterHash: null,
-      unlockedMasterHash: localStorage.getItem(MASTER_HASH_KEY) || sessionStorage.getItem(MASTER_HASH_KEY) || null,
+      masterInitialized: false,
+      masterUnlocked: false,
       rooms: [],
       selectedRoom: DEFAULT_ROOM,
       slides: [],
       replacingSlide: null
     };
 
-    let db = null, storage = null, auth = null;
+    let db = null, storage = null, auth = null, functions = null;
     let slidesUnsub = null;
     let toastTimer = null;
 
@@ -691,63 +704,25 @@
       return String(raw || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
     }
 
-    async function sha256Hex(str) {
-      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
-      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
-    }
-
-    async function hashMasterPassword(password) {
-      return sha256Hex(`${APP_ID}:MASTER:${password}`);
-    }
-
-    async function hashRoomPassword(roomCode, password) {
-      return sha256Hex(`${roomCode}:${password}`);
-    }
-
     function isMasterUnlocked() {
-      return Boolean(state.masterHash && state.unlockedMasterHash && state.unlockedMasterHash === state.masterHash);
+      return Boolean(state.masterInitialized && state.masterUnlocked);
     }
 
-    async function registerMasterSession(masterHash) {
-      if (!db || !state.uid || !masterHash) return;
+    async function refreshRoomListFromServer() {
+      if (!functions || !isMasterUnlocked()) return;
       try {
-        const sRef = doc(db, "artifacts", APP_ID, "public", "data", "system", "masterAdmin", "sessions", state.uid);
-        await setDoc(sRef, {
-          uid: state.uid,
-          masterHash,
-          unlockedAt: serverTimestamp()
-        });
+        const res = await httpsCallable(functions, "listRooms")({});
+        state.rooms = (res.data && Array.isArray(res.data.rooms)) ? res.data.rooms : [];
+        renderRoomList();
+        if (state.rooms.length > 0 && !state.rooms.some(r => r.id === state.selectedRoom)) {
+          await selectRoom(state.rooms[0].id);
+        }
       } catch (err) {
-        console.warn("Could not register master session:", err);
+        console.error("listRooms error:", err);
       }
     }
 
-    async function clearMasterSession() {
-      if (!db || !state.uid) return;
-      try {
-        const sRef = doc(db, "artifacts", APP_ID, "public", "data", "system", "masterAdmin", "sessions", state.uid);
-        await deleteDoc(sRef);
-      } catch {}
-    }
-
-    function saveMasterSession(hash, remember = true) {
-      state.unlockedMasterHash = hash;
-      try {
-        if (remember && hash) {
-          localStorage.setItem(MASTER_HASH_KEY, hash);
-          sessionStorage.removeItem(MASTER_HASH_KEY);
-        } else {
-          localStorage.removeItem(MASTER_HASH_KEY);
-          if (hash) sessionStorage.setItem(MASTER_HASH_KEY, hash);
-          else sessionStorage.removeItem(MASTER_HASH_KEY);
-        }
-      } catch {}
-      if (hash) registerMasterSession(hash);
-      else clearMasterSession();
-    }
-
     function updateGateUI() {
-      const hasMaster = Boolean(state.masterHash);
       if (isMasterUnlocked()) {
         $("masterGateModal").hidden = true;
         $("workspace").hidden = false;
@@ -757,9 +732,9 @@
       $("workspace").hidden = true;
       $("masterGateModal").hidden = false;
 
-      if (!hasMaster) {
+      if (!state.masterInitialized) {
         $("gateTitle").textContent = "Create Master Admin Password";
-        $("gateSubtitle").textContent = "First-time setup: create a Master Admin Password to manage rooms, reset passwords, upload slides, and edit slideshows.";
+        $("gateSubtitle").textContent = "First-time setup: create a Master Admin Password (min 6 characters) to manage rooms, reset passwords, upload slides, and edit slideshows.";
         $("masterPassLabel").textContent = "New Master Password";
         $("masterConfirmWrap").hidden = false;
         $("masterSubmitBtn").textContent = "Create & Unlock";
@@ -772,24 +747,7 @@
       }
     }
 
-    /* ---------------- Rooms Management ---------------- */
-    async function ensureRoomAdminSession(roomCode) {
-      if (!db || !state.uid || !roomCode) return null;
-      const metaRef = doc(db, "artifacts", APP_ID, "public", "data", "roomMeta", roomCode);
-      const snap = await getDoc(metaRef);
-      if (!snap.exists()) return null;
-      const roomHash = snap.data().adminHash || "";
-      if (roomHash) {
-        const sessRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "adminSessions", state.uid);
-        await setDoc(sessRef, {
-          uid: state.uid,
-          adminHash: roomHash,
-          unlockedAt: serverTimestamp()
-        });
-      }
-      return roomHash;
-    }
-
+    /* ---------------- Rooms Management (Server-Enforced) ---------------- */
     function renderRoomList() {
       const list = $("roomList");
       $("roomCount").textContent = String(state.rooms.length);
@@ -812,7 +770,7 @@
 
         const sub = document.createElement("div");
         sub.className = "room-item-sub";
-        sub.textContent = room.adminHash ? "Password Active" : "No Password Set";
+        sub.textContent = room.hasPassword ? "Password Active" : "No Password Set";
 
         left.append(title, sub);
 
@@ -837,8 +795,7 @@
       $("topKioskLink").href = kioskHref;
 
       renderRoomList();
-      await ensureRoomAdminSession(roomCode);
-      subscribeToRoomSlides(roomCode);
+      if (roomCode) subscribeToRoomSlides(roomCode);
     }
 
     async function createRoom(roomCode, password) {
@@ -851,31 +808,15 @@
       }
 
       try {
-        const metaRef = doc(db, "artifacts", APP_ID, "public", "data", "roomMeta", code);
-        const existing = await getDoc(metaRef);
-        if (existing.exists()) {
-          return showToast(`Room "${code}" already exists.`, "err");
-        }
-
-        if (!isMasterUnlocked()) {
-          return showToast("Master Admin must be unlocked to create rooms.", "err");
-        }
-        const adminHash = await hashRoomPassword(code, password);
-        await setDoc(metaRef, {
-          adminHash,
-          masterHash: state.unlockedMasterHash,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        });
-
-        await ensureRoomAdminSession(code);
+        await httpsCallable(functions, "createRoom")({ roomCode: code, password });
         $("newRoomCodeInput").value = "";
         $("newRoomPassInput").value = "";
+        await refreshRoomListFromServer();
         await selectRoom(code);
         showToast(`Created room "${code}"!`, "ok");
       } catch (err) {
         console.error("Create room error:", err);
-        showToast(`Could not create room (${err.code || "error"}).`, "err");
+        showToast(err.message || "Could not create room.", "err");
       }
     }
 
@@ -888,25 +829,13 @@
       }
 
       try {
-        const metaRef = doc(db, "artifacts", APP_ID, "public", "data", "roomMeta", roomCode);
-        const snap = await getDoc(metaRef);
-        const prevHash = snap.exists() ? (snap.data().adminHash || null) : null;
-        const newHash = await hashRoomPassword(roomCode, newPass);
-
-        const payload = {
-          adminHash: newHash,
-          updatedAt: serverTimestamp()
-        };
-        if (prevHash) payload.previousAdminHash = prevHash;
-
-        await setDoc(metaRef, payload, { merge: true });
-        await ensureRoomAdminSession(roomCode);
-
+        await httpsCallable(functions, "resetRoomPassword")({ roomCode, newPassword: newPass });
         $("resetRoomPassInput").value = "";
+        await refreshRoomListFromServer();
         showToast(`Password reset for room "${roomCode}"!`, "ok");
       } catch (err) {
         console.error("Reset password error:", err);
-        showToast(`Could not reset password (${err.code || "error"}).`, "err");
+        showToast(err.message || "Could not reset password.", "err");
       }
     }
 
@@ -926,57 +855,13 @@
       btn.textContent = "Renaming…";
 
       try {
-        const newMetaRef = doc(db, "artifacts", APP_ID, "public", "data", "roomMeta", newCode);
-        const existingNew = await getDoc(newMetaRef);
-        if (existingNew.exists()) {
-          return showToast(`Room "${newCode}" already exists.`, "err");
-        }
-
-        const oldMetaRef = doc(db, "artifacts", APP_ID, "public", "data", "roomMeta", oldCode);
-        const oldMetaSnap = await getDoc(oldMetaRef);
-        const oldMetaData = oldMetaSnap.exists() ? oldMetaSnap.data() : {};
-        const roomHash = oldMetaData.adminHash || (await hashRoomPassword(newCode, "1234"));
-
-        if (!isMasterUnlocked()) {
-          return showToast("Master Admin must be unlocked to rename rooms.", "err");
-        }
-        // 1. Create new roomMeta preserving existing password hash & metadata
-        await setDoc(newMetaRef, {
-          ...oldMetaData,
-          adminHash: roomHash,
-          masterHash: state.unlockedMasterHash,
-          updatedAt: serverTimestamp()
-        });
-
-        // 2. Register admin session on the new room
-        await ensureRoomAdminSession(newCode);
-
-        // 3. Copy all slides from old room to new room
-        const oldPhotosCol = collection(db, "artifacts", APP_ID, "public", "data", "rooms", oldCode, "photos");
-        const oldPhotosSnap = await getDocs(oldPhotosCol);
-        for (const d of oldPhotosSnap.docs) {
-          const data = d.data();
-          const targetDocRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", newCode, "photos", d.id);
-          await setDoc(targetDocRef, {
-            ...data,
-            uid: state.uid,
-            adminHash: roomHash,
-            updatedAt: serverTimestamp()
-          });
-          await deleteDoc(d.ref);
-        }
-
-        // 4. Clean up old adminSession & old roomMeta
-        try {
-          await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "rooms", oldCode, "adminSessions", state.uid));
-        } catch {}
-        await deleteDoc(oldMetaRef);
-
+        await httpsCallable(functions, "renameRoom")({ oldCode, newCode });
+        await refreshRoomListFromServer();
         await selectRoom(newCode);
         showToast(`Renamed "${oldCode}" to "${newCode}"!`, "ok");
       } catch (err) {
         console.error("Rename room error:", err);
-        showToast(`Could not rename room (${err.code || "error"}).`, "err");
+        showToast(err.message || "Could not rename room.", "err");
       } finally {
         btn.disabled = false;
         btn.textContent = "Rename Room";
@@ -990,29 +875,11 @@
       if (!confirmed) return;
 
       try {
-        // Delete all slides in Firestore & Storage
-        const photosCol = collection(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos");
-        const snap = await getDocs(photosCol);
-        for (const d of snap.docs) {
-          const data = d.data();
-          if (data && data.storagePath) {
-            try { await deleteObject(storageRef(storage, data.storagePath)); } catch {}
-          }
-          await deleteDoc(d.ref);
-        }
-
-        // Delete adminSession for this uid if present
-        try {
-          await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "adminSessions", state.uid));
-        } catch {}
-
-        // Delete roomMeta doc
-        await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "roomMeta", roomCode));
-
+        await httpsCallable(functions, "deleteRoom")({ roomCode });
         showToast(`Deleted room "${roomCode}".`, "ok");
-        const remaining = state.rooms.filter(r => r.id !== roomCode);
-        if (remaining.length > 0) {
-          await selectRoom(remaining[0].id);
+        await refreshRoomListFromServer();
+        if (state.rooms.length > 0) {
+          await selectRoom(state.rooms[0].id);
         } else {
           state.selectedRoom = "";
           state.slides = [];
@@ -1020,7 +887,7 @@
         }
       } catch (err) {
         console.error("Delete room error:", err);
-        showToast(`Could not delete room (${err.code || "error"}).`, "err");
+        showToast(err.message || "Could not delete room.", "err");
       }
     }
 
@@ -1057,14 +924,12 @@
       const roomCode = state.selectedRoom;
       if (!db || !state.uid || !roomCode) return;
       try {
-        const roomHash = await ensureRoomAdminSession(roomCode);
         const batch = writeBatch(db);
         orderedSlides.forEach((s, i) => {
           const ref = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos", s.id);
           batch.update(ref, {
             order: i,
-            uid: state.uid,
-            adminHash: roomHash || ""
+            uid: state.uid
           });
         });
         await batch.commit();
@@ -1089,12 +954,10 @@
     async function updateSlideCaption(slide, newCaption) {
       const roomCode = state.selectedRoom;
       try {
-        const roomHash = await ensureRoomAdminSession(roomCode);
         const ref = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos", slide.id);
         await updateDoc(ref, {
           caption: newCaption.trim(),
           uid: state.uid,
-          adminHash: roomHash || "",
           updatedAt: serverTimestamp()
         });
         showToast("Caption saved.", "ok");
@@ -1300,7 +1163,6 @@
               cacheControl: "no-cache, max-age=0",
               customMetadata: {
                 uid: state.uid,
-                adminHash: roomHash || "",
                 source: "master-admin"
               }
             });
@@ -1326,7 +1188,6 @@
               storagePath,
               fileName: file.name,
               uid: state.uid,
-              adminHash: roomHash || "",
               timestamp: Date.now(),
               updatedAt: serverTimestamp()
             }, { merge: true });
@@ -1338,7 +1199,6 @@
               fileName: file.name,
               caption: captionOverride || file.name.replace(/\.[^.]+$/, ""),
               uid: state.uid,
-              adminHash: roomHash || "",
               source: "master-admin",
               order: state.slides.length + i,
               timestamp: Date.now(),
@@ -1363,15 +1223,13 @@
       const roomCode = state.selectedRoom;
       if (!roomCode || state.slides.length === 0) return;
       try {
-        const roomHash = await ensureRoomAdminSession(roomCode);
         const batch = writeBatch(db);
         const now = Date.now();
         state.slides.forEach((s, i) => {
           const ref = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos", s.id);
           batch.update(ref, {
             timestamp: now + i,
-            uid: state.uid,
-            adminHash: roomHash || ""
+            uid: state.uid
           });
         });
         await batch.commit();
@@ -1390,45 +1248,21 @@
         db = getFirestore(app);
         storage = getStorage(app);
 
+        functions = getFunctions(app);
         const cred = await signInAnonymously(auth);
         state.uid = cred.user.uid;
         setConn("Live Sync", "live");
 
-        // Listen to Master Admin configuration doc
-        const masterRef = doc(db, "artifacts", APP_ID, "public", "data", "system", "masterAdmin");
-        onSnapshot(masterRef, async snap => {
-          state.masterHash = snap.exists() ? (snap.data().masterHash || null) : null;
-          if (isMasterUnlocked()) {
-            await registerMasterSession(state.unlockedMasterHash);
-          } else if (state.unlockedMasterHash && state.masterHash && state.unlockedMasterHash !== state.masterHash) {
-            saveMasterSession(null, false);
-          }
-          updateGateUI();
-        }, err => {
-          console.error("masterAdmin listener error:", err);
-          setConn(`Rules Error (${err.code})`, "err");
-          $("gateSubtitle").textContent = `Firestore rules blocked reading masterAdmin (${err.code}). Ensure /artifacts/opdslide/public/data/system/masterAdmin is readable.`;
-        });
+        // Check Master Admin initialization & session status via Cloud Function
+        const statusRes = await httpsCallable(functions, "getMasterStatus")({});
+        state.masterInitialized = Boolean(statusRes.data && statusRes.data.initialized);
+        state.masterUnlocked = Boolean(statusRes.data && statusRes.data.sessionValid);
+        updateGateUI();
 
-        // Listen to all rooms in roomMeta
-        const roomsCol = collection(db, "artifacts", APP_ID, "public", "data", "roomMeta");
-        onSnapshot(roomsCol, async snap => {
-          const list = [];
-          snap.forEach(d => list.push({ id: d.id, ...d.data() }));
-          list.sort((a, b) => a.id.localeCompare(b.id));
-          state.rooms = list;
-          renderRoomList();
-
-          if (list.length > 0 && !list.some(r => r.id === state.selectedRoom)) {
-            await selectRoom(list[0].id);
-          } else if (state.selectedRoom) {
-            await ensureRoomAdminSession(state.selectedRoom);
-          }
-        }, err => {
-          console.error("roomMeta list error:", err);
-        });
-
-        await selectRoom(DEFAULT_ROOM);
+        if (isMasterUnlocked()) {
+          await refreshRoomListFromServer();
+          await selectRoom(state.selectedRoom || DEFAULT_ROOM);
+        }
       } catch (err) {
         console.error("Firebase init error:", err);
         setConn(`Auth Error (${err.code || "err"})`, "err");
@@ -1438,83 +1272,76 @@
 
     /* ---------------- Event Wiring ---------------- */
     function initEvents() {
-      // Master Admin Gate form
+      // Master Admin Gate form (Server-Side PBKDF2 Verification)
       $("masterGateForm").addEventListener("submit", async e => {
         e.preventDefault();
         const errEl = $("gateErr");
         errEl.hidden = true;
 
         const pass = $("masterPassInput").value.trim();
-        const remember = $("rememberMasterCheck").checked;
-        if (pass.length < 4) {
-          errEl.textContent = "Password must be at least 4 characters.";
+        if (pass.length < 6) {
+          errEl.textContent = "Master password must be at least 6 characters.";
           errEl.hidden = false;
           return;
         }
 
-        try {
-          if (!state.masterHash) {
-            const confirmPass = $("masterConfirmInput").value.trim();
-            if (pass !== confirmPass) {
-              errEl.textContent = "Passwords do not match.";
-              errEl.hidden = false;
-              return;
-            }
-            const newMasterHash = await hashMasterPassword(pass);
-            const masterRef = doc(db, "artifacts", APP_ID, "public", "data", "system", "masterAdmin");
-            await setDoc(masterRef, {
-              masterHash: newMasterHash,
-              updatedAt: serverTimestamp()
-            });
-            state.masterHash = newMasterHash;
-            saveMasterSession(newMasterHash, remember);
-            $("masterPassInput").value = "";
-            $("masterConfirmInput").value = "";
-            updateGateUI();
-            showToast("Master Admin password created!", "ok");
-          } else {
-            const enteredHash = await hashMasterPassword(pass);
-            if (enteredHash !== state.masterHash) {
-              errEl.textContent = "Incorrect Master Admin password.";
-              errEl.hidden = false;
-              return;
-            }
-            saveMasterSession(enteredHash, remember);
-            $("masterPassInput").value = "";
-            updateGateUI();
-            showToast("Master Admin unlocked!", "ok");
+        if (!state.masterInitialized) {
+          const confirmPass = $("masterConfirmInput").value.trim();
+          if (pass !== confirmPass) {
+            errEl.textContent = "Passwords do not match.";
+            errEl.hidden = false;
+            return;
           }
+        }
+
+        const btn = $("masterSubmitBtn");
+        btn.disabled = true;
+        try {
+          await httpsCallable(functions, "unlockMasterAdmin")({ password: pass });
+          const wasInit = state.masterInitialized;
+          state.masterInitialized = true;
+          state.masterUnlocked = true;
+          $("masterPassInput").value = "";
+          $("masterConfirmInput").value = "";
+          updateGateUI();
+          await refreshRoomListFromServer();
+          await selectRoom(state.selectedRoom || DEFAULT_ROOM);
+          showToast(wasInit ? "Master Admin unlocked!" : "Master Admin password created!", "ok");
         } catch (err) {
           console.error(err);
-          errEl.textContent = `Error: ${err.code || err.message}`;
+          errEl.textContent = err.message || "Incorrect Master Admin password.";
           errEl.hidden = false;
+        } finally {
+          btn.disabled = false;
         }
       });
 
-      $("lockMasterBtn").addEventListener("click", () => {
-        saveMasterSession(null, false);
+      $("lockMasterBtn").addEventListener("click", async () => {
+        state.masterUnlocked = false;
         updateGateUI();
+        try {
+          await httpsCallable(functions, "lockMasterAdmin")({});
+        } catch {}
         showToast("Master Admin locked.");
       });
 
-      // Change Master Password
+      // Change Master Password (Server-Side Verification)
       $("saveMasterPassBtn").addEventListener("click", async () => {
+        const curPass = $("curMasterPassInput").value.trim();
         const newPass = $("newMasterPassInput").value.trim();
-        if (newPass.length < 4) return showToast("New password must be at least 4 characters.", "err");
+        if (!curPass) return showToast("Enter your current Master Password first.", "err");
+        if (newPass.length < 6) return showToast("New master password must be at least 6 characters.", "err");
         try {
-          const newHash = await hashMasterPassword(newPass);
-          const masterRef = doc(db, "artifacts", APP_ID, "public", "data", "system", "masterAdmin");
-          await setDoc(masterRef, {
-            masterHash: newHash,
-            updatedAt: serverTimestamp()
+          await httpsCallable(functions, "changeMasterPassword")({
+            currentPassword: curPass,
+            newPassword: newPass
           });
-          state.masterHash = newHash;
-          saveMasterSession(newHash, true);
+          $("curMasterPassInput").value = "";
           $("newMasterPassInput").value = "";
           showToast("Master Admin password updated!", "ok");
         } catch (err) {
           console.error(err);
-          showToast(`Failed to update Master Password (${err.code || "error"}).`, "err");
+          showToast(err.message || "Failed to update Master Password.", "err");
         }
       });
 
