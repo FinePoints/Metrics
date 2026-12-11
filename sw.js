@@ -1,4 +1,4 @@
-const CACHE_NAME = "slide-metrics-v1.2.4";
+const CACHE_NAME = "slide-metrics-v1.2.8";
 
 self.addEventListener("install", event => {
   self.skipWaiting();

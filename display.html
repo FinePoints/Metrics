@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-title" content="OPD Slideshow">
   <meta name="theme-color" content="#000000">
   <link rel="manifest" href="display.webmanifest">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://*.firebasestorage.app; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net https://*.run.app https://firebasestorage.googleapis.com https://*.firebasestorage.app; font-src 'self' data:; object-src 'none'; base-uri 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://*.firebasestorage.app; connect-src 'self' https://www.gstatic.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.cloudfunctions.net https://*.run.app https://firebasestorage.googleapis.com https://*.firebasestorage.app; font-src 'self' data:; object-src 'none'; base-uri 'self';">
   <style>
     :root {
       --bg: #081220;
@@ -160,6 +160,9 @@
       width: 100%;
       height: 100%;
       object-fit: contain;
+      object-position: center;
+      image-rendering: high-quality;
+      image-rendering: -webkit-optimize-contrast;
       display: block;
       transition: opacity 0.35s ease;
     }
@@ -821,7 +824,27 @@
     </div>
   </div>
 
+  <script>
+    window.__opdDisplayBooted = false;
+    window.addEventListener("error", function (e) {
+      if (!window.__opdDisplayBooted) {
+        var t = document.getElementById("connText");
+        var p = document.getElementById("connPill");
+        if (t) t.textContent = "Script Error: " + (e.message || "Reload required");
+        if (p) p.className = "pill err";
+      }
+    });
+    setTimeout(function () {
+      if (!window.__opdDisplayBooted) {
+        var t = document.getElementById("connText");
+        var p = document.getElementById("connPill");
+        if (t) t.textContent = "Module Blocked / Cached — Hard Refresh";
+        if (p) p.className = "pill err";
+      }
+    }, 8000);
+  </script>
   <script type="module">
+    window.__opdDisplayBooted = true;
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import {
@@ -837,7 +860,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.2";
+    const APP_VERSION = "1.2.8";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "OPD1241";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -849,7 +872,8 @@
 
     const _initParams = new URLSearchParams(location.search);
     const _paramRoom = normalizeRoomCode(_initParams.get("room") || "");
-    const _storedRoom = normalizeRoomCode(localStorage.getItem(LAST_ROOM_KEY) || "");
+    let _storedRoom = "";
+    try { _storedRoom = normalizeRoomCode(localStorage.getItem(LAST_ROOM_KEY) || ""); } catch {}
     const ROOM_CODE = _paramRoom || _storedRoom || DEFAULT_ROOM_CODE;
     try { localStorage.setItem(LAST_ROOM_KEY, ROOM_CODE); } catch {}
 
@@ -1250,7 +1274,9 @@
       if (animate) {
         img.classList.add("fading");
         const pre = new Image();
-        pre.onload = () => {
+        pre.decoding = "async";
+        pre.onload = async () => {
+          try { if (pre.decode) await pre.decode(); } catch {}
           img.src = freshUrl;
           img.classList.remove("fading");
         };
@@ -1259,8 +1285,9 @@
           img.classList.remove("fading");
         };
         pre.src = freshUrl;
-        setTimeout(() => img.classList.remove("fading"), 600);
+        setTimeout(() => img.classList.remove("fading"), 650);
       } else {
+        img.decoding = "async";
         img.src = freshUrl;
         img.classList.remove("fading");
       }
@@ -1707,21 +1734,27 @@
         storage = getStorage(app);
 
         functions = getFunctions(app);
-        const cred = await signInAnonymously(auth);
+        setConn("Signing in…", "warn");
+        const authTimeout = new Promise((_, reject) =>
+          setTimeout(() => reject(Object.assign(new Error("Firebase sign-in timed out."), { code: "auth/timeout" })), 12000)
+        );
+        const cred = await Promise.race([signInAnonymously(auth), authTimeout]);
         state.uid = cred.user.uid;
         setConn("Live Sync", "live");
 
-        // Verify room existence via Cloud Function (roomMeta is locked from direct client reads)
-        try {
-          const statusRes = await httpsCallable(functions, "checkRoomStatus")({ roomCode: ROOM_CODE });
-          state.roomExists = Boolean(statusRes.data && statusRes.data.exists);
-          state.adminUnlocked = Boolean(statusRes.data && statusRes.data.unlocked);
-        } catch (err) {
-          console.warn("checkRoomStatus error:", err);
-          state.roomExists = false;
-          state.adminUnlocked = false;
-        }
-        updateAdminUI();
+        // Verify room existence in parallel (never block live slide sync on Cloud Function cold start)
+        httpsCallable(functions, "checkRoomStatus")({ roomCode: ROOM_CODE })
+          .then(statusRes => {
+            state.roomExists = Boolean(statusRes.data && statusRes.data.exists);
+            state.adminUnlocked = Boolean(statusRes.data && statusRes.data.unlocked);
+            updateAdminUI();
+          })
+          .catch(err => {
+            console.warn("checkRoomStatus error:", err);
+            state.roomExists = false;
+            state.adminUnlocked = false;
+            updateAdminUI();
+          });
 
         // Listen to our own server-minted adminSessions/{uid} document
         const sessRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "adminSessions", state.uid);
@@ -1858,6 +1891,13 @@
       });
       $("cornerQrToggle").addEventListener("change", e => {
         state.showCornerQr = e.target.checked;
+        renderStage(false);
+      });
+      if (params.get("fill") === "1") state.fill16x9 = true;
+      $("fill16x9Toggle").checked = state.fill16x9;
+      $("fill16x9Toggle").addEventListener("change", e => {
+        state.fill16x9 = e.target.checked;
+        try { localStorage.setItem("opdslide_fill_16x9", state.fill16x9 ? "1" : "0"); } catch {}
         renderStage(false);
       });
       $("cornerQr").addEventListener("click", () => openModal("adminQrModal"));
@@ -2046,7 +2086,7 @@
       }
     });
 
-    document.addEventListener("DOMContentLoaded", () => {
+    function bootDisplay() {
       initUI();
       initFirebase();
       checkForUpdates();
@@ -2055,7 +2095,13 @@
         if (!state.uid) initFirebase();
         else setConn("Live Sync", "live");
       });
-    });
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", bootDisplay, { once: true });
+    } else {
+      bootDisplay();
+    }
   </script>
 </body>
 </html>
