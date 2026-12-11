@@ -774,7 +774,7 @@
   <div id="adminGateModal" class="modal-overlay" hidden>
     <div class="modal">
       <div class="modal-head">
-        <h2>Admin Password Gate</h2>
+        <h2>Connect to Slideshow Room</h2>
         <button type="button" data-close-modal="adminGateModal">Display Only</button>
       </div>
       <div class="helper-text">
@@ -782,16 +782,20 @@
       </div>
       <form id="adminGateForm" style="display:flex; flex-direction:column; gap:12px;">
         <div class="field">
+          <label for="gateRoomInput">Slideshow Room Code</label>
+          <input type="text" id="gateRoomInput" required autocomplete="off" style="text-transform:uppercase;">
+        </div>
+        <div class="field">
           <label for="gatePassInput">Admin Password</label>
-          <input type="password" id="gatePassInput" placeholder="Enter admin password" autocomplete="current-password" required>
+          <div style="display:flex;gap:6px;"><input type="password" id="gatePassInput" placeholder="Enter admin password" autocomplete="current-password" required><button type="button" id="gateTogglePass">Show</button></div>
         </div>
         <label class="toggle-chip" style="align-self:flex-start;">
           <input type="checkbox" id="gateRememberCheck" checked>
-          Remember password on this device
+          Remember Room Code on this device
         </label>
         <div id="gateError" class="helper-text" style="color:#fca5a5;" hidden></div>
         <div class="modal-row">
-          <button type="submit" id="gateSubmitBtn" class="btn-primary">Unlock Admin</button>
+          <button type="submit" id="gateSubmitBtn" class="btn-primary">Connect</button>
           <button type="button" data-close-modal="adminGateModal">Switch to Display Only</button>
         </div>
       </form>
@@ -860,7 +864,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.9";
+    const APP_VERSION = "1.2.10";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "OPD1241";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -873,7 +877,7 @@
     const _initParams = new URLSearchParams(location.search);
     const _paramRoom = normalizeRoomCode(_initParams.get("room") || "");
     let _storedRoom = "";
-    try { _storedRoom = normalizeRoomCode(localStorage.getItem(LAST_ROOM_KEY) || ""); } catch {}
+    try { if (localStorage.getItem("sm_slideshow_remember") !== "0") _storedRoom = normalizeRoomCode(localStorage.getItem("sm_slideshow_room") || localStorage.getItem(LAST_ROOM_KEY) || ""); } catch {}
     const ROOM_CODE = _paramRoom || _storedRoom || DEFAULT_ROOM_CODE;
     try { localStorage.setItem(LAST_ROOM_KEY, ROOM_CODE); } catch {}
 
@@ -1640,7 +1644,14 @@
     }
 
     /* ---------------- Modals & Drawer ---------------- */
-    function openModal(id) { $(id).hidden = false; }
+    function openModal(id) {
+      if (id === "adminGateModal") {
+        $("gateRoomInput").value = ROOM_CODE;
+        $("gatePassInput").value = "";
+        $("gateError").hidden = true;
+      }
+      $(id).hidden = false;
+    }
     function closeModal(id) { $(id).hidden = true; }
     function closeAllModals() {
       ["adminQrModal", "adminGateModal", "uploadModal"].forEach(closeModal);
@@ -1745,7 +1756,7 @@
       sessionUnsub = onSnapshot(sessRef, snap => {
         const data = snap.exists() ? snap.data() : null;
         state.adminUnlocked = Boolean(data && (data.expiresAt || 0) > Date.now());
-        if (state.adminUnlocked) state.roomExists = true;
+        if (state.adminUnlocked) { state.roomExists = true; closeModal("adminGateModal"); }
         updateAdminUI();
       }, err => {
         console.warn("adminSessions listener note:", err);
@@ -1829,6 +1840,7 @@
           functions = getFunctions(firebaseApp);
         }
 
+        await auth.authStateReady();
         if (!auth.currentUser) {
           setConn("Signing in…", "warn");
           const authTimeout = new Promise((_, reject) =>
@@ -1844,7 +1856,7 @@
         httpsCallable(functions, "checkRoomStatus")({ roomCode: ROOM_CODE })
           .then(statusRes => {
             state.roomExists = Boolean(statusRes.data && statusRes.data.exists);
-            state.adminUnlocked = Boolean(statusRes.data && statusRes.data.unlocked);
+            if (statusRes.data?.unlocked) { state.adminUnlocked = true; closeModal("adminGateModal"); }
             updateAdminUI();
           })
           .catch(err => {
@@ -1936,8 +1948,8 @@
         renderStage(false);
       });
       if (params.get("fill") === "1") state.fill16x9 = true;
-      $("fill16x9Toggle").checked = state.fill16x9;
-      $("fill16x9Toggle").addEventListener("change", e => {
+      if ($("fill16x9Toggle")) $("fill16x9Toggle").checked = state.fill16x9;
+      $("fill16x9Toggle")?.addEventListener("change", e => {
         state.fill16x9 = e.target.checked;
         try { localStorage.setItem("opdslide_fill_16x9", state.fill16x9 ? "1" : "0"); } catch {}
         renderStage(false);
@@ -1977,13 +1989,11 @@
       // Admin buttons
       $("adminQrBtn").addEventListener("click", () => openModal("adminQrModal"));
       $("welcomeAdminBtn").addEventListener("click", () => {
-        if (!state.roomExists) openModal("adminQrModal");
-        else if (isAdminUnlocked()) openModal("uploadModal");
+        if (isAdminUnlocked()) openModal("uploadModal");
         else openModal("adminGateModal");
       });
       $("adminStateBtn").addEventListener("click", () => {
-        if (!state.roomExists) openModal("adminQrModal");
-        else if (isAdminUnlocked()) openModal("adminQrModal");
+        if (isAdminUnlocked()) openModal("adminQrModal");
         else openModal("adminGateModal");
       });
       $("uploadOpenBtn").addEventListener("click", () => openModal("uploadModal"));
@@ -2031,38 +2041,56 @@
         showToast("Admin locked.");
       });
 
-      // Admin Password Gate submit
+      // Same room credentials and server-side unlock flow as Slide Metrics.
+      try { $("gateRememberCheck").checked = localStorage.getItem("sm_slideshow_remember") !== "0"; } catch {}
+      $("gateTogglePass").addEventListener("click", () => {
+        const input = $("gatePassInput");
+        input.type = input.type === "password" ? "text" : "password";
+        $("gateTogglePass").textContent = input.type === "password" ? "Show" : "Hide";
+      });
+      $("gateRoomInput").addEventListener("input", e => { e.target.value = normalizeRoomCode(e.target.value); });
       $("adminGateForm").addEventListener("submit", async e => {
         e.preventDefault();
         const errEl = $("gateError");
         errEl.hidden = true;
+        const room = normalizeRoomCode($("gateRoomInput").value);
         const pass = $("gatePassInput").value.trim();
-
-        if (!state.roomExists) {
-          closeModal("adminGateModal");
-          openModal("adminQrModal");
-          return showToast("No Room Available", "err");
-        }
-
         const submitBtn = $("gateSubmitBtn");
+        if (!room || !pass) { errEl.textContent = "Enter your Room Code and Admin Password."; errEl.hidden = false; return; }
         submitBtn.disabled = true;
+        submitBtn.textContent = "Connecting...";
         try {
-          await httpsCallable(functions, "unlockRoom")({
-            roomCode: ROOM_CODE,
-            password: pass
-          });
-          state.adminUnlocked = true;
-          broadcastRoomAuth(ROOM_CODE, true);
+          if (!functions || !state.uid) throw new Error("Still connecting to Firebase. Try again.");
+          const res = await httpsCallable(functions, "unlockRoom")({ roomCode: room, password: pass });
+          if (!res.data?.ok) throw new Error("Could not connect. Check your Room Code and Admin Password.");
+          try {
+            const remember = $("gateRememberCheck").checked;
+            localStorage.setItem("sm_slideshow_remember", remember ? "1" : "0");
+            if (remember) localStorage.setItem("sm_slideshow_room", room);
+            else localStorage.removeItem("sm_slideshow_room");
+            localStorage.removeItem("sm_slideshow_pass");
+            localStorage.setItem(LAST_ROOM_KEY, room);
+          } catch {}
           $("gatePassInput").value = "";
+          broadcastRoomAuth(room, true);
+          if (room !== ROOM_CODE) { switchToRoom(room); return; }
+          state.roomExists = true;
+          state.adminUnlocked = true;
           updateAdminUI();
           closeModal("adminGateModal");
           openModal("uploadModal");
-          showToast("Admin unlocked!", "ok");
+          showToast(`Connected to Room ${room}!`, "ok");
         } catch (err) {
-          errEl.textContent = err.message || "Incorrect Admin Password. Try again.";
+          const code = err.code || "";
+          const raw = err.message || "";
+          errEl.textContent = code.includes("not-found") || raw.includes("No Room Available") ? `Room "${room}" was not found.` :
+            code.includes("permission-denied") || raw.includes("Incorrect Admin Password") ? `Incorrect Admin Password for Room "${room}".` :
+            code.includes("resource-exhausted") ? (raw || "Too many failed attempts. Try again later.") :
+            code ? `Connection error (${code}).` : raw || "Could not connect.";
           errEl.hidden = false;
         } finally {
           submitBtn.disabled = false;
+          submitBtn.textContent = "Connect";
         }
       });
 
