@@ -635,6 +635,7 @@
         <button id="uploadOpenBtn" type="button" class="btn-primary" hidden>+ Upload</button>
         <button id="adminStateBtn" type="button">Admin Unlock</button>
         <button id="adminQrBtn" type="button">Admin QR</button>
+        <button id="installDisplayBtn" type="button" hidden>Install App</button>
         <button id="kioskBtn" type="button" class="btn-yellow">Kiosk</button>
       </div>
     </header>
@@ -819,7 +820,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
     /* ---------------- Locked Configuration ---------------- */
-    const APP_VERSION = "1.1.5";
+    const APP_VERSION = "1.1.6";
     const APP_ID = "opdslide";
     const ROOM_CODE = "OPD1241";
     const MAX_FILE_BYTES = 15 * 1024 * 1024;
@@ -1972,8 +1973,48 @@
       }
     }
 
+    let deferredDisplayPrompt = null;
+    window.addEventListener("beforeinstallprompt", e => {
+      e.preventDefault();
+      deferredDisplayPrompt = e;
+      const btn = $("installDisplayBtn");
+      if (btn && !window.matchMedia("(display-mode: fullscreen)").matches && !window.matchMedia("(display-mode: standalone)").matches) {
+        btn.hidden = false;
+      }
+    });
+
+    function initDisplayPWA() {
+      const btn = $("installDisplayBtn");
+      const standalone = window.matchMedia("(display-mode: fullscreen)").matches
+        || window.matchMedia("(display-mode: standalone)").matches
+        || window.navigator.standalone === true;
+      if (!standalone) btn.hidden = false;
+
+      window.addEventListener("appinstalled", () => {
+        deferredDisplayPrompt = null;
+        btn.hidden = true;
+        showToast("Slideshow app installed!", "ok");
+      });
+
+      btn.addEventListener("click", async () => {
+        if (deferredDisplayPrompt) {
+          deferredDisplayPrompt.prompt();
+          const res = await deferredDisplayPrompt.userChoice;
+          deferredDisplayPrompt = null;
+          if (res && res.outcome === "accepted") btn.hidden = true;
+        } else {
+          showToast("In Chrome, tap ⋮ → Add to Home screen → Install (or click the Install icon in the address bar).");
+        }
+      });
+
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("sw.js").catch(() => {});
+      }
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
       initUI();
+      initDisplayPWA();
       initFirebase();
       checkForUpdates();
       setInterval(checkForUpdates, 2 * 60 * 1000);
