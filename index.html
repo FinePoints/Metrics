@@ -818,7 +818,7 @@ details[open] summary::after { transform: rotate(180deg); }
         <div class="slideshow-grid">
           <div class="control-group">
             <label for="slideshowRoomInput">Room Code</label>
-            <input type="text" id="slideshowRoomInput" value="OPD1241" placeholder="Enter room code" maxlength="24" autocomplete="off" style="text-transform:uppercase; font-weight:bold;">
+            <input type="text" id="slideshowRoomInput" placeholder="Enter room code" maxlength="24" autocomplete="off" style="text-transform:uppercase; font-weight:bold;">
           </div>
           <div class="control-group">
             <label for="slideshowPassInput">Admin Password</label>
@@ -830,14 +830,14 @@ details[open] summary::after { transform: rotate(180deg); }
         </div>
         <div class="slideshow-footer">
           <label class="remember-label">
-            <input type="checkbox" id="slideshowRemember" checked>
+            <input type="checkbox" id="slideshowRemember">
             Remember Room Code on this device
           </label>
           <div class="slideshow-links">
             <button type="button" id="connectSlideshowBtn" class="connect-btn">Connect</button>
             <button type="button" id="disconnectSlideshowBtn" class="disconnect-btn" hidden>Disconnect</button>
-            <a id="openDisplayLink" href="display.html?room=OPD1241" target="_blank" rel="noopener" class="link-btn">Open Display</a>
-            <a id="openKioskLink" href="display.html?room=OPD1241&kiosk=1" target="_blank" rel="noopener" class="link-btn">Open Kiosk</a>
+            <a id="openDisplayLink" href="display.html" target="_blank" rel="noopener" class="link-btn">Open Display</a>
+            <a id="openKioskLink" href="display.html?kiosk=1" target="_blank" rel="noopener" class="link-btn">Open Kiosk</a>
           </div>
         </div>
         <div id="slideshowStatus" class="slideshow-status">Enter your Slideshow Room Code and Admin Password to push slides live.</div>
@@ -914,7 +914,7 @@ details[open] summary::after { transform: rotate(180deg); }
   <script>
 "use strict";
 
-const APP_VERSION = "1.3.0";
+const APP_VERSION = "1.3.1";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -2009,7 +2009,7 @@ const SLIDESHOW_FIREBASE_CONFIG = {
   measurementId: "G-QN0GH19BD1"
 };
 const SLIDESHOW_APP_ID = "opdslide";
-const DEFAULT_ROOM_CODE = "OPD1241";
+const DEFAULT_ROOM_CODE = "";
 const SLIDESHOW_DISPLAY_PAGE = "display.html";
 const SLIDESHOW_STORAGE_KEYS = {
   room: "sm_slideshow_room",
@@ -2238,8 +2238,9 @@ function saveSlideshowPrefs() {
   const remember = $("slideshowRemember").checked;
   const room = getActiveRoomCode();
   try {
+    localStorage.setItem("sm_room_manual_v2", "1");
     localStorage.setItem(SLIDESHOW_STORAGE_KEYS.remember, remember ? "1" : "0");
-    if (remember) {
+    if (remember && room) {
       localStorage.setItem(SLIDESHOW_STORAGE_KEYS.room, room);
     } else {
       localStorage.removeItem(SLIDESHOW_STORAGE_KEYS.room);
@@ -2262,11 +2263,11 @@ function initSlideshowControls() {
 
   try {
     const rem = localStorage.getItem(SLIDESHOW_STORAGE_KEYS.remember);
-    rememberBox.checked = rem !== "0";
+    rememberBox.checked = rem === "1" && localStorage.getItem("sm_room_manual_v2") === "1";
     if (rememberBox.checked) {
       const savedRoom = normalizeRoomCode(localStorage.getItem(SLIDESHOW_STORAGE_KEYS.room) || "");
       const lastRoom = normalizeRoomCode(localStorage.getItem("opdslide_last_room") || "");
-      roomInput.value = savedRoom || lastRoom || DEFAULT_ROOM_CODE;
+      roomInput.value = savedRoom || DEFAULT_ROOM_CODE;
     } else {
       roomInput.value = DEFAULT_ROOM_CODE;
     }
@@ -2328,7 +2329,7 @@ function initSlideshowControls() {
     const syncedRoom = normalizeRoomCode(msg.roomCode);
     const currentRoom = normalizeRoomCode(roomInput.value);
     if (msg.unlocked) {
-      if (!currentRoom || currentRoom === syncedRoom) {
+      if (currentRoom === syncedRoom) {
         roomInput.value = syncedRoom;
         saveSlideshowPrefs();
         watchSharedRoomSession(syncedRoom);
@@ -2358,6 +2359,7 @@ function initSlideshowControls() {
 
 async function openDisplaySecure(kioskMode = false) {
   const room = getActiveRoomCode();
+  if (!room) { showToast("Enter a Slideshow Room Code first."); $("slideshowRoomInput").focus(); return; }
   const password = $("slideshowPassInput").value.trim();
   const params = new URLSearchParams();
   params.set("room", room);
@@ -2502,6 +2504,7 @@ async function sendToSlideshow() {
   if (validationErr) return showToast(validationErr);
 
   const room = getActiveRoomCode();
+  if (!room) { showToast("Enter a Slideshow Room Code first."); $("slideshowRoomInput").focus(); return; }
   $("slideshowRoomInput").value = room;
   const password = $("slideshowPassInput").value.trim();
   const alreadyConnected = Boolean(verifiedConnection.room === room && verifiedConnection.unlocked);

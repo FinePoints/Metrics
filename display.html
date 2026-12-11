@@ -629,7 +629,7 @@
       <div class="brand">
         <span class="brand-dot"></span>
         <span class="brand-title">OPD Live Slideshow</span>
-        <button id="roomSwitchBtn" type="button" class="pill locked" title="Click to switch room" style="cursor:pointer;">Room: <span id="activeRoomLabel">OPD1241</span> ▾</button>
+        <button id="roomSwitchBtn" type="button" class="pill locked" title="Click to switch room" style="cursor:pointer;">Room: <span id="activeRoomLabel">Not selected</span> ▾</button>
         <span id="connPill" class="pill warn"><span class="pill-dot"></span><span id="connText">Connecting…</span></span>
       </div>
 
@@ -658,7 +658,7 @@
       </div>
 
       <div id="welcomeCard" class="welcome-card">
-        <span class="pill locked">Room: <strong id="welcomeRoomLabel">OPD1241</strong></span>
+        <span class="pill locked">Room: <strong id="welcomeRoomLabel">Not selected</strong></span>
         <h1>Ready for Live Slides</h1>
         <p>Send slides directly from <strong>Slide Metrics</strong> or scan the Admin QR code below to upload photos from your phone. New and updated slides appear automatically.</p>
         <div id="welcomeQrBox" class="welcome-qr-wrap"></div>
@@ -712,7 +712,7 @@
   <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
   <aside id="galleryDrawer" class="drawer" hidden>
     <div class="drawer-head">
-      <h2>Slides in <span id="drawerRoomLabel">OPD1241</span> (<span id="drawerCount">0</span>)</h2>
+      <h2>Slides in <span id="drawerRoomLabel">Not selected</span> (<span id="drawerCount">0</span>)</h2>
       <button id="closeDrawerBtn" type="button">Close</button>
     </div>
     <div id="drawerList" class="drawer-list"></div>
@@ -722,14 +722,14 @@
   <div id="adminQrModal" class="modal-overlay" hidden>
     <div class="modal">
       <div class="modal-head">
-        <h2>Room &amp; Admin Settings (<span id="modalRoomLabel">OPD1241</span>)</h2>
+        <h2>Room &amp; Admin Settings (<span id="modalRoomLabel">Not selected</span>)</h2>
         <button type="button" data-close-modal="adminQrModal">Close</button>
       </div>
 
       <div class="field">
         <label for="switchRoomInput">Switch Slideshow Room</label>
         <div style="display:flex; gap:8px;">
-          <input type="text" id="switchRoomInput" placeholder="e.g. OPD1241" maxlength="24" style="text-transform:uppercase; font-weight:700;">
+          <input type="text" id="switchRoomInput" placeholder="Enter room code" maxlength="24" style="text-transform:uppercase; font-weight:700;">
           <button id="switchRoomSubmitBtn" type="button" class="btn-primary">Load Room</button>
         </div>
       </div>
@@ -739,7 +739,7 @@
       <div class="qr-center">
         <div id="modalQrBox" class="qr-box-lg"></div>
         <div class="helper-text" style="text-align:center;">
-          Scan with your phone to open the Admin Password Gate for room <strong id="qrRoomLabel">OPD1241</strong>.
+          Scan with your phone to open the Admin Password Gate for room <strong id="qrRoomLabel">Not selected</strong>.
         </div>
         <div class="modal-row" style="width:100%;">
           <button id="copyAdminLinkBtn" type="button">Copy Admin Link</button>
@@ -778,7 +778,7 @@
         <button type="button" data-close-modal="adminGateModal">Display Only</button>
       </div>
       <div class="helper-text">
-        Enter the Admin Password for room <strong id="gateRoomLabel">OPD1241</strong> to upload or delete slides.
+        Enter the Admin Password for room <strong id="gateRoomLabel">Not selected</strong> to upload or delete slides.
       </div>
       <form id="adminGateForm" style="display:flex; flex-direction:column; gap:12px;">
         <div class="field">
@@ -790,7 +790,7 @@
           <div style="display:flex;gap:6px;"><input type="password" id="gatePassInput" placeholder="Enter admin password" autocomplete="current-password" required><button type="button" id="gateTogglePass">Show</button></div>
         </div>
         <label class="toggle-chip" style="align-self:flex-start;">
-          <input type="checkbox" id="gateRememberCheck" checked>
+          <input type="checkbox" id="gateRememberCheck">
           Remember Room Code on this device
         </label>
         <div id="gateError" class="helper-text" style="color:#fca5a5;" hidden></div>
@@ -806,7 +806,7 @@
   <div id="uploadModal" class="modal-overlay" hidden>
     <div class="modal">
       <div class="modal-head">
-        <h2>Upload Photo to <span id="uploadRoomLabel">OPD1241</span></h2>
+        <h2>Upload Photo to <span id="uploadRoomLabel">Not selected</span></h2>
         <button type="button" data-close-modal="uploadModal">Close</button>
       </div>
 
@@ -864,9 +864,9 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.11";
+    const APP_VERSION = "1.2.12";
     const APP_ID = "opdslide";
-    const DEFAULT_ROOM_CODE = "OPD1241";
+    const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
     const MAX_FILE_BYTES = 15 * 1024 * 1024;
 
@@ -877,9 +877,9 @@
     const _initParams = new URLSearchParams(location.search);
     const _paramRoom = normalizeRoomCode(_initParams.get("room") || "");
     let _storedRoom = "";
-    try { if (localStorage.getItem("sm_slideshow_remember") !== "0") _storedRoom = normalizeRoomCode(localStorage.getItem("sm_slideshow_room") || localStorage.getItem(LAST_ROOM_KEY) || ""); } catch {}
+    try { if (localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_manual_v2") === "1") _storedRoom = normalizeRoomCode(localStorage.getItem("sm_slideshow_room") || ""); } catch {}
     const ROOM_CODE = _paramRoom || _storedRoom || DEFAULT_ROOM_CODE;
-    try { localStorage.setItem(LAST_ROOM_KEY, ROOM_CODE); } catch {}
+    
 
     // Clean up any legacy client-side password hashes from localStorage/sessionStorage
     try {
@@ -1190,6 +1190,7 @@
     }
 
     function renderAllQrCodes() {
+      if (!ROOM_CODE) return;
       try {
         const svg = QR.toSvg(adminUrl());
         $("welcomeQrBox").innerHTML = svg;
@@ -1620,7 +1621,7 @@
 
     /* ---------------- Kiosk Mode ---------------- */
     async function requestWakeLock() {
-      if (!state.kiosk || document.visibilityState !== "visible" || wakePending || (wakeLock && !wakeLock.released) || !("wakeLock" in navigator)) return;
+      if (!ROOM_CODE || !state.kiosk || document.visibilityState !== "visible" || wakePending || (wakeLock && !wakeLock.released) || !("wakeLock" in navigator)) return;
       wakePending = true;
       try {
         const lock = await navigator.wakeLock.request("screen");
@@ -1665,6 +1666,7 @@
     }
 
     function enterKiosk(tryFullscreen = true) {
+      if (!ROOM_CODE) { openModal("adminGateModal"); return; }
       state.kiosk = true;
       persistKiosk(true);
       state.playing = true;
@@ -1794,7 +1796,7 @@
     let fbInitializing = false;
 
     function attachRoomListeners() {
-      if (!db || !state.uid) return;
+      if (!ROOM_CODE || !db || !state.uid) return;
       if (sessionUnsub) { try { sessionUnsub(); } catch {} sessionUnsub = null; }
       if (photosUnsub) { try { photosUnsub(); } catch {} photosUnsub = null; }
 
@@ -1907,6 +1909,7 @@
           state.uid = auth.currentUser.uid;
         }
 
+        if (!ROOM_CODE) { setConn("Enter Room Code", "warn"); return; }
         // Verify room existence in parallel (never block live slide sync on Cloud Function cold start)
         httpsCallable(functions, "checkRoomStatus")({ roomCode: ROOM_CODE })
           .then(statusRes => {
@@ -1944,10 +1947,10 @@
     }
 
     function initUI() {
-      document.title = `${ROOM_CODE} Live Slideshow`;
+      document.title = ROOM_CODE ? `${ROOM_CODE} Live Slideshow` : "OPD Live Slideshow";
       ["activeRoomLabel", "welcomeRoomLabel", "drawerRoomLabel", "modalRoomLabel", "qrRoomLabel", "gateRoomLabel", "uploadRoomLabel"].forEach(id => {
         const el = $(id);
-        if (el) el.textContent = ROOM_CODE;
+        if (el) el.textContent = ROOM_CODE || "Not selected";
       });
       if ($("switchRoomInput")) $("switchRoomInput").value = ROOM_CODE;
 
@@ -1955,7 +1958,7 @@
       const params = new URLSearchParams(location.search);
       const wantKiosk = params.get("kiosk") === "1";
       const wantAdmin = params.get("mode") === "admin";
-      if (params.get("room") !== ROOM_CODE) {
+      if (ROOM_CODE && params.get("room") !== ROOM_CODE) {
         params.set("room", ROOM_CODE);
         history.replaceState(null, "", `${location.pathname}?${params.toString()}`);
       }
@@ -2097,7 +2100,7 @@
       });
 
       // Same room credentials and server-side unlock flow as Slide Metrics.
-      try { $("gateRememberCheck").checked = localStorage.getItem("sm_slideshow_remember") !== "0"; } catch {}
+      try { $("gateRememberCheck").checked = localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_manual_v2") === "1"; } catch {}
       $("gateTogglePass").addEventListener("click", () => {
         const input = $("gatePassInput");
         input.type = input.type === "password" ? "text" : "password";
@@ -2120,6 +2123,7 @@
           if (!res.data?.ok) throw new Error("Could not connect. Check your Room Code and Admin Password.");
           try {
             const remember = $("gateRememberCheck").checked;
+            localStorage.setItem("sm_room_manual_v2", "1");
             localStorage.setItem("sm_slideshow_remember", remember ? "1" : "0");
             if (remember) localStorage.setItem("sm_slideshow_room", room);
             else localStorage.removeItem("sm_slideshow_room");
@@ -2161,7 +2165,11 @@
         handleDirectFiles(e.dataTransfer.files);
       });
 
-      if (wantKiosk) {
+      if (!ROOM_CODE) {
+        setConn("Enter Room Code", "warn");
+        $("welcomeQrBox").hidden = true;
+        openModal("adminGateModal");
+      } else if (wantKiosk) {
         enterKiosk(false);
       } else if (wantAdmin && !isAdminUnlocked()) {
         openModal("adminGateModal");
@@ -2214,7 +2222,7 @@
     });
 
     async function kioskWatchdog() {
-      if (!state.kiosk || document.visibilityState !== "visible") return;
+      if (!ROOM_CODE || !state.kiosk || document.visibilityState !== "visible") return;
       requestWakeLock();
       if (state.playing && (state.photos.length > 1 || !lastGoodUrl) && Date.now() - lastRenderAt > Math.max(90000, state.durationMs + 45000)) {
         renderStage(false);
