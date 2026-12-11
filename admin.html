@@ -650,7 +650,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.1.0";
+    const APP_VERSION = "1.1.3";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -1127,13 +1127,13 @@
       });
     }
 
+
     async function uploadMediaFiles(fileList, replaceTarget = null) {
       const roomCode = state.selectedRoom;
       if (!roomCode) return showToast("Select a room first.", "err");
       const files = Array.from(fileList || []);
       if (!files.length) return;
 
-      const roomHash = await ensureRoomAdminSession(roomCode);
       const captionOverride = $("mediaCaptionInput").value.trim();
 
       $("uploadProgressWrap").hidden = false;
@@ -1392,12 +1392,18 @@
       }
     }
 
-    document.addEventListener("DOMContentLoaded", () => {
+    function bootAdmin() {
       initEvents();
       initFirebase();
       checkForUpdates();
       setInterval(checkForUpdates, 2 * 60 * 1000);
-    });
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", bootAdmin, { once: true });
+    } else {
+      bootAdmin();
+    }
   </script>
 </body>
 </html>
