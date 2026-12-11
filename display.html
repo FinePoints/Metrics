@@ -853,7 +853,7 @@
     import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import {
       getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
-      collection, onSnapshot, serverTimestamp, writeBatch
+      collection, onSnapshot, serverTimestamp, writeBatch, getDocsFromServer, query, limit
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
       getStorage, ref as storageRef, uploadBytesResumable,
@@ -864,7 +864,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.10";
+    const APP_VERSION = "1.2.11";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "OPD1241";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1143,6 +1143,16 @@
     let slideStartedAt = 0;
     let kioskIdleTimer = null;
     let wakeLock = null;
+    let wakePending = false;
+    let imageGeneration = 0;
+    let imageRetryTimer = null;
+    let imageFailures = 0;
+    let lastGoodUrl = "";
+    let lastRenderAt = 0;
+    let lastServerSync = 0;
+    let probePending = false;
+    let probeFailures = 0;
+    let listenerGeneration = 0;
     let toastTimer = null;
 
     /* ---------------- Helpers ---------------- */
@@ -1249,6 +1259,9 @@
 
     /* ---------------- Slideshow Engine ---------------- */
     function renderStage(animate = false) {
+      const generation = ++imageGeneration;
+      clearTimeout(imageRetryTimer);
+      lastRenderAt = Date.now();
       const count = state.photos.length;
       $("galleryCount").textContent = String(count);
       $("drawerCount").textContent = String(count);
@@ -1256,6 +1269,8 @@
       if (count === 0) {
         $("welcomeCard").hidden = false;
         $("slideImg").hidden = true;
+        $("slideImg").removeAttribute("src");
+        lastGoodUrl = "";
         $("captionBar").hidden = true;
         $("cornerQr").hidden = true;
         $("slideCounter").textContent = "0 / 0";
@@ -1275,26 +1290,47 @@
       const bustSep = photo.url.includes("?") ? "&" : "?";
       const freshUrl = photo.timestamp ? `${photo.url}${bustSep}ts=${photo.timestamp}` : photo.url;
 
-      if (animate) {
-        img.classList.add("fading");
-        const pre = new Image();
-        pre.decoding = "async";
-        pre.onload = async () => {
-          try { if (pre.decode) await pre.decode(); } catch {}
-          img.src = freshUrl;
-          img.classList.remove("fading");
-        };
-        pre.onerror = () => {
-          img.src = freshUrl;
-          img.classList.remove("fading");
-        };
-        pre.src = freshUrl;
-        setTimeout(() => img.classList.remove("fading"), 650);
-      } else {
-        img.decoding = "async";
-        img.src = freshUrl;
+      // Keep the last successfully loaded image visible while the next loads.
+      const pre = new Image();
+      pre.decoding = "async";
+      img.hidden = !lastGoodUrl;
+      let settled = false;
+      const fail = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(deadline);
+        if (generation !== imageGeneration) return;
         img.classList.remove("fading");
-      }
+        imageFailures++;
+        $("captionBar").hidden = true;
+        if (!lastGoodUrl) $("welcomeCard").hidden = false;
+        if (state.kiosk || state.playing) {
+          clearTimeout(slideTimer);
+          clearInterval(progressTimer);
+          imageRetryTimer = setTimeout(() => {
+            if (generation !== imageGeneration) return;
+            if (state.photos.length > 1) state.currentIndex = (state.currentIndex + 1) % state.photos.length;
+            renderStage(false);
+          }, Math.min(30000, 3000 * Math.max(1, imageFailures)));
+        }
+      };
+      const deadline = setTimeout(fail, 15000);
+      pre.onload = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(deadline);
+        if (generation !== imageGeneration) return;
+        imageFailures = 0;
+        lastGoodUrl = freshUrl;
+        img.src = freshUrl;
+        img.hidden = false;
+        $("welcomeCard").hidden = true;
+        img.classList.remove("fading");
+        $("captionBar").hidden = !(state.showCaptions && (photo.caption || photo.fileName));
+        resetPlaybackTimers();
+      };
+      pre.onerror = fail;
+      pre.src = freshUrl;
 
       $("slideCounter").textContent = `${state.currentIndex + 1} / ${count}`;
 
@@ -1309,7 +1345,7 @@
 
       $("cornerQr").hidden = !state.showCornerQr;
       renderGallery();
-      resetPlaybackTimers();
+      stopPlaybackTimers();
     }
 
     function stopPlaybackTimers() {
@@ -1584,13 +1620,24 @@
 
     /* ---------------- Kiosk Mode ---------------- */
     async function requestWakeLock() {
+      if (!state.kiosk || document.visibilityState !== "visible" || wakePending || (wakeLock && !wakeLock.released) || !("wakeLock" in navigator)) return;
+      wakePending = true;
       try {
-        if ("wakeLock" in navigator) {
-          wakeLock = await navigator.wakeLock.request("screen");
-        }
-      } catch {
-        // Ignore unsupported / permission errors
-      }
+        const lock = await navigator.wakeLock.request("screen");
+        if (!state.kiosk) { await lock.release(); return; }
+        wakeLock = lock;
+        lock.addEventListener("release", () => {
+          if (wakeLock === lock) wakeLock = null;
+          if (state.kiosk) setTimeout(requestWakeLock, 3000);
+        });
+      } catch {} finally { wakePending = false; }
+    }
+
+    function persistKiosk(enabled) {
+      const url = new URL(location.href);
+      if (enabled) url.searchParams.set("kiosk", "1");
+      else url.searchParams.delete("kiosk");
+      try { history.replaceState(null, "", url); } catch {}
     }
 
     function releaseWakeLock() {
@@ -1619,6 +1666,7 @@
 
     function enterKiosk(tryFullscreen = true) {
       state.kiosk = true;
+      persistKiosk(true);
       state.playing = true;
       state.autoJump = true;
       $("autoJumpToggle").checked = true;
@@ -1634,6 +1682,7 @@
 
     function exitKiosk() {
       state.kiosk = false;
+      persistKiosk(false);
       document.body.classList.remove("kiosk-mode", "kiosk-idle");
       $("exitKioskBtn").hidden = true;
       clearTimeout(kioskIdleTimer);
@@ -1749,6 +1798,7 @@
       if (sessionUnsub) { try { sessionUnsub(); } catch {} sessionUnsub = null; }
       if (photosUnsub) { try { photosUnsub(); } catch {} photosUnsub = null; }
 
+      const generation = ++listenerGeneration;
       setConn("Syncing slides…", "warn");
 
       // Listen to our own server-minted adminSessions/{uid} document
@@ -1765,13 +1815,17 @@
       // Listen to photos in active room
       const photosCol = collection(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "photos");
       photosUnsub = onSnapshot(photosCol, { includeMetadataChanges: true }, snap => {
+        if (generation !== listenerGeneration) return;
         fbRetryDelayMs = 3000;
+        if (!snap.metadata.fromCache) { lastServerSync = Date.now(); probeFailures = 0; }
         if (snap.metadata && snap.metadata.fromCache && !navigator.onLine) {
           setConn("Offline (Cached)", "warn");
         } else {
           setConn("Live Sync", "live");
         }
 
+        if (snap.metadata.fromCache && snap.empty && state.photos.length) return;
+        if (state.initialSnapshotDone && !snap.docChanges().length) return;
         const items = [];
         snap.forEach(d => {
           const data = d.data();
@@ -1812,6 +1866,7 @@
         const shouldAnimate = Boolean(changedId && (state.autoJump || activeId === changedId));
         renderStage(shouldAnimate);
       }, err => {
+        if (generation !== listenerGeneration) return;
         console.error("photos listener error:", err);
         setConn(`Reconnecting (${err.code || "net"})…`, "warn");
         scheduleFirebaseReconnect();
@@ -2158,11 +2213,40 @@
       }
     });
 
+    async function kioskWatchdog() {
+      if (!state.kiosk || document.visibilityState !== "visible") return;
+      requestWakeLock();
+      if (state.playing && (state.photos.length > 1 || !lastGoodUrl) && Date.now() - lastRenderAt > Math.max(90000, state.durationMs + 45000)) {
+        renderStage(false);
+      }
+      if (!navigator.onLine || probePending || fbInitializing) return;
+      if (!state.uid || !db) { initFirebase(); return; }
+      if (Date.now() - lastServerSync < 120000) return;
+      probePending = true;
+      let timeout;
+      try {
+        // A quiet room may have no snapshot events for hours; test the server directly.
+        await Promise.race([
+          getDocsFromServer(query(collection(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "photos"), limit(1))),
+          new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error("Sync probe timed out")), 15000); })
+        ]);
+        lastServerSync = Date.now();
+        probeFailures = 0;
+        attachRoomListeners();
+      } catch {
+        probeFailures++;
+        setConn("Reconnecting…", "warn");
+        if (probeFailures >= 2) { probeFailures = 0; scheduleFirebaseReconnect(); }
+      } finally { clearTimeout(timeout); probePending = false; }
+    }
+
     function bootDisplay() {
       initUI();
       initFirebase();
       checkForUpdates();
       setInterval(checkForUpdates, 2 * 60 * 1000);
+      setInterval(kioskWatchdog, 30000);
+      window.addEventListener("offline", () => setConn("Offline (Cached)", "warn"));
       window.addEventListener("online", () => {
         if (!state.uid) initFirebase();
         else attachRoomListeners();
