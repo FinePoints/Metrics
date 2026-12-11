@@ -160,7 +160,6 @@
       width: 100%;
       height: 100%;
       object-fit: contain;
-      object-position: center;
       image-rendering: high-quality;
       image-rendering: -webkit-optimize-contrast;
       display: block;
@@ -840,7 +839,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.6";
+    const APP_VERSION = "1.2.3";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "OPD1241";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1864,13 +1863,6 @@
       });
       $("cornerQrToggle").addEventListener("change", e => {
         state.showCornerQr = e.target.checked;
-        renderStage(false);
-      });
-      if (params.get("fill") === "1") state.fill16x9 = true;
-      $("fill16x9Toggle").checked = state.fill16x9;
-      $("fill16x9Toggle").addEventListener("change", e => {
-        state.fill16x9 = e.target.checked;
-        try { localStorage.setItem("opdslide_fill_16x9", state.fill16x9 ? "1" : "0"); } catch {}
         renderStage(false);
       });
       $("cornerQr").addEventListener("click", () => openModal("adminQrModal"));
