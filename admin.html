@@ -1,0 +1,1439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Slide Metrics — Master Admin</title>
+  <meta name="theme-color" content="#002244">
+  <style>
+    :root {
+      --bg: #081220;
+      --surface: #0f1d32;
+      --surface-2: #162844;
+      --surface-3: #1e355a;
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #f3f7fc;
+      --muted: #9bb0cb;
+      --wm-blue: #0071ce;
+      --wm-blue-hover: #005aa6;
+      --wm-yellow: #ffc220;
+      --wm-navy: #002244;
+      --green: #16a34a;
+      --red: #dc2626;
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    }
+
+    /* Top Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      min-height: 62px;
+      padding: 10px 18px;
+      background: rgba(10, 22, 40, 0.96);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .brand-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--wm-yellow);
+      box-shadow: 0 0 10px rgba(255, 194, 32, 0.7);
+    }
+    .brand-title {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .pill.live { background: rgba(22, 163, 74, 0.2); border-color: rgba(22, 163, 74, 0.5); color: #86efac; }
+    .pill.warn { background: rgba(255, 194, 32, 0.18); border-color: rgba(255, 194, 32, 0.5); color: #fde68a; }
+    .pill.err { background: rgba(220, 38, 38, 0.22); border-color: rgba(220, 38, 38, 0.55); color: #fca5a5; }
+    .pill-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button, .btn-link {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      border-radius: 8px;
+      padding: 8px 13px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+    }
+    button:hover, .btn-link:hover { background: var(--surface-3); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--wm-blue); border-color: var(--wm-blue); color: #fff; }
+    .btn-primary:hover { background: var(--wm-blue-hover); }
+    .btn-yellow { background: var(--wm-yellow); border-color: var(--wm-yellow); color: #000; }
+    .btn-yellow:hover { background: #e5ad19; }
+    .btn-green { background: var(--green); border-color: var(--green); color: #fff; }
+    .btn-green:hover { background: #15803d; }
+    .btn-danger { background: rgba(220, 38, 38, 0.18); border-color: rgba(220, 38, 38, 0.5); color: #fca5a5; }
+    .btn-danger:hover { background: rgba(220, 38, 38, 0.34); }
+
+    /* Main Workspace Layout */
+    .workspace {
+      max-width: 1320px;
+      margin: 20px auto;
+      padding: 0 16px 40px;
+      display: grid;
+      grid-template-columns: 330px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .card-head h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .field label {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--muted);
+    }
+    .field input[type="text"],
+    .field input[type="password"],
+    .field select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #091322;
+      color: #fff;
+      font-size: 14px;
+      outline: none;
+    }
+    .field input:focus, .field select:focus { border-color: var(--wm-blue); }
+
+    .helper-text {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 2px 0;
+    }
+
+    /* Room List */
+    .room-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .room-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .room-item:hover { background: var(--surface-3); }
+    .room-item.selected {
+      border-color: var(--wm-yellow);
+      box-shadow: inset 0 0 0 1px var(--wm-yellow);
+    }
+    .room-item-title {
+      font-weight: 800;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .room-item-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Room Detail Sections */
+    .main-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    @media (max-width: 640px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+    .row-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Dropzone */
+    .dropzone {
+      border: 2px dashed rgba(0, 113, 206, 0.65);
+      border-radius: 12px;
+      padding: 20px 16px;
+      text-align: center;
+      background: rgba(0, 113, 206, 0.08);
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      background: rgba(0, 113, 206, 0.2);
+      border-color: var(--wm-yellow);
+    }
+    .upload-progress {
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+    .upload-progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--wm-yellow);
+      transition: width 0.2s ease;
+    }
+
+    /* Slideshow Editor List */
+    .slide-editor-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .slide-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      transition: opacity 0.15s, border-color 0.15s;
+    }
+    .slide-row.dragging {
+      opacity: 0.45;
+      border-style: dashed;
+      border-color: var(--wm-blue);
+    }
+    .slide-row.drop-above { box-shadow: 0 -3px 0 0 var(--wm-yellow); }
+    .slide-row.drop-below { box-shadow: 0 3px 0 0 var(--wm-yellow); }
+
+    .drag-handle {
+      cursor: grab;
+      color: var(--muted);
+      font-size: 18px;
+      line-height: 1;
+      padding: 8px 4px;
+      border-radius: 6px;
+      user-select: none;
+      touch-action: none;
+      flex-shrink: 0;
+    }
+    .drag-handle:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+    .drag-handle:active { cursor: grabbing; }
+
+    .media-thumb {
+      width: 128px;
+      height: 72px;
+      border-radius: 8px;
+      object-fit: cover;
+      background: #000;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      flex-shrink: 0;
+    }
+    .slide-fields {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .slide-caption-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .slide-caption-input {
+      flex: 1;
+      min-width: 0;
+      padding: 7px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #091322;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .slide-caption-input:focus { border-color: var(--wm-blue); outline: none; }
+    .slide-meta {
+      font-size: 11.5px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .badge-img {
+      background: rgba(0, 113, 206, 0.24);
+      color: #9ad1ff;
+      border: 1px solid rgba(0, 113, 206, 0.5);
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+    .slide-controls {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .icon-btn {
+      padding: 6px 9px;
+      font-size: 12px;
+      min-width: 30px;
+    }
+
+    @media (max-width: 680px) {
+      .slide-row { flex-wrap: wrap; }
+      .media-thumb { width: 96px; height: 54px; }
+      .slide-controls { width: 100%; justify-content: flex-end; }
+    }
+
+    /* Master Gate Modal */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 10, 20, 0.86);
+      backdrop-filter: blur(6px);
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal {
+      width: min(440px, 100%);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .modal h2 { margin: 0; font-size: 20px; }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(520px, calc(100vw - 24px));
+      text-align: center;
+      z-index: 150;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #fff;
+      background: #1e293b;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s;
+    }
+    #toast.show { opacity: 1; }
+    #toast.ok { background: var(--green); }
+    #toast.err { background: var(--red); }
+  </style>
+</head>
+<body>
+  <div id="toast" role="alert"></div>
+
+  <!-- Master Admin Gate Modal -->
+  <div id="masterGateModal" class="modal-overlay">
+    <div class="modal">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span class="brand-dot"></span>
+        <h2 id="gateTitle">Master Admin Access</h2>
+      </div>
+      <div id="gateSubtitle" class="helper-text">
+        Checking Master Admin configuration…
+      </div>
+      <form id="masterGateForm" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="field">
+          <label for="masterPassInput" id="masterPassLabel">Master Password</label>
+          <input type="password" id="masterPassInput" placeholder="Enter master password" autocomplete="current-password" required>
+        </div>
+        <div class="field" id="masterConfirmWrap" hidden>
+          <label for="masterConfirmInput">Confirm Master Password</label>
+          <input type="password" id="masterConfirmInput" placeholder="Re-enter master password" autocomplete="new-password">
+        </div>
+        <label style="display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); cursor:pointer;">
+          <input type="checkbox" id="rememberMasterCheck" checked style="accent-color:var(--wm-yellow);">
+          Stay signed in on this device
+        </label>
+        <div id="gateErr" class="helper-text" style="color:#fca5a5;" hidden></div>
+        <button type="submit" id="masterSubmitBtn" class="btn-primary">Unlock Master Admin</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span class="brand-title">Slide Metrics — Master Admin</span>
+      <span id="connPill" class="pill warn"><span class="pill-dot"></span><span id="connText">Connecting…</span></span>
+    </div>
+
+    <div class="nav-links">
+      <a href="index.html" class="btn-link">Slide Generator</a>
+      <a id="topDisplayLink" href="display.html?room=OPD1241" target="_blank" rel="noopener" class="btn-link">Open Display</a>
+      <a id="topKioskLink" href="display.html?room=OPD1241&kiosk=1" target="_blank" rel="noopener" class="btn-yellow">Open Kiosk</a>
+      <button id="lockMasterBtn" type="button" class="btn-danger">Lock Admin</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="workspace" id="workspace" hidden>
+    <!-- Left Column: Rooms Manager -->
+    <aside class="card">
+      <div class="card-head">
+        <h2>Slideshow Rooms (<span id="roomCount">0</span>)</h2>
+      </div>
+
+      <form id="createRoomForm" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="field">
+          <label for="newRoomCodeInput">New Room Code</label>
+          <input type="text" id="newRoomCodeInput" placeholder="e.g. OPD1241 or BREAKROOM" maxlength="24" style="text-transform:uppercase;" required>
+        </div>
+        <div class="field">
+          <label for="newRoomPassInput">Room Admin Password</label>
+          <input type="password" id="newRoomPassInput" placeholder="Min 4 characters" autocomplete="new-password" required>
+        </div>
+        <button type="submit" class="btn-primary">+ Create Room</button>
+      </form>
+
+      <div class="divider"></div>
+
+      <div id="roomList" class="room-list">
+        <div class="helper-text">Loading rooms…</div>
+      </div>
+    </aside>
+
+    <!-- Right Column: Selected Room Controls -->
+    <section class="main-stack" id="roomDetailPanel">
+      <!-- Room Header, Password Reset & Delete Room -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2 id="selectedRoomHeading">Room: OPD1241</h2>
+            <div id="selectedRoomSub" class="helper-text" style="margin-top:2px;">Manage room password, image slides, order, and captions.</div>
+          </div>
+          <div class="row-actions">
+            <a id="roomDisplayLink" href="display.html?room=OPD1241" target="_blank" rel="noopener" class="btn-link">Display</a>
+            <a id="roomKioskLink" href="display.html?room=OPD1241&kiosk=1" target="_blank" rel="noopener" class="btn-yellow">Kiosk</a>
+            <button id="deleteRoomBtn" type="button" class="btn-danger">Delete Room</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="grid-2" style="align-items:end;">
+          <div class="field">
+            <label for="resetRoomPassInput">Reset Room Admin Password</label>
+            <input type="password" id="resetRoomPassInput" placeholder="Enter new password for this room" autocomplete="new-password">
+          </div>
+          <div class="row-actions">
+            <button id="resetRoomPassBtn" type="button" class="btn-primary" style="flex:1;">Reset Password</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Add Image Slide -->
+      <div class="card">
+        <div class="card-head">
+          <h2>Add Image Slide</h2>
+          <span class="pill">JPG · PNG · WebP</span>
+        </div>
+
+        <div class="field">
+          <label for="mediaCaptionInput">Slide Caption / Title (Optional)</label>
+          <input type="text" id="mediaCaptionInput" placeholder="e.g. Weekend Team Recognition">
+        </div>
+
+        <div id="mediaDropzone" class="dropzone">
+          <div style="font-size:15px; font-weight:800; margin-bottom:4px;">Click to Select Images, or Drag &amp; Drop Here</div>
+          <div class="helper-text">Supports images (JPG, PNG, WebP · up to 15 MB per photo)</div>
+          <input type="file" id="mediaFileInput" accept="image/*" multiple hidden>
+        </div>
+
+        <div id="uploadProgressWrap" hidden>
+          <div id="uploadStatusText" class="helper-text" style="margin-bottom:6px;">Uploading…</div>
+          <div class="upload-progress"><div id="uploadProgressBar" class="upload-progress-bar"></div></div>
+        </div>
+      </div>
+
+      <!-- Slideshow Editor (Reorder, Edit Caption, Replace Media, Delete) -->
+      <div class="card">
+        <div class="card-head">
+          <h2>Edit Slideshow (<span id="slideCount">0</span> Slides)</h2>
+          <div class="row-actions">
+            <button id="bumpAllTimestampsBtn" type="button" title="Force all displays to jump/refresh">Force Refresh Displays</button>
+          </div>
+        </div>
+        <div class="helper-text">
+          Drag handles (<strong>⋮⋮</strong>) or click <strong>▲ / ▼</strong> to reorder slides. Edit any caption and click <strong>Save</strong>, or use <strong>Replace</strong> to swap an image in place without changing its slide order.
+        </div>
+
+        <input type="file" id="replaceFileInput" accept="image/*" hidden>
+        <div id="slideEditorList" class="slide-editor-list"></div>
+      </div>
+
+      <!-- Master Password Management -->
+      <div class="card">
+        <div class="card-head">
+          <h2>Master Admin Password</h2>
+        </div>
+        <div class="grid-2" style="align-items:end;">
+          <div class="field">
+            <label for="newMasterPassInput">Change Master Admin Password</label>
+            <input type="password" id="newMasterPassInput" placeholder="Enter new master password" autocomplete="new-password">
+          </div>
+          <div class="row-actions">
+            <button id="saveMasterPassBtn" type="button">Update Master Password</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
+      collection, onSnapshot, serverTimestamp, writeBatch
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import {
+      getStorage, ref as storageRef, uploadBytesResumable,
+      getDownloadURL, deleteObject
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+
+    const APP_VERSION = "1.0.1";
+    const APP_ID = "opdslide";
+    const DEFAULT_ROOM = "OPD1241";
+    const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+    const MASTER_HASH_KEY = "opdslide_master_admin_hash";
+
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBe-EAaMUmlruFWCiHQLQ3vND_NPOVwwdc",
+      authDomain: "opdslide.firebaseapp.com",
+      projectId: "opdslide",
+      storageBucket: "opdslide.firebasestorage.app",
+      messagingSenderId: "967593619687",
+      appId: "1:967593619687:web:6f336b6f1112d5d0cd7242",
+      measurementId: "G-QN0GH19BD1"
+    };
+
+    const $ = id => document.getElementById(id);
+
+    const state = {
+      uid: null,
+      masterHash: null,
+      unlockedMasterHash: localStorage.getItem(MASTER_HASH_KEY) || sessionStorage.getItem(MASTER_HASH_KEY) || null,
+      rooms: [],
+      selectedRoom: DEFAULT_ROOM,
+      slides: [],
+      replacingSlide: null
+    };
+
+    let db = null, storage = null, auth = null;
+    let slidesUnsub = null;
+    let toastTimer = null;
+
+    function showToast(msg, type = "") {
+      const el = $("toast");
+      el.textContent = msg;
+      el.className = "show" + (type ? ` ${type}` : "");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.className = ""; }, 3400);
+    }
+
+    function setConn(text, kind) {
+      $("connText").textContent = text;
+      $("connPill").className = `pill ${kind}`;
+    }
+
+    function normalizeRoomCode(raw) {
+      return String(raw || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+    }
+
+    async function sha256Hex(str) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    async function hashMasterPassword(password) {
+      return sha256Hex(`${APP_ID}:MASTER:${password}`);
+    }
+
+    async function hashRoomPassword(roomCode, password) {
+      return sha256Hex(`${roomCode}:${password}`);
+    }
+
+    function isMasterUnlocked() {
+      return Boolean(state.masterHash && state.unlockedMasterHash && state.unlockedMasterHash === state.masterHash);
+    }
+
+    function saveMasterSession(hash, remember = true) {
+      state.unlockedMasterHash = hash;
+      try {
+        if (remember && hash) {
+          localStorage.setItem(MASTER_HASH_KEY, hash);
+          sessionStorage.removeItem(MASTER_HASH_KEY);
+        } else {
+          localStorage.removeItem(MASTER_HASH_KEY);
+          if (hash) sessionStorage.setItem(MASTER_HASH_KEY, hash);
+          else sessionStorage.removeItem(MASTER_HASH_KEY);
+        }
+      } catch {}
+    }
+
+    function updateGateUI() {
+      const hasMaster = Boolean(state.masterHash);
+      if (isMasterUnlocked()) {
+        $("masterGateModal").hidden = true;
+        $("workspace").hidden = false;
+        return;
+      }
+
+      $("workspace").hidden = true;
+      $("masterGateModal").hidden = false;
+
+      if (!hasMaster) {
+        $("gateTitle").textContent = "Create Master Admin Password";
+        $("gateSubtitle").textContent = "First-time setup: create a Master Admin Password to manage rooms, reset passwords, upload slides, and edit slideshows.";
+        $("masterPassLabel").textContent = "New Master Password";
+        $("masterConfirmWrap").hidden = false;
+        $("masterSubmitBtn").textContent = "Create & Unlock";
+      } else {
+        $("gateTitle").textContent = "Master Admin Access";
+        $("gateSubtitle").textContent = "Enter the Master Admin Password to manage rooms and slideshows.";
+        $("masterPassLabel").textContent = "Master Password";
+        $("masterConfirmWrap").hidden = true;
+        $("masterSubmitBtn").textContent = "Unlock Master Admin";
+      }
+    }
+
+    /* ---------------- Rooms Management ---------------- */
+    async function ensureRoomAdminSession(roomCode) {
+      if (!db || !state.uid || !roomCode) return null;
+      const metaRef = doc(db, "artifacts", APP_ID, "public", "data", "roomMeta", roomCode);
+      const snap = await getDoc(metaRef);
+      if (!snap.exists()) return null;
+      const roomHash = snap.data().adminHash || "";
+      if (roomHash) {
+        const sessRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "adminSessions", state.uid);
+        await setDoc(sessRef, {
+          uid: state.uid,
+          adminHash: roomHash,
+          unlockedAt: serverTimestamp()
+        });
+      }
+      return roomHash;
+    }
+
+    function renderRoomList() {
+      const list = $("roomList");
+      $("roomCount").textContent = String(state.rooms.length);
+      list.innerHTML = "";
+
+      if (state.rooms.length === 0) {
+        list.innerHTML = `<div class="helper-text">No rooms found yet. Create a room above (e.g., <strong>OPD1241</strong>).</div>`;
+        return;
+      }
+
+      state.rooms.forEach(room => {
+        const item = document.createElement("div");
+        item.className = "room-item" + (room.id === state.selectedRoom ? " selected" : "");
+        item.addEventListener("click", () => selectRoom(room.id));
+
+        const left = document.createElement("div");
+        const title = document.createElement("div");
+        title.className = "room-item-title";
+        title.textContent = room.id;
+
+        const sub = document.createElement("div");
+        sub.className = "room-item-sub";
+        sub.textContent = room.adminHash ? "Password Active" : "No Password Set";
+
+        left.append(title, sub);
+
+        const badge = document.createElement("span");
+        badge.className = "pill" + (room.id === state.selectedRoom ? " live" : "");
+        badge.textContent = room.id === state.selectedRoom ? "Selected" : "Manage";
+
+        item.append(left, badge);
+        list.append(item);
+      });
+    }
+
+    async function selectRoom(roomCode) {
+      state.selectedRoom = roomCode;
+      $("selectedRoomHeading").textContent = `Room: ${roomCode}`;
+      const dispHref = `display.html?room=${encodeURIComponent(roomCode)}`;
+      const kioskHref = `display.html?room=${encodeURIComponent(roomCode)}&kiosk=1`;
+      $("roomDisplayLink").href = dispHref;
+      $("roomKioskLink").href = kioskHref;
+      $("topDisplayLink").href = dispHref;
+      $("topKioskLink").href = kioskHref;
+
+      renderRoomList();
+      await ensureRoomAdminSession(roomCode);
+      subscribeToRoomSlides(roomCode);
+    }
+
+    async function createRoom(roomCode, password) {
+      const code = normalizeRoomCode(roomCode);
+      if (!code || code.length < 2) {
+        return showToast("Room code must be at least 2 letters/numbers.", "err");
+      }
+      if (!password || password.length < 4) {
+        return showToast("Room password must be at least 4 characters.", "err");
+      }
+
+      try {
+        const metaRef = doc(db, "artifacts", APP_ID, "public", "data", "roomMeta", code);
+        const existing = await getDoc(metaRef);
+        if (existing.exists()) {
+          return showToast(`Room "${code}" already exists.`, "err");
+        }
+
+        const adminHash = await hashRoomPassword(code, password);
+        await setDoc(metaRef, {
+          adminHash,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+
+        await ensureRoomAdminSession(code);
+        $("newRoomCodeInput").value = "";
+        $("newRoomPassInput").value = "";
+        await selectRoom(code);
+        showToast(`Created room "${code}"!`, "ok");
+      } catch (err) {
+        console.error("Create room error:", err);
+        showToast(`Could not create room (${err.code || "error"}).`, "err");
+      }
+    }
+
+    async function resetSelectedRoomPassword() {
+      const roomCode = state.selectedRoom;
+      const newPass = $("resetRoomPassInput").value.trim();
+      if (!roomCode) return;
+      if (newPass.length < 4) {
+        return showToast("New password must be at least 4 characters.", "err");
+      }
+
+      try {
+        const metaRef = doc(db, "artifacts", APP_ID, "public", "data", "roomMeta", roomCode);
+        const snap = await getDoc(metaRef);
+        const prevHash = snap.exists() ? (snap.data().adminHash || null) : null;
+        const newHash = await hashRoomPassword(roomCode, newPass);
+
+        const payload = {
+          adminHash: newHash,
+          updatedAt: serverTimestamp()
+        };
+        if (prevHash) payload.previousAdminHash = prevHash;
+
+        await setDoc(metaRef, payload, { merge: true });
+        await ensureRoomAdminSession(roomCode);
+
+        $("resetRoomPassInput").value = "";
+        showToast(`Password reset for room "${roomCode}"!`, "ok");
+      } catch (err) {
+        console.error("Reset password error:", err);
+        showToast(`Could not reset password (${err.code || "error"}).`, "err");
+      }
+    }
+
+    async function deleteSelectedRoom() {
+      const roomCode = state.selectedRoom;
+      if (!roomCode) return;
+      const confirmed = confirm(`Delete room "${roomCode}" and all ${state.slides.length} slide(s) inside it? This cannot be undone.`);
+      if (!confirmed) return;
+
+      try {
+        // Delete all slides in Firestore & Storage
+        const photosCol = collection(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos");
+        const snap = await getDocs(photosCol);
+        for (const d of snap.docs) {
+          const data = d.data();
+          if (data && data.storagePath) {
+            try { await deleteObject(storageRef(storage, data.storagePath)); } catch {}
+          }
+          await deleteDoc(d.ref);
+        }
+
+        // Delete adminSession for this uid if present
+        try {
+          await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "adminSessions", state.uid));
+        } catch {}
+
+        // Delete roomMeta doc
+        await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "roomMeta", roomCode));
+
+        showToast(`Deleted room "${roomCode}".`, "ok");
+        const remaining = state.rooms.filter(r => r.id !== roomCode);
+        if (remaining.length > 0) {
+          await selectRoom(remaining[0].id);
+        } else {
+          state.selectedRoom = "";
+          state.slides = [];
+          renderSlideEditor();
+        }
+      } catch (err) {
+        console.error("Delete room error:", err);
+        showToast(`Could not delete room (${err.code || "error"}).`, "err");
+      }
+    }
+
+    /* ---------------- Slideshow Editor & Video/Image Uploads ---------------- */
+    function subscribeToRoomSlides(roomCode) {
+      if (slidesUnsub) {
+        slidesUnsub();
+        slidesUnsub = null;
+      }
+      const photosCol = collection(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos");
+      slidesUnsub = onSnapshot(photosCol, snap => {
+        const items = [];
+        snap.forEach(d => {
+          const data = d.data();
+          if (data && data.url) items.push({ id: d.id, ...data });
+        });
+
+        items.sort((a, b) => {
+          const ao = typeof a.order === "number" ? a.order : Number.MAX_SAFE_INTEGER;
+          const bo = typeof b.order === "number" ? b.order : Number.MAX_SAFE_INTEGER;
+          if (ao !== bo) return ao - bo;
+          return (a.timestamp || 0) - (b.timestamp || 0);
+        });
+
+        state.slides = items;
+        renderSlideEditor();
+      }, err => {
+        console.error("Slides listener error:", err);
+        showToast(`Sync error (${err.code || "error"}).`, "err");
+      });
+    }
+
+    async function persistSlideOrder(orderedSlides) {
+      const roomCode = state.selectedRoom;
+      if (!db || !state.uid || !roomCode) return;
+      try {
+        const roomHash = await ensureRoomAdminSession(roomCode);
+        const batch = writeBatch(db);
+        orderedSlides.forEach((s, i) => {
+          const ref = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos", s.id);
+          batch.update(ref, {
+            order: i,
+            uid: state.uid,
+            adminHash: roomHash || ""
+          });
+        });
+        await batch.commit();
+        showToast("Slide order saved.", "ok");
+      } catch (err) {
+        console.error("Reorder error:", err);
+        showToast(`Could not save order (${err.code || "error"}).`, "err");
+      }
+    }
+
+    async function moveSlide(fromIdx, toIdx) {
+      if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= state.slides.length || toIdx >= state.slides.length) return;
+      const reordered = [...state.slides];
+      const [moved] = reordered.splice(fromIdx, 1);
+      reordered.splice(toIdx, 0, moved);
+      reordered.forEach((s, i) => { s.order = i; });
+      state.slides = reordered;
+      renderSlideEditor();
+      await persistSlideOrder(reordered);
+    }
+
+    async function updateSlideCaption(slide, newCaption) {
+      const roomCode = state.selectedRoom;
+      try {
+        const roomHash = await ensureRoomAdminSession(roomCode);
+        const ref = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos", slide.id);
+        await updateDoc(ref, {
+          caption: newCaption.trim(),
+          uid: state.uid,
+          adminHash: roomHash || "",
+          updatedAt: serverTimestamp()
+        });
+        showToast("Caption saved.", "ok");
+      } catch (err) {
+        console.error("Caption update error:", err);
+        showToast(`Save failed (${err.code || "error"}).`, "err");
+      }
+    }
+
+    async function deleteSlide(slide) {
+      const roomCode = state.selectedRoom;
+      try {
+        await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos", slide.id));
+        if (slide.storagePath) {
+          try { await deleteObject(storageRef(storage, slide.storagePath)); } catch {}
+        }
+        showToast("Slide deleted.", "ok");
+      } catch (err) {
+        console.error("Delete slide error:", err);
+        showToast(`Delete failed (${err.code || "error"}).`, "err");
+      }
+    }
+
+    let dragFromIdx = null;
+
+    function renderSlideEditor() {
+      const list = $("slideEditorList");
+      $("slideCount").textContent = String(state.slides.length);
+      list.innerHTML = "";
+
+      if (state.slides.length === 0) {
+        list.innerHTML = `<div class="helper-text" style="text-align:center; padding:24px 8px;">No slides in <strong>${state.selectedRoom}</strong> yet. Upload an image above, or send slides from Slide Metrics.</div>`;
+        return;
+      }
+
+      state.slides.forEach((slide, idx) => {
+        const row = document.createElement("div");
+        row.className = "slide-row";
+        row.draggable = true;
+        row.dataset.idx = String(idx);
+
+        const handle = document.createElement("span");
+        handle.className = "drag-handle";
+        handle.textContent = "⋮⋮";
+        handle.title = "Drag to reorder";
+
+        // Desktop HTML5 drag-and-drop
+        row.addEventListener("dragstart", e => {
+          dragFromIdx = idx;
+          row.classList.add("dragging");
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", String(idx));
+          }
+        });
+        row.addEventListener("dragover", e => {
+          e.preventDefault();
+          if (dragFromIdx === null || dragFromIdx === idx) return;
+          const rect = row.getBoundingClientRect();
+          const above = (e.clientY - rect.top) < rect.height / 2;
+          row.classList.toggle("drop-above", above);
+          row.classList.toggle("drop-below", !above);
+        });
+        row.addEventListener("dragleave", () => {
+          row.classList.remove("drop-above", "drop-below");
+        });
+        row.addEventListener("drop", async e => {
+          e.preventDefault();
+          const isAbove = row.classList.contains("drop-above");
+          row.classList.remove("drop-above", "drop-below");
+          const from = dragFromIdx;
+          dragFromIdx = null;
+          if (from === null || from === idx) return;
+          let target = isAbove ? idx : idx + 1;
+          if (from < target) target -= 1;
+          await moveSlide(from, target);
+        });
+        row.addEventListener("dragend", () => {
+          dragFromIdx = null;
+          list.querySelectorAll(".slide-row").forEach(el => {
+            el.classList.remove("dragging", "drop-above", "drop-below");
+          });
+        });
+
+        // Image Thumbnail
+        const freshUrl = slide.timestamp ? `${slide.url}${slide.url.includes("?") ? "&" : "?"}ts=${slide.timestamp}` : slide.url;
+        const thumb = document.createElement("img");
+        thumb.className = "media-thumb";
+        thumb.src = freshUrl;
+        thumb.alt = slide.caption || slide.fileName || "Slide";
+
+        // Caption & metadata editor
+        const fields = document.createElement("div");
+        fields.className = "slide-fields";
+
+        const capRow = document.createElement("div");
+        capRow.className = "slide-caption-row";
+
+        const capInput = document.createElement("input");
+        capInput.type = "text";
+        capInput.className = "slide-caption-input";
+        capInput.value = slide.caption || "";
+        capInput.placeholder = "Slide caption…";
+
+        const saveCapBtn = document.createElement("button");
+        saveCapBtn.type = "button";
+        saveCapBtn.className = "btn-primary";
+        saveCapBtn.textContent = "Save";
+        saveCapBtn.style.padding = "7px 11px";
+        saveCapBtn.addEventListener("click", () => updateSlideCaption(slide, capInput.value));
+
+        capRow.append(capInput, saveCapBtn);
+
+        const meta = document.createElement("div");
+        meta.className = "slide-meta";
+        const typeBadge = document.createElement("span");
+        typeBadge.className = "badge-img";
+        typeBadge.textContent = "Image";
+
+        const tsStr = slide.timestamp
+          ? new Date(slide.timestamp).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+          : "";
+        const infoText = document.createElement("span");
+        infoText.textContent = `#${idx + 1} · ${slide.fileName || slide.id}${tsStr ? ` · Updated ${tsStr}` : ""}`;
+
+        meta.append(typeBadge, infoText);
+        fields.append(capRow, meta);
+
+        // Action Buttons (Move Up, Move Down, Replace Media, Delete)
+        const controls = document.createElement("div");
+        controls.className = "slide-controls";
+
+        const upBtn = document.createElement("button");
+        upBtn.type = "button";
+        upBtn.className = "icon-btn";
+        upBtn.textContent = "▲";
+        upBtn.title = "Move up";
+        upBtn.disabled = idx === 0;
+        upBtn.addEventListener("click", () => moveSlide(idx, idx - 1));
+
+        const downBtn = document.createElement("button");
+        downBtn.type = "button";
+        downBtn.className = "icon-btn";
+        downBtn.textContent = "▼";
+        downBtn.title = "Move down";
+        downBtn.disabled = idx === state.slides.length - 1;
+        downBtn.addEventListener("click", () => moveSlide(idx, idx + 1));
+
+        const replaceBtn = document.createElement("button");
+        replaceBtn.type = "button";
+        replaceBtn.textContent = "Replace";
+        replaceBtn.title = "Replace image file in place";
+        replaceBtn.addEventListener("click", () => {
+          state.replacingSlide = slide;
+          $("replaceFileInput").click();
+        });
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn-danger";
+        delBtn.textContent = "Delete";
+        delBtn.addEventListener("click", () => deleteSlide(slide));
+
+        controls.append(upBtn, downBtn, replaceBtn, delBtn);
+        row.append(handle, thumb, fields, controls);
+        list.append(row);
+      });
+    }
+
+    async function uploadMediaFiles(fileList, replaceTarget = null) {
+      const roomCode = state.selectedRoom;
+      if (!roomCode) return showToast("Select a room first.", "err");
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+
+      const roomHash = await ensureRoomAdminSession(roomCode);
+      const captionOverride = $("mediaCaptionInput").value.trim();
+
+      $("uploadProgressWrap").hidden = false;
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        if (!file.type.startsWith("image/")) {
+          showToast(`Skipped "${file.name}" (images only).`, "err");
+          continue;
+        }
+        if (file.size > MAX_IMAGE_BYTES) {
+          showToast(`Skipped "${file.name}" (image exceeds 15 MB).`, "err");
+          continue;
+        }
+
+        const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+        const storagePath = `artifacts/${APP_ID}/public/rooms/${roomCode}/${safeName}`;
+        const sRef = storageRef(storage, storagePath);
+
+        $("uploadStatusText").textContent = `Uploading ${i + 1}/${files.length}: ${file.name}…`;
+        $("uploadProgressBar").style.width = "0%";
+
+        try {
+          await new Promise((resolve, reject) => {
+            const task = uploadBytesResumable(sRef, file, {
+              contentType: file.type,
+              cacheControl: "no-cache, max-age=0",
+              customMetadata: {
+                uid: state.uid,
+                adminHash: roomHash || "",
+                source: "master-admin"
+              }
+            });
+            task.on("state_changed",
+              snap => {
+                const pct = Math.round((snap.bytesTransferred / snap.totalBytes) * 100);
+                $("uploadProgressBar").style.width = `${pct}%`;
+              },
+              reject,
+              resolve
+            );
+          });
+
+          const url = await getDownloadURL(sRef);
+
+          if (replaceTarget) {
+            if (replaceTarget.storagePath && replaceTarget.storagePath !== storagePath) {
+              try { await deleteObject(storageRef(storage, replaceTarget.storagePath)); } catch {}
+            }
+            const docRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos", replaceTarget.id);
+            await setDoc(docRef, {
+              url,
+              storagePath,
+              fileName: file.name,
+              uid: state.uid,
+              adminHash: roomHash || "",
+              timestamp: Date.now(),
+              updatedAt: serverTimestamp()
+            }, { merge: true });
+            break;
+          } else {
+            await addDoc(collection(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos"), {
+              url,
+              storagePath,
+              fileName: file.name,
+              caption: captionOverride || file.name.replace(/\.[^.]+$/, ""),
+              uid: state.uid,
+              adminHash: roomHash || "",
+              source: "master-admin",
+              order: state.slides.length + i,
+              timestamp: Date.now(),
+              createdAt: serverTimestamp()
+            });
+          }
+        } catch (err) {
+          console.error("Media upload error:", err);
+          showToast(`Upload failed (${err.code || "error"}).`, "err");
+        }
+      }
+
+      $("uploadProgressWrap").hidden = true;
+      $("mediaFileInput").value = "";
+      $("replaceFileInput").value = "";
+      if (!replaceTarget) $("mediaCaptionInput").value = "";
+      state.replacingSlide = null;
+      showToast(replaceTarget ? "Slide replaced!" : "Upload complete!", "ok");
+    }
+
+    async function forceRefreshDisplays() {
+      const roomCode = state.selectedRoom;
+      if (!roomCode || state.slides.length === 0) return;
+      try {
+        const roomHash = await ensureRoomAdminSession(roomCode);
+        const batch = writeBatch(db);
+        const now = Date.now();
+        state.slides.forEach((s, i) => {
+          const ref = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos", s.id);
+          batch.update(ref, {
+            timestamp: now + i,
+            uid: state.uid,
+            adminHash: roomHash || ""
+          });
+        });
+        await batch.commit();
+        showToast("Triggered live reload on connected displays!", "ok");
+      } catch (err) {
+        console.error(err);
+        showToast(`Could not trigger refresh (${err.code || "error"}).`, "err");
+      }
+    }
+
+    /* ---------------- Firebase Initialization ---------------- */
+    async function initFirebase() {
+      try {
+        const app = initializeApp(FIREBASE_CONFIG);
+        auth = getAuth(app);
+        db = getFirestore(app);
+        storage = getStorage(app);
+
+        const cred = await signInAnonymously(auth);
+        state.uid = cred.user.uid;
+        setConn("Live Sync", "live");
+
+        // Listen to Master Admin configuration doc
+        const masterRef = doc(db, "artifacts", APP_ID, "public", "data", "system", "masterAdmin");
+        onSnapshot(masterRef, snap => {
+          state.masterHash = snap.exists() ? (snap.data().masterHash || null) : null;
+          if (state.unlockedMasterHash && state.masterHash && state.unlockedMasterHash !== state.masterHash) {
+            saveMasterSession(null, false);
+          }
+          updateGateUI();
+        }, err => {
+          console.error("masterAdmin listener error:", err);
+          setConn(`Rules Error (${err.code})`, "err");
+          $("gateSubtitle").textContent = `Firestore rules blocked reading masterAdmin (${err.code}). Ensure /artifacts/opdslide/public/data/system/masterAdmin is readable.`;
+        });
+
+        // Listen to all rooms in roomMeta
+        const roomsCol = collection(db, "artifacts", APP_ID, "public", "data", "roomMeta");
+        onSnapshot(roomsCol, async snap => {
+          const list = [];
+          snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+          list.sort((a, b) => a.id.localeCompare(b.id));
+          state.rooms = list;
+          renderRoomList();
+
+          if (list.length > 0 && !list.some(r => r.id === state.selectedRoom)) {
+            await selectRoom(list[0].id);
+          } else if (state.selectedRoom) {
+            await ensureRoomAdminSession(state.selectedRoom);
+          }
+        }, err => {
+          console.error("roomMeta list error:", err);
+        });
+
+        await selectRoom(DEFAULT_ROOM);
+      } catch (err) {
+        console.error("Firebase init error:", err);
+        setConn(`Auth Error (${err.code || "err"})`, "err");
+        showToast(`Firebase connection failed (${err.code || "error"}).`, "err");
+      }
+    }
+
+    /* ---------------- Event Wiring ---------------- */
+    function initEvents() {
+      // Master Admin Gate form
+      $("masterGateForm").addEventListener("submit", async e => {
+        e.preventDefault();
+        const errEl = $("gateErr");
+        errEl.hidden = true;
+
+        const pass = $("masterPassInput").value.trim();
+        const remember = $("rememberMasterCheck").checked;
+        if (pass.length < 4) {
+          errEl.textContent = "Password must be at least 4 characters.";
+          errEl.hidden = false;
+          return;
+        }
+
+        try {
+          if (!state.masterHash) {
+            const confirmPass = $("masterConfirmInput").value.trim();
+            if (pass !== confirmPass) {
+              errEl.textContent = "Passwords do not match.";
+              errEl.hidden = false;
+              return;
+            }
+            const newMasterHash = await hashMasterPassword(pass);
+            const masterRef = doc(db, "artifacts", APP_ID, "public", "data", "system", "masterAdmin");
+            await setDoc(masterRef, {
+              masterHash: newMasterHash,
+              updatedAt: serverTimestamp()
+            });
+            state.masterHash = newMasterHash;
+            saveMasterSession(newMasterHash, remember);
+            $("masterPassInput").value = "";
+            $("masterConfirmInput").value = "";
+            updateGateUI();
+            showToast("Master Admin password created!", "ok");
+          } else {
+            const enteredHash = await hashMasterPassword(pass);
+            if (enteredHash !== state.masterHash) {
+              errEl.textContent = "Incorrect Master Admin password.";
+              errEl.hidden = false;
+              return;
+            }
+            saveMasterSession(enteredHash, remember);
+            $("masterPassInput").value = "";
+            updateGateUI();
+            showToast("Master Admin unlocked!", "ok");
+          }
+        } catch (err) {
+          console.error(err);
+          errEl.textContent = `Error: ${err.code || err.message}`;
+          errEl.hidden = false;
+        }
+      });
+
+      $("lockMasterBtn").addEventListener("click", () => {
+        saveMasterSession(null, false);
+        updateGateUI();
+        showToast("Master Admin locked.");
+      });
+
+      // Change Master Password
+      $("saveMasterPassBtn").addEventListener("click", async () => {
+        const newPass = $("newMasterPassInput").value.trim();
+        if (newPass.length < 4) return showToast("New password must be at least 4 characters.", "err");
+        try {
+          const newHash = await hashMasterPassword(newPass);
+          const masterRef = doc(db, "artifacts", APP_ID, "public", "data", "system", "masterAdmin");
+          await setDoc(masterRef, {
+            masterHash: newHash,
+            updatedAt: serverTimestamp()
+          });
+          state.masterHash = newHash;
+          saveMasterSession(newHash, true);
+          $("newMasterPassInput").value = "";
+          showToast("Master Admin password updated!", "ok");
+        } catch (err) {
+          console.error(err);
+          showToast(`Failed to update Master Password (${err.code || "error"}).`, "err");
+        }
+      });
+
+      // Rooms
+      $("createRoomForm").addEventListener("submit", async e => {
+        e.preventDefault();
+        await createRoom($("newRoomCodeInput").value, $("newRoomPassInput").value.trim());
+      });
+      $("resetRoomPassBtn").addEventListener("click", resetSelectedRoomPassword);
+      $("deleteRoomBtn").addEventListener("click", deleteSelectedRoom);
+
+      // Media Dropzone & Replace
+      const dz = $("mediaDropzone");
+      dz.addEventListener("click", () => $("mediaFileInput").click());
+      $("mediaFileInput").addEventListener("change", e => uploadMediaFiles(e.target.files, null));
+      dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dragover"); });
+      dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+      dz.addEventListener("drop", e => {
+        e.preventDefault();
+        dz.classList.remove("dragover");
+        uploadMediaFiles(e.dataTransfer.files, null);
+      });
+
+      $("replaceFileInput").addEventListener("change", e => {
+        if (state.replacingSlide) {
+          uploadMediaFiles(e.target.files, state.replacingSlide);
+        }
+      });
+
+      $("bumpAllTimestampsBtn").addEventListener("click", forceRefreshDisplays);
+    }
+
+    async function checkForUpdates() {
+      try {
+        const baseUrl = location.href.split("?")[0];
+        const res = await fetch(`${baseUrl}?nocache=${Date.now()}`, { cache: "no-store" });
+        const text = await res.text();
+        const match = /const APP_VERSION\s*=\s*["']([^"']+)["']/.exec(text);
+        if (match && match[1] !== APP_VERSION) {
+          const params = new URLSearchParams(location.search);
+          params.set("v", match[1]);
+          params.set("t", String(Date.now()));
+          location.replace(`${baseUrl}?${params.toString()}`);
+        }
+      } catch {
+        console.warn("Could not check for updates (offline or network issue).");
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      initEvents();
+      initFirebase();
+      checkForUpdates();
+      setInterval(checkForUpdates, 2 * 60 * 1000);
+    });
+  </script>
+</body>
+</html>
