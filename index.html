@@ -870,7 +870,7 @@ details[open] summary::after { transform: rotate(180deg); }
   <script>
 "use strict";
 
-const APP_VERSION = "1.1.3";
+const APP_VERSION = "1.1.4";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -1207,13 +1207,19 @@ function initControls() {
       val.inputMode = "decimal";
       val.placeholder = g.valueLabel;
 
-      for (const [el, field] of [[name, "name"], [val, "value"]]) {
-        el.addEventListener("input", () => {
-          state.dirty = true;
-          item[field] = el.value;
-          renderAssoc();
-        });
-      }
+      name.addEventListener("input", () => {
+        state.dirty = true;
+        item.name = name.value;
+        renderAssoc();
+      });
+      val.addEventListener("input", () => {
+        state.dirty = true;
+        const clean = sanitizeNumber(val.value);
+        const formatted = clean === "" ? "" : formatValue("number", clean);
+        val.value = formatted;
+        item.value = formatted;
+        renderAssoc();
+      });
       stack.append(name, val);
       wrap.append(lab, stack);
       box.append(wrap);
@@ -1523,11 +1529,15 @@ function fitTitleSlide() {
 
 function renderAssoc() {
   ASSOC_GROUPS.forEach(g => {
-    const rows = state.assoc[g.key].map(a => `
+    const rows = state.assoc[g.key].map(a => {
+      const cleanVal = sanitizeNumber(a.value);
+      const displayVal = cleanVal === "" ? a.value : formatValue("number", cleanVal);
+      return `
       <div class="assoc-row">
         <span class="assoc-name">${escapeHtml(a.name)}</span>
-        <span class="assoc-val">${escapeHtml(a.value)}</span>
-      </div>`).join("");
+        <span class="assoc-val">${escapeHtml(displayVal)}</span>
+      </div>`;
+    }).join("");
     $(`assoc-${g.key}`).innerHTML = `
       <div class="assoc-box-title">${g.title}</div>
       <div class="assoc-list">${rows}</div>`;
