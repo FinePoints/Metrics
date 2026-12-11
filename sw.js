@@ -1,4 +1,4 @@
-const CACHE_NAME = "slide-metrics-v1.1.6";
+const CACHE_NAME = "slide-metrics-v1.2.4";
 
 self.addEventListener("install", event => {
   self.skipWaiting();
@@ -16,6 +16,8 @@ self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+  // Never cache URLs containing sensitive or cache-busting query strings (e.g. ?auth=, ?nocache=)
+  if (url.search) return;
 
   event.respondWith(
     fetch(event.request)
