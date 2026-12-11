@@ -457,7 +457,19 @@
     #toast.show { opacity: 1; }
     #toast.ok { background: var(--green); }
     #toast.err { background: var(--red); }
-  </style>
+      #controlDeck{background:#091322;border:1px solid var(--border);border-radius:14px;padding:16px;margin:18px 0;overflow-wrap:anywhere}
+    #controlDeck h3{margin:0 auto 0 0;font-size:16px}
+    #controlDeck small,.slide-fields small{color:var(--muted)}
+    .tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0}
+    .tools input,.tools select{background:#101e32;border:1px solid var(--border);color:white;color-scheme:dark;border-radius:8px;padding:9px;max-width:100%;min-width:0}
+    #noticeText,.revision span{flex:1 1 210px}
+    .device,.revision{padding:9px 0;border-bottom:1px solid var(--border)}
+    .device strong{display:inline-block;min-width:82px}
+    summary{cursor:pointer;color:#8fcbff;font-weight:650;padding:8px 0;font-size:13px}
+    #controlDeck details{margin-top:12px;border-top:1px solid var(--border);padding-top:5px}
+    .tools label{font-size:12px;max-width:100%}
+    .revision img{max-height:74px;object-fit:contain}
+</style>
 </head>
 <body>
   <div id="toast" role="alert"></div>
@@ -552,6 +564,26 @@
 
         <div class="divider"></div>
 
+        <section id="controlDeck">
+          <div class="tools"><h3>Live displays</h3><small>Check-in every 40 seconds · Offline after 100 seconds</small></div>
+          <div id="devices" class="helper-text"></div>
+          <div class="tools" id="remote">
+            <select id="target" aria-label="Target display"><option value="*">All displays</option></select>
+            <button data-action="previous">Previous</button><button data-action="pause">Pause</button>
+            <button data-action="play" class="btn-primary">Resume</button><button data-action="next">Next</button>
+            <button data-action="reload">Reload</button>
+          </div>
+          <details><summary>Emergency announcement</summary>
+            <p id="noticeState" aria-live="polite"></p>
+            <div class="tools">
+              <input type="text" id="noticeText" maxlength="240" placeholder="Message for every screen in this room" aria-label="Announcement">
+              <select id="minutes" aria-label="Announcement duration"><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select>
+              <button id="announce" class="btn-danger">Broadcast</button><button id="clearNotice">End now</button>
+            </div>
+            <small>Online displays only. Use established safety channels for urgent alerts.</small>
+          </details>
+          <details><summary>History &amp; recycle bin · <span id="recoveryCount">0</span></summary><div id="recovery"></div></details>
+        </section>
         <div class="grid-2" style="align-items:end;">
           <div class="field">
             <label for="renameRoomInput">Rename Room Code</label>
@@ -639,7 +671,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import {
-      getFirestore, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
+      getFirestore, runTransaction, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
       collection, onSnapshot, serverTimestamp, writeBatch
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
@@ -650,7 +682,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.1.3";
+    const APP_VERSION = "1.1.4";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -729,6 +761,8 @@
         return;
       }
 
+      stopMonitoring();
+      if(slidesUnsub){slidesUnsub();slidesUnsub=null;}
       $("workspace").hidden = true;
       $("masterGateModal").hidden = false;
 
@@ -784,6 +818,11 @@
     }
 
     async function selectRoom(roomCode) {
+      if(state.selectedRoom!==roomCode){
+        state.slides=[];
+        drawHistory([]);
+        $("slideEditorList").replaceChildren();
+      }
       state.selectedRoom = roomCode;
       $("selectedRoomHeading").textContent = `Room: ${roomCode}`;
       if ($("renameRoomInput")) $("renameRoomInput").value = roomCode;
@@ -795,7 +834,7 @@
       $("topKioskLink").href = kioskHref;
 
       renderRoomList();
-      if (roomCode) subscribeToRoomSlides(roomCode);
+      if (roomCode) { monitor(roomCode); subscribeToRoomSlides(roomCode); }
     }
 
     async function createRoom(roomCode, password) {
@@ -881,6 +920,9 @@
         if (state.rooms.length > 0) {
           await selectRoom(state.rooms[0].id);
         } else {
+          stopMonitoring();
+          if(slidesUnsub){slidesUnsub();slidesUnsub=null;}
+          drawHistory([]);
           state.selectedRoom = "";
           state.slides = [];
           renderSlideEditor();
@@ -892,6 +934,129 @@
     }
 
     /* ---------------- Slideshow Editor & Video/Image Uploads ---------------- */
+    // Save the previous image and editable metadata atomically with the change.
+    function revise(ref,patch,uid){
+      return runTransaction(db,async tx=>{
+        const snapshot=await tx.get(ref);
+        if(!snapshot.exists())throw new Error("Slide no longer exists.");
+        const {history=[],updatedAt,...old}=snapshot.data();
+        const versions=old.trashed||patch.trashed?history:[{...old,saved:Date.now()},...history].slice(0,10);
+        tx.update(ref,{...patch,uid,history:versions,updatedAt:serverTimestamp()});
+      });
+    }
+    let monitors = [], screens = [], screenTimer;
+    function roomPath(code) { return ["artifacts",APP_ID,"public","data","rooms",code]; }
+    function stopMonitoring(){
+      monitors.splice(0).forEach(fn=>fn());
+      clearInterval(screenTimer);
+      screens=[];
+      $("devices").replaceChildren();
+      $("noticeState").textContent="";
+      $("noticeText").value="";
+      $("target").replaceChildren(new Option("All displays","*"));
+    }
+    function monitor(code){
+      stopMonitoring();
+      function draw(){
+        const selected=$("target").value;
+        $("target").replaceChildren(new Option("All displays","*"));
+        $("devices").replaceChildren();
+        for(const tv of screens){
+          const age=Math.max(0,Math.floor((Date.now()-tv.seen.toMillis())/1000));
+          const online=age<100;
+          const name="TV "+tv.id.slice(-6);
+          const line=document.createElement("div");
+          line.className="device";
+          const status=document.createElement("strong");
+          status.style.color=online?"#65e6bc":"#ffbe70";
+          status.textContent=online?"● Online":"○ Offline";
+          line.append(status,"  "+name+" · "+tv.status+" · "+tv.slide+" · "+(age<60?age+"s":Math.floor(age/60)+"m")+" ago");
+          $("devices").append(line);
+          $("target").add(new Option(name,tv.id));
+        }
+        if(!screens.length) $("devices").textContent="Waiting for a display to check in…";
+        $("target").value=selected;
+      }
+      const error=e=>showToast("Display controls unavailable. Check Firestore rules. "+e.code,"err");
+      monitors.push(onSnapshot(collection(db,...roomPath(code),"screens"),s=>{
+        screens=s.docs.map(d=>({...d.data(),id:d.id})).filter(x=>x.seen?.toMillis).sort((a,b)=>b.seen-a.seen);
+        draw();
+      },error));
+      screenTimer=setInterval(draw,10000);
+      let notice;
+      function showNotice(){
+        $("noticeState").textContent=notice?.until>Date.now()?"Active until "+new Date(notice.until).toLocaleTimeString()+" · "+notice.message:"No active announcement";
+      }
+      monitors.push(onSnapshot(doc(db,...roomPath(code),"broadcast","notice"),s=>{notice=s.data();showNotice()},error));
+      const ticker=setInterval(showNotice,1000);
+      monitors.push(()=>clearInterval(ticker));
+    }
+    async function sendSignal(kind,fields){
+      const room=state.selectedRoom;
+      if(!room || !navigator.onLine || !isMasterUnlocked()) return showToast("Connect and unlock a room first.","err");
+      try{
+        await setDoc(doc(db,...roomPath(room),"broadcast",kind),{...fields,sent:serverTimestamp()});
+        showToast("Sent to "+room,"ok");
+      }catch(e){showToast("Send failed · "+e.code,"err")}
+    }
+    $("remote").onclick=e=>{
+      const action=e.target.dataset.action,target=$("target").value;
+      if(!action||!target)return;
+      if(action==="reload"&&!confirm("Reload the selected displays?"))return;
+      sendSignal("command",{target,action,token:crypto.randomUUID(),issued:Date.now()});
+    };
+    $("announce").onclick=()=>{
+      const message=$("noticeText").value.trim();
+      if(!message)return $("noticeText").focus();
+      if(confirm("Override every display in "+state.selectedRoom+"?"))
+        sendSignal("notice",{message,until:Date.now()+Number($("minutes").value)*60000});
+    };
+    $("clearNotice").onclick=()=>sendSignal("notice",{message:"",until:0});
+
+    function scheduleEditor(slide){
+      const box=document.createElement("details");
+      const start=slide.starts||0,end=slide.ends||0;
+      const label=end&&end<=Date.now()?"Expired":start>Date.now()?"Scheduled":end?"Ends "+new Date(end).toLocaleString():"Always on";
+      box.innerHTML='<summary>Schedule · </summary><div class="tools"><label>Start <input type="datetime-local"></label><label>End <input type="datetime-local"></label><button type="button">Save times</button></div><small>Local time · Leave blank for no limit</small>';
+      box.firstChild.append(label);
+      const [a,b]=box.querySelectorAll("input");
+      function local(t){return t?new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16):""}
+      a.value=local(start); b.value=local(end);
+      box.querySelector("button").onclick=()=>{
+        const starts=a.value?Date.parse(a.value):0, ends=b.value?Date.parse(b.value):0;
+        if(!a.validity.valid||!b.validity.valid||(ends&&starts>=ends))return showToast("Check the start and end times.","err");
+        editSlide(slide,{starts,ends});
+      };
+      return box;
+    }
+    function editSlide(slide,patch){
+      const ref=doc(db,...roomPath(state.selectedRoom),"photos",slide.id);
+      return revise(ref,patch,state.uid).then(()=>showToast("Slide updated","ok")).catch(e=>showToast(e.message,"err"));
+    }
+    function drawHistory(items){
+      const bin=$("recovery");
+      bin.replaceChildren();
+      let count=0;
+      for(const slide of items){
+        const versions=Array.isArray(slide.history)?slide.history:[];
+        for(const version of [slide.trashed?slide:null,...versions]){
+          if(!version)continue;
+          count++;
+          const line=document.createElement("div"),img=document.createElement("img"),name=document.createElement("span"),btn=document.createElement("button");
+          line.className="tools revision";img.src=version.url;img.loading="lazy";img.alt="";img.width=84;
+          name.textContent=(version===slide?"In bin":"Previous version")+" · "+(version.caption||version.fileName)+" · "+new Date(version.trashed||version.saved||version.timestamp).toLocaleString();
+          btn.textContent="Restore";
+          btn.onclick=()=>{
+            if(!confirm("Restore this slide and its saved schedule?"))return;
+            const {history,id,saved,...fields}=version;
+            editSlide(slide,{starts:0,ends:0,...fields,trashed:0,timestamp:Date.now()});
+          };
+          line.append(img,name,btn);bin.append(line);
+        }
+      }
+      $("recoveryCount").textContent=count;
+      if(!count)bin.textContent="No saved versions or deleted slides yet.";
+    }
     function subscribeToRoomSlides(roomCode) {
       if (slidesUnsub) {
         slidesUnsub();
@@ -902,7 +1067,7 @@
         const items = [];
         snap.forEach(d => {
           const data = d.data();
-          if (data && data.url) items.push({ id: d.id, ...data });
+          if (data && data.url) items.push({ ...data, id: d.id });
         });
 
         items.sort((a, b) => {
@@ -912,7 +1077,8 @@
           return (a.timestamp || 0) - (b.timestamp || 0);
         });
 
-        state.slides = items;
+        drawHistory(items);
+        state.slides = items.filter(x=>!x.trashed);
         renderSlideEditor();
       }, err => {
         console.error("Slides listener error:", err);
@@ -955,11 +1121,7 @@
       const roomCode = state.selectedRoom;
       try {
         const ref = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos", slide.id);
-        await updateDoc(ref, {
-          caption: newCaption.trim(),
-          uid: state.uid,
-          updatedAt: serverTimestamp()
-        });
+        await revise(ref,{caption:newCaption.trim()},state.uid);
         showToast("Caption saved.", "ok");
       } catch (err) {
         console.error("Caption update error:", err);
@@ -970,11 +1132,8 @@
     async function deleteSlide(slide) {
       const roomCode = state.selectedRoom;
       try {
-        await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos", slide.id));
-        if (slide.storagePath) {
-          try { await deleteObject(storageRef(storage, slide.storagePath)); } catch {}
-        }
-        showToast("Slide deleted.", "ok");
+        await revise(doc(db,...roomPath(roomCode),"photos",slide.id),{trashed:Date.now()},state.uid);
+        showToast("Moved to recycle bin.","ok");
       } catch (err) {
         console.error("Delete slide error:", err);
         showToast(`Delete failed (${err.code || "error"}).`, "err");
@@ -1084,7 +1243,7 @@
         infoText.textContent = `#${idx + 1} · ${slide.fileName || slide.id}${tsStr ? ` · Updated ${tsStr}` : ""}`;
 
         meta.append(typeBadge, infoText);
-        fields.append(capRow, meta);
+        fields.append(capRow, meta, scheduleEditor(slide));
 
         // Action Buttons (Move Up, Move Down, Replace Media, Delete)
         const controls = document.createElement("div");
@@ -1118,7 +1277,7 @@
         const delBtn = document.createElement("button");
         delBtn.type = "button";
         delBtn.className = "btn-danger";
-        delBtn.textContent = "Delete";
+        delBtn.textContent = "Move to bin";
         delBtn.addEventListener("click", () => deleteSlide(slide));
 
         controls.append(upBtn, downBtn, replaceBtn, delBtn);
@@ -1149,7 +1308,7 @@
           continue;
         }
 
-        const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+        const safeName = `${crypto.randomUUID()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
         const storagePath = `artifacts/${APP_ID}/public/rooms/${roomCode}/${safeName}`;
         const sRef = storageRef(storage, storagePath);
 
@@ -1179,18 +1338,15 @@
           const url = await getDownloadURL(sRef);
 
           if (replaceTarget) {
-            if (replaceTarget.storagePath && replaceTarget.storagePath !== storagePath) {
-              try { await deleteObject(storageRef(storage, replaceTarget.storagePath)); } catch {}
-            }
             const docRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos", replaceTarget.id);
-            await setDoc(docRef, {
+            await revise(docRef, {
               url,
               storagePath,
               fileName: file.name,
               uid: state.uid,
               timestamp: Date.now(),
               updatedAt: serverTimestamp()
-            }, { merge: true });
+            }, state.uid);
             break;
           } else {
             await addDoc(collection(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos"), {

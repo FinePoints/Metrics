@@ -914,7 +914,7 @@ details[open] summary::after { transform: rotate(180deg); }
   <script>
 "use strict";
 
-const APP_VERSION = "1.3.3";
+const APP_VERSION = "1.3.4";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -2562,7 +2562,7 @@ async function sendToSlideshow() {
     setSlideshowStatus(`Uploading to Room ${room}...`);
 
     const exportMeta = SLIDE_EXPORT_MAP[view] || { docId: `slide_${view}`, fileName: `${VIEWS[view].file}.jpg` };
-    const storagePath = `artifacts/${SLIDESHOW_APP_ID}/public/rooms/${room}/${exportMeta.fileName}`;
+    const storagePath = `artifacts/${SLIDESHOW_APP_ID}/public/rooms/${room}/${crypto.randomUUID()}_${exportMeta.fileName}`;
     const storageRef = stMod.ref(storage, storagePath);
 
     await stMod.uploadBytes(storageRef, blob, {
@@ -2579,7 +2579,13 @@ async function sendToSlideshow() {
     const caption = buildSlideCaption(view);
 
     const photoDocRef = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "rooms", room, "photos", exportMeta.docId);
-    await fsMod.setDoc(photoDocRef, {
+    await fsMod.runTransaction(db, async tx=>{
+      const snapshot=await tx.get(photoDocRef);
+      const {history=[],updatedAt,...previous}=snapshot.data()||{};
+      const versions=snapshot.exists()?[{...previous,saved:Date.now()},...history].slice(0,10):[];
+      tx.set(photoDocRef, {
+      history:versions,
+      trashed:0,
       url: downloadUrl,
       storagePath,
       fileName: exportMeta.fileName,
@@ -2590,6 +2596,7 @@ async function sendToSlideshow() {
       timestamp: Date.now(),
       updatedAt: fsMod.serverTimestamp()
     }, { merge: true });
+    });
 
     verifiedConnection = { room, unlocked: true };
     updateSlideshowUI();

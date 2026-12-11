@@ -1,7 +1,15 @@
-const CACHE_NAME = "slide-metrics-v1.2.9";
+const CACHE_NAME = "slide-metrics-v1.2.10";
 const scope = self.registration.scope;
 
-self.addEventListener("install", event => event.waitUntil(self.skipWaiting()));
+const sdk = ["app","auth","storage","functions","firestore"].map(name =>
+  "https://www.gstatic.com/firebasejs/11.6.1/firebase-"+name+".js");
+self.addEventListener("install", event => {
+  event.waitUntil((async()=>{
+    const cache=await caches.open(CACHE_NAME);
+    await cache.addAll([...sdk,new URL("display.html",scope).href]);
+    await self.skipWaiting();
+  })());
+});
 
 self.addEventListener("activate", event => {
   event.waitUntil((async () => {
@@ -15,6 +23,23 @@ self.addEventListener("activate", event => {
 
 self.addEventListener("fetch", event => {
   const request = event.request;
+  if (request.method === "GET" && sdk.includes(request.url)) {
+    event.respondWith(caches.open(CACHE_NAME).then(async cache=>
+      await cache.match(request) || fetch(request)));
+    return;
+  }
+  if (request.destination === "image" && request.mode === "no-cors" &&
+      request.url.startsWith("https://firebasestorage.googleapis.com/")) {
+    event.respondWith((async()=>{
+      for (const key of await caches.keys()) {
+        if (!key.startsWith("sm-media:")) continue;
+        const hit=await caches.match(request,{cacheName:key});
+        if(hit)return hit;
+      }
+      return fetch(request);
+    })());
+    return;
+  }
   if (request.method !== "GET" || !request.url.startsWith(scope) ||
       request.headers.has("authorization") || request.headers.has("range")) return;
   const url = new URL(request.url);

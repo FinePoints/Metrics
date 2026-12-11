@@ -627,7 +627,10 @@
       .corner-qr { display: none !important; }
       .controlbar { height: auto; padding: 8px 10px; flex-wrap: wrap; justify-content: center; }
     }
-  </style>
+      #alertScreen:not([hidden]){position:fixed;inset:0;z-index:2147483647;display:grid;place-content:center;gap:4vh;text-align:center;background:#961e28;color:white;padding:5vmin;overflow-wrap:anywhere;overflow:auto}
+    #alertScreen strong{font-size:3.5vmin;letter-spacing:.14em;color:#ffe395}
+    #alertBody{font:800 6vmin/1.18 system-ui;max-width:90vw}
+</style>
 </head>
 <body>
   <div id="toast" role="alert"></div>
@@ -642,6 +645,7 @@
         <span class="brand-dot"></span>
         <span class="brand-title">OPD Live Slideshow</span>
         <button id="roomSwitchBtn" type="button" class="pill locked" title="Click to switch room" style="cursor:pointer;">Room: <span id="activeRoomLabel">Not selected</span> ▾</button>
+        <span id="tvLabel" class="pill" hidden></span>
         <span id="connPill" class="pill warn"><span class="pill-dot"></span><span id="connText">Connecting…</span></span>
       </div>
 
@@ -845,6 +849,10 @@
     </div>
   </div>
 
+  <aside id="alertScreen" hidden role="alert"><strong>IMPORTANT ANNOUNCEMENT</strong><div id="alertBody"></div></aside>
+  <script>
+    if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(console.warn);
+  </script>
   <script>
     window.__opdDisplayBooted = false;
     window.addEventListener("error", function (e) {
@@ -881,7 +889,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.16";
+    const APP_VERSION = "1.2.17";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1428,7 +1436,7 @@
       stopPlaybackTimers();
       $("playPauseBtn").textContent = state.playing ? "Pause" : "Play";
 
-      if (!state.playing || state.photos.length <= 1) {
+      if (!$("alertScreen").hidden || !state.playing || state.photos.length <= 1) {
         $("progressFill").style.width = "0%";
         return;
       }
@@ -1659,7 +1667,7 @@
           del.type = "button";
           del.className = "btn-danger";
           del.textContent = "✕";
-          del.title = "Delete slide";
+          del.title = "Move to recycle bin";
           del.style.padding = "5px 8px";
           del.addEventListener("click", () => deletePhoto(p));
 
@@ -1674,15 +1682,8 @@
     async function deletePhoto(photo) {
       if (!isAdminUnlocked()) return showToast("Unlock Admin first to delete slides.", "err");
       try {
-        await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "photos", photo.id));
-        if (photo.storagePath) {
-          try {
-            await deleteObject(storageRef(storage, photo.storagePath));
-          } catch (sErr) {
-            console.warn("Storage delete note:", sErr);
-          }
-        }
-        showToast("Slide deleted.", "ok");
+        await updateDoc(doc(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "photos", photo.id),{trashed:Date.now(),uid:state.uid});
+        showToast("Moved to recycle bin.","ok");
       } catch (err) {
         console.error(err);
         showToast(`Delete failed (${err.code || "error"}).`, "err");
@@ -1854,7 +1855,7 @@
           continue;
         }
 
-        const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+        const safeName = `${crypto.randomUUID()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
         const path = `artifacts/${APP_ID}/public/rooms/${ROOM_CODE}/${safeName}`;
         const sRef = storageRef(storage, path);
 
@@ -1913,6 +1914,129 @@
     let fbRetryDelayMs = 3000;
     let fbInitializing = false;
 
+    const playlistKey="sm-playlist:"+ROOM_CODE;
+    const noticeKey="sm-notice:"+ROOM_CODE;
+    const mediaKey="sm-media:"+ROOM_CODE;
+    let pendingPhotos=false;
+    let playlist=[], lastList="", notice=null, screenId="", started=false, downloadGeneration=0;
+    let lastCommand="", readyText="Preparing offline copy", pending=false;
+    function readLocal(key){
+      try{return JSON.parse(localStorage.getItem(key))}catch{return null}
+    }
+    function saveLocal(key,value){
+      try{localStorage.setItem(key,JSON.stringify(value));return true}catch{return false}
+    }
+    function updatePlayback(force=false){
+      const now=Date.now();
+      const banner=$("alertScreen");
+      const active=Boolean(notice?.message && notice.until>now);
+      if(banner.hidden===active){
+        banner.hidden=!active;
+        if(!active)resetPlaybackTimers();
+      }
+      if(active){
+        $("alertBody").style.fontSize=notice.message.length>120?"4.2vmin":"6vmin";
+        if($("alertBody").textContent!==notice.message)$("alertBody").textContent=notice.message;
+        stopPlaybackTimers();
+      }
+      const items=playlist.filter(x=>!x.trashed && (!x.starts||x.starts<=now) && (!x.ends||now<x.ends));
+      const signature=JSON.stringify(items.map(x=>x.id));
+      if(!force&&signature===lastList)return;
+      lastList=signature;
+      const current=state.photos[state.currentIndex]?.id;
+      if(current&&!items.some(x=>x.id===current)){
+        $("slideImg").hidden=true;
+        lastGoodUrl="";
+      }
+      state.photos=items;
+      state.currentIndex=Math.max(0,items.findIndex(x=>x.id===current));
+      if(!items.length)renderGallery();
+      if(!force)renderStage(false);
+    }
+    async function downloadSlides(items){
+      const run=++downloadGeneration;
+      readyText="Preparing offline copy";
+      try{
+        if(!navigator.serviceWorker)throw Error("Service workers unavailable");
+        await Promise.race([navigator.serviceWorker.ready,new Promise((_,fail)=>setTimeout(fail,30000))]);
+        const cache=await caches.open(mediaKey);
+        const urls=new Set(items.map(slideUrl).filter(u=>u.startsWith("https://firebasestorage.googleapis.com/")));
+        let missing=false;
+        for(const url of urls){
+          if(run!==downloadGeneration)return;
+          if(await cache.match(url))continue;
+          try{
+            const response=await fetch(url,{mode:"no-cors",credentials:"omit",signal:AbortSignal.timeout?.(20000)});
+            if(response.type!=="opaque"&&!response.ok)throw Error();
+            // Verify that the actual cached bytes decode before reporting readiness.
+            await cache.put(url,response);
+            const probe=new Image();
+            probe.src=url;
+            try{await probe.decode()}catch(e){await cache.delete(url);throw e}
+          }catch{missing=true}
+        }
+        if(run!==downloadGeneration)return;
+        for(const req of await cache.keys()){
+          if(run!==downloadGeneration)return;
+          if(!urls.has(req.url))await cache.delete(req);
+        }
+        readyText=!missing&&urls.size===items.length&&navigator.serviceWorker?.controller?"Offline copy ready":"Offline copy incomplete";
+      }catch{readyText="Offline copy incomplete"}
+    }
+    function startPlayback(){
+      if(!ROOM_CODE)return;
+      notice=readLocal(noticeKey);
+      playlist=readLocal(playlistKey)||[];
+      updatePlayback(true);
+      renderStage(false);
+      setInterval(updatePlayback,1000);
+    }
+    function startSignals(){
+      if(started)return;
+      started=true;
+      const path=["artifacts",APP_ID,"public","data","rooms",ROOM_CODE];
+      screenId=state.uid;
+      $("tvLabel").hidden=false;
+      $("tvLabel").textContent="TV "+screenId.slice(-6);
+      const marker="sm-command:"+ROOM_CODE+":"+screenId;
+      lastCommand=readLocal(marker);
+      function report(){
+        if(!navigator.onLine||pending||!state.uid)return;
+        const photo=state.photos[state.currentIndex];
+        pending=true;
+        setDoc(doc(db,...path,"screens",screenId),{
+          seen:serverTimestamp(),
+          status:(!$("alertScreen").hidden?"Announcement":state.playing?"Playing":"Paused")+" · "+readyText,
+          slide:String(photo?.caption||photo?.fileName||"No active slides").slice(0,100)
+        }).catch(e=>console.warn("TV check-in failed",e.code)).finally(()=>pending=false);
+      }
+      report();setInterval(report,40000);
+      setInterval(()=>{
+        if(navigator.onLine && readyText==="Offline copy incomplete")downloadSlides(playlist);
+      },120000);
+      onSnapshot(doc(db,...path,"broadcast","notice"),snap=>{
+        if(snap.metadata.fromCache&&!snap.exists())return;
+        notice=snap.data()||null;
+        saveLocal(noticeKey,notice);
+        updatePlayback();
+        report();
+      },console.warn);
+      onSnapshot(doc(db,...path,"broadcast","command"),{includeMetadataChanges:true},snap=>{
+        if(snap.metadata.fromCache||!snap.exists())return;
+        const cmd=snap.data();
+        if(cmd.token===lastCommand||!["*",screenId].includes(cmd.target)||Math.abs(Date.now()-cmd.issued)>30000)return;
+        lastCommand=cmd.token;
+        const remembered=saveLocal(marker,lastCommand);
+        if(cmd.action==="reload"&&remembered)return location.reload();
+        if(cmd.action==="next")$("nextBtn").click();
+        if(cmd.action==="previous")$("prevBtn").click();
+        if(["pause","play"].includes(cmd.action)){
+          state.playing=cmd.action==="play";
+          resetPlaybackTimers();
+        }
+        report();
+      },console.warn);
+    }
     function attachRoomListeners() {
       if (!ROOM_CODE || !db || !state.uid) return;
       if (sessionUnsub) { try { sessionUnsub(); } catch {} sessionUnsub = null; }
@@ -1944,8 +2068,10 @@
           setConn("Live Sync", "live");
         }
 
-        if (snap.metadata.fromCache && state.photos.length) return;
-        if (state.initialSnapshotDone && !snap.docChanges().length) return;
+        if (snap.metadata.fromCache) return;
+        if (snap.metadata.hasPendingWrites) { pendingPhotos=true; return; }
+        if (state.initialSnapshotDone && !snap.docChanges().length && !snap.metadata.hasPendingWrites && !pendingPhotos) return;
+        pendingPhotos=false;
         const items = [];
         snap.forEach(d => {
           const data = d.data();
@@ -1974,15 +2100,20 @@
 
         state.knownSignatures.clear();
         items.forEach(it => state.knownSignatures.set(it.id, `${it.timestamp || 0}|${it.url}`));
-        state.photos = items;
+        playlist=items.filter(x=>!x.trashed).map(({history,...x})=>x);
+        if(!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites){
+          if(saveLocal(playlistKey,playlist))downloadSlides(playlist);
+          else readyText="Local storage full";
+        }
+        updatePlayback(true);
         state.initialSnapshotDone = true;
 
         if (changedId && state.autoJump) {
-          const idx = items.findIndex(it => it.id === changedId);
+          const idx = state.photos.findIndex(it => it.id === changedId);
           if (idx !== -1) state.currentIndex = idx;
         }
 
-        const activeId = items[state.currentIndex]?.id;
+        const activeId = state.photos[state.currentIndex]?.id;
         const shouldAnimate = Boolean(changedId && (state.autoJump || activeId === changedId));
         renderStage(shouldAnimate);
       }, err => {
@@ -2028,6 +2159,7 @@
         }
 
         if (!ROOM_CODE) { setConn("Enter Room Code", "warn"); return; }
+        startSignals();
         // Verify room existence in parallel (never block live slide sync on Cloud Function cold start)
         httpsCallable(functions, "checkRoomStatus")({ roomCode: ROOM_CODE })
           .then(statusRes => {
@@ -2399,6 +2531,7 @@
 
     function bootDisplay() {
       initUI();
+      startPlayback();
       initFirebase();
       checkForUpdates();
       setInterval(checkForUpdates, 2 * 60 * 1000);
