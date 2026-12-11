@@ -809,7 +809,7 @@ details[open] summary::after { transform: rotate(180deg); }
           </div>
         </div>
         <div id="slideshowStatus" class="slideshow-status">Enter your Slideshow Room Code and Admin Password to push slides live.</div>
-        <div id="slideshowLastPush" class="slideshow-status" style="color: var(--walmart-navy); font-weight: bold;" hidden></div>
+        <div id="slideshowLastPush" class="slideshow-status" style="font-weight: bold;"></div>
       </div>
     </details>
 
@@ -882,7 +882,7 @@ details[open] summary::after { transform: rotate(180deg); }
   <script>
 "use strict";
 
-const APP_VERSION = "1.1.6";
+const APP_VERSION = "1.1.9";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -1832,6 +1832,7 @@ function toggleView() {
   $("shoutoutsBgRow").hidden = !isShoutouts;
   
   syncFyDateInput();
+  renderLastPushInfo(view);
   updateContainerFonts();
 }
 
@@ -2091,6 +2092,14 @@ function initSlideshowControls() {
   updateSlideshowUI();
 }
 
+const SLIDE_LABELS = {
+  fulfillment: "Fulfillment Metrics",
+  department: "Department Metrics",
+  associate: "Associate Performance",
+  shoutouts: "Customer Shoutouts",
+  title: "Title Slide"
+};
+
 function formatPushTimestamp(ts) {
   const d = new Date(ts);
   if (isNaN(d.getTime())) return "";
@@ -2099,52 +2108,74 @@ function formatPushTimestamp(ts) {
   return `${datePart} at ${timePart}`;
 }
 
-function renderLastPushInfo(overrideObj = null) {
-  const el = $("slideshowLastPush");
-  if (!el) return;
-  let info = overrideObj;
-  if (!info) {
-    try {
-      const raw = localStorage.getItem(SLIDESHOW_STORAGE_KEYS.lastPush);
-      if (raw) info = JSON.parse(raw);
-    } catch {}
-  }
-  if (info && info.timestamp) {
-    const formatted = formatPushTimestamp(info.timestamp);
-    const label = info.label ? ` (${info.label})` : "";
-    el.textContent = `Last Update Pushed: ${formatted}${label}`;
-    el.hidden = false;
-  } else {
-    el.hidden = true;
-  }
+function loadLastPushMap() {
+  try {
+    const raw = localStorage.getItem(SLIDESHOW_STORAGE_KEYS.lastPush);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !parsed.timestamp) return parsed;
+    }
+  } catch {}
+  return {};
 }
 
-function saveLastPushInfo(timestamp, label) {
-  const payload = { timestamp, label };
+function renderLastPushInfo(view = currentView()) {
+  const el = $("slideshowLastPush");
+  if (!el) return;
+  const map = loadLastPushMap();
+  const info = map[view];
+  const slideTitle = SLIDE_LABELS[view] || "Selected Slide";
+  if (info && info.timestamp) {
+    el.textContent = `${slideTitle} Last Sent: ${formatPushTimestamp(info.timestamp)}`;
+    el.style.color = "var(--walmart-navy)";
+  } else {
+    el.textContent = `${slideTitle} Last Sent: Not sent yet`;
+    el.style.color = "#6b7280";
+  }
+  el.hidden = false;
+}
+
+function saveLastPushInfo(view, timestamp, label = "") {
+  const map = loadLastPushMap();
+  map[view] = { timestamp, label };
   try {
-    localStorage.setItem(SLIDESHOW_STORAGE_KEYS.lastPush, JSON.stringify(payload));
+    localStorage.setItem(SLIDESHOW_STORAGE_KEYS.lastPush, JSON.stringify(map));
   } catch {}
-  renderLastPushInfo(payload);
+  renderLastPushInfo(currentView());
 }
 
 async function syncLastPushFromFirestore() {
   try {
     const { db, fsMod } = await getFirebaseClients();
-    const colRef = fsMod.collection(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "rooms", LOCKED_ROOM_CODE, "photos");
-    const snap = await fsMod.getDocs(colRef);
-    let latest = null;
-    snap.forEach(docSnap => {
-      const data = docSnap.data();
-      const ts = Number(data && data.timestamp) || 0;
-      if (ts > 0 && (!latest || ts > latest.timestamp)) {
-        latest = { timestamp: ts, label: data.caption || data.fileName || "" };
+    const map = loadLastPushMap();
+    const entries = Object.entries(SLIDE_EXPORT_MAP);
+
+    await Promise.all(entries.map(async ([view, cfg]) => {
+      try {
+        const ref = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "rooms", LOCKED_ROOM_CODE, "photos", cfg.docId);
+        const snap = await fsMod.getDoc(ref);
+        if (snap.exists()) {
+          const data = snap.data();
+          const ts = Number(data && data.timestamp) || 0;
+          if (ts > 0) {
+            map[view] = { timestamp: ts, label: data.caption || data.fileName || "" };
+          } else {
+            delete map[view];
+          }
+        } else {
+          delete map[view];
+        }
+      } catch {
+        // Keep existing cached entry for this view on single-doc read failure
       }
-    });
-    if (latest) {
-      saveLastPushInfo(latest.timestamp, latest.label);
-    }
+    }));
+
+    try {
+      localStorage.setItem(SLIDESHOW_STORAGE_KEYS.lastPush, JSON.stringify(map));
+    } catch {}
+    renderLastPushInfo(currentView());
   } catch {
-    // Keep cached localStorage timestamp if offline
+    // Keep cached localStorage map if offline
   }
 }
 
@@ -2256,7 +2287,7 @@ async function sendToSlideshow() {
     }, { merge: true });
 
     const nowTs = Date.now();
-    saveLastPushInfo(nowTs, caption);
+    saveLastPushInfo(view, nowTs, caption);
     const fullStr = formatPushTimestamp(nowTs);
     setSlideshowStatus(`Updated "${exportMeta.fileName}" in Room ${room} on ${fullStr}.`, "ok");
     showToast(`Updated ${exportMeta.fileName} on Slideshow!`, "success");

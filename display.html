@@ -771,6 +771,10 @@
           <label for="gatePassInput">Admin Password</label>
           <input type="password" id="gatePassInput" placeholder="Enter admin password" autocomplete="current-password" required>
         </div>
+        <label class="toggle-chip" style="align-self:flex-start;">
+          <input type="checkbox" id="gateRememberCheck" checked>
+          Remember password on this device
+        </label>
         <div id="gateError" class="helper-text" style="color:#fca5a5;" hidden></div>
         <div class="modal-row">
           <button type="submit" id="gateSubmitBtn" class="btn-primary">Unlock Admin</button>
@@ -819,11 +823,12 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
     /* ---------------- Locked Configuration ---------------- */
-    const APP_VERSION = "1.1.5";
+    const APP_VERSION = "1.1.6";
     const APP_ID = "opdslide";
     const ROOM_CODE = "OPD1241";
     const MAX_FILE_BYTES = 15 * 1024 * 1024;
-    const SESSION_HASH_KEY = `opdslide_admin_hash_${ROOM_CODE}`;
+    const SAVED_HASH_KEY = `opdslide_admin_hash_${ROOM_CODE}`;
+    const REMEMBER_PREF_KEY = `opdslide_admin_remember_${ROOM_CODE}`;
 
     const FIREBASE_CONFIG = {
       apiKey: "AIzaSyBe-EAaMUmlruFWCiHQLQ3vND_NPOVwwdc",
@@ -1069,7 +1074,7 @@
       showCornerQr: false,
       kiosk: false,
       roomAdminHash: null,
-      unlockedHash: sessionStorage.getItem(SESSION_HASH_KEY) || null,
+      unlockedHash: (localStorage.getItem(REMEMBER_PREF_KEY) !== "0" ? localStorage.getItem(SAVED_HASH_KEY) : null) || sessionStorage.getItem(SAVED_HASH_KEY) || null,
       uid: null,
       knownSignatures: new Map(),
       initialSnapshotDone: false
@@ -1148,9 +1153,29 @@
       }
     }
 
+    function persistAdminHash(hash, remember = true) {
+      state.unlockedHash = hash;
+      try {
+        localStorage.setItem(REMEMBER_PREF_KEY, remember ? "1" : "0");
+        if (remember && hash) {
+          localStorage.setItem(SAVED_HASH_KEY, hash);
+          sessionStorage.removeItem(SAVED_HASH_KEY);
+        } else {
+          localStorage.removeItem(SAVED_HASH_KEY);
+          if (hash) sessionStorage.setItem(SAVED_HASH_KEY, hash);
+          else sessionStorage.removeItem(SAVED_HASH_KEY);
+        }
+      } catch {
+        if (hash) sessionStorage.setItem(SAVED_HASH_KEY, hash);
+      }
+    }
+
     async function clearAdminSession() {
       state.unlockedHash = null;
-      sessionStorage.removeItem(SESSION_HASH_KEY);
+      try {
+        localStorage.removeItem(SAVED_HASH_KEY);
+        sessionStorage.removeItem(SAVED_HASH_KEY);
+      } catch {}
       if (db && state.uid) {
         try {
           const sRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "adminSessions", state.uid);
@@ -1696,9 +1721,12 @@
           if (isAdminUnlocked()) {
             await registerAdminSession(state.unlockedHash);
           } else if (state.unlockedHash && state.roomAdminHash && state.unlockedHash !== state.roomAdminHash) {
-            // Password was changed remotely; clear stale local unlock
+            // Password was changed remotely; clear stale saved unlock
             state.unlockedHash = null;
-            sessionStorage.removeItem(SESSION_HASH_KEY);
+            try {
+              localStorage.removeItem(SAVED_HASH_KEY);
+              sessionStorage.removeItem(SAVED_HASH_KEY);
+            } catch {}
           }
           updateAdminUI();
         }, err => {
@@ -1886,8 +1914,7 @@
           }
 
           state.roomAdminHash = newHash;
-          state.unlockedHash = newHash;
-          sessionStorage.setItem(SESSION_HASH_KEY, newHash);
+          persistAdminHash(newHash, true);
           await registerAdminSession(newHash);
 
           $("newPassInput").value = "";
@@ -1926,8 +1953,8 @@
           return;
         }
 
-        state.unlockedHash = enteredHash;
-        sessionStorage.setItem(SESSION_HASH_KEY, enteredHash);
+        const remember = $("gateRememberCheck") ? $("gateRememberCheck").checked : true;
+        persistAdminHash(enteredHash, remember);
         await registerAdminSession(enteredHash);
         $("gatePassInput").value = "";
         updateAdminUI();
