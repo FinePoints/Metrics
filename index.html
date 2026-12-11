@@ -694,32 +694,6 @@ details[open] summary::after { transform: rotate(180deg); }
 .slideshow-status.err { color: #dc2626; }
 #toast.success { background: #16a34a; }
 
-.install-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 18, 40, 0.72);
-  backdrop-filter: blur(3px);
-  z-index: 1200;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-}
-.install-modal {
-  width: min(440px, 100%);
-  background: #fff;
-  color: var(--walmart-navy);
-  border-radius: 12px;
-  padding: 20px;
-  box-shadow: 0 20px 50px rgba(0,0,0,.35);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.install-modal h3 { margin: 0; font-size: 19px; color: var(--walmart-navy); }
-.install-modal p, .install-modal li { margin: 0; font-size: 14px; line-height: 1.5; color: #1f2937; }
-.install-modal ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
-.install-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -727,19 +701,8 @@ details[open] summary::after { transform: rotate(180deg); }
 
   <button id="installBanner" type="button" class="install-banner" hidden>
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-    <span id="installBannerLabel">Tap here to Install App to Home Screen</span>
+    Tap here to Install App to Home Screen
   </button>
-
-  <div id="installHelpModal" class="install-modal-backdrop" hidden>
-    <div class="install-modal" role="dialog" aria-modal="true" aria-labelledby="installHelpTitle">
-      <h3 id="installHelpTitle">Install Slide Metrics App</h3>
-      <p id="installHelpIntro">Install Slide Metrics to your Home Screen or desktop for quick access without browser bars:</p>
-      <ol id="installHelpSteps"></ol>
-      <div class="install-modal-actions">
-        <button type="button" id="closeInstallHelpBtn" class="send-btn" style="width:auto; padding:10px 18px; font-size:14px;">Got It</button>
-      </div>
-    </div>
-  </div>
 
   <div class="toolbar">
     <img id="toolbar-logo" src="555.jpg" class="toolbar-logo" alt="Slide Metrics">
@@ -907,7 +870,7 @@ details[open] summary::after { transform: rotate(180deg); }
   <script>
 "use strict";
 
-const APP_VERSION = "1.1.4";
+const APP_VERSION = "1.1.3";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -2267,87 +2230,16 @@ async function checkForUpdates() {
   }
 }
 
-function isRunningStandalone() {
-  return window.matchMedia("(display-mode: standalone)").matches
-    || window.matchMedia("(display-mode: fullscreen)").matches
-    || window.navigator.standalone === true;
-}
-
-function showInstallInstructions() {
-  const ua = navigator.userAgent || "";
-  const isIOS = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
-  const isAndroid = /Android/i.test(ua);
-  const stepsEl = $("installHelpSteps");
-  const introEl = $("installHelpIntro");
-
-  if (isIOS) {
-    introEl.textContent = "On iPhone or iPad Safari:";
-    stepsEl.innerHTML = [
-      "Tap the <strong>Share</strong> button (square with an up arrow) in Safari.",
-      "Scroll down and tap <strong>Add to Home Screen</strong>.",
-      "Tap <strong>Add</strong> in the top-right corner."
-    ].map(s => `<li>${s}</li>`).join("");
-  } else if (isAndroid) {
-    introEl.textContent = "Chrome hid the automatic popup (usually if dismissed earlier or already installed). Install directly from Chrome's menu:";
-    stepsEl.innerHTML = [
-      "Tap the <strong>⋮</strong> menu in the top-right corner of Chrome.",
-      "Tap <strong>Add to Home screen</strong>, then choose <strong>Install</strong>.",
-      "If it only says <em>Create shortcut</em>, reload once so the Service Worker finishes activating."
-    ].map(s => `<li>${s}</li>`).join("");
-  } else {
-    introEl.textContent = "Chrome hid the automatic popup. Install directly from Chrome's address bar or menu:";
-    stepsEl.innerHTML = [
-      "Click the <strong>Install</strong> icon on the right side of Chrome's address bar.",
-      "Or open Chrome's <strong>⋮</strong> menu → <strong>Cast, save, and share</strong> → <strong>Install Slide Metrics…</strong>"
-    ].map(s => `<li>${s}</li>`).join("");
-  }
-  $("installHelpModal").hidden = false;
-}
-
 function initPWA() {
   const banner = $("installBanner");
-  const label = $("installBannerLabel");
-
-  if (isRunningStandalone()) {
-    banner.hidden = true;
-  } else {
-    banner.hidden = false;
-    label.textContent = deferredPrompt
-      ? "Tap here to Install App to Home Screen"
-      : "Install App to Home Screen";
-  }
-
-  window.addEventListener("beforeinstallprompt", () => {
-    if (!isRunningStandalone()) {
-      banner.hidden = false;
-      label.textContent = "Tap here to Install App to Home Screen";
-    }
-  });
-
-  window.addEventListener("appinstalled", () => {
-    deferredPrompt = null;
-    banner.hidden = true;
-    showToast("Slide Metrics installed!", "success");
-  });
+  if (deferredPrompt) banner.hidden = false;
 
   banner.addEventListener("click", async () => {
-    if (deferredPrompt) {
-      deferredPrompt.prompt();
-      const choice = await deferredPrompt.userChoice;
-      deferredPrompt = null;
-      if (choice && choice.outcome === "accepted") {
-        banner.hidden = true;
-      }
-      return;
-    }
-    showInstallInstructions();
-  });
-
-  $("closeInstallHelpBtn").addEventListener("click", () => {
-    $("installHelpModal").hidden = true;
-  });
-  $("installHelpModal").addEventListener("click", e => {
-    if (e.target === $("installHelpModal")) $("installHelpModal").hidden = true;
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    banner.hidden = true;
   });
 
   if ("serviceWorker" in navigator) {
