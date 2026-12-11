@@ -781,14 +781,14 @@ details[open] summary::after { transform: rotate(180deg); }
       <summary>
         <span class="slideshow-summary-title">
           Live Slideshow Connection
-          <span id="slideshowPill" class="slideshow-pill">Not Configured</span>
+          <span id="slideshowPill" class="slideshow-pill">Enter Room Details</span>
         </span>
       </summary>
       <div class="slideshow-body">
         <div class="slideshow-grid">
           <div class="control-group">
             <label for="slideshowRoomInput">Room Code</label>
-            <input type="text" id="slideshowRoomInput" value="OPD1241" placeholder="e.g. OPD1241" maxlength="24" autocomplete="off" style="text-transform:uppercase; font-weight:bold;">
+            <input type="text" id="slideshowRoomInput" value="OPD1241" placeholder="Enter room code" maxlength="24" autocomplete="off" style="text-transform:uppercase; font-weight:bold;">
           </div>
           <div class="control-group">
             <label for="slideshowPassInput">Admin Password</label>
@@ -882,7 +882,7 @@ details[open] summary::after { transform: rotate(180deg); }
   <script>
 "use strict";
 
-const APP_VERSION = "1.2.1";
+const APP_VERSION = "1.2.3";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -2028,8 +2028,12 @@ function getActiveRoomCode() {
   return clean || DEFAULT_ROOM_CODE;
 }
 
+let verifiedConnection = { room: "", hash: "" };
+let verifyConnSeq = 0;
+
 function updateSlideshowUI() {
-  const room = getActiveRoomCode();
+  const rawRoom = normalizeRoomCode($("slideshowRoomInput").value);
+  const room = rawRoom || DEFAULT_ROOM_CODE;
   const pass = $("slideshowPassInput").value.trim();
   const pill = $("slideshowPill");
   const dispLink = $("openDisplayLink");
@@ -2038,12 +2042,49 @@ function updateSlideshowUI() {
   dispLink.href = `${SLIDESHOW_DISPLAY_PAGE}?room=${encodeURIComponent(room)}`;
   kioskLink.href = `${SLIDESHOW_DISPLAY_PAGE}?room=${encodeURIComponent(room)}&kiosk=1`;
 
-  if (pass) {
-    pill.textContent = `Room: ${room} (Ready)`;
+  if (rawRoom && pass && verifiedConnection.room === rawRoom && verifiedConnection.hash) {
+    pill.textContent = `Connected to Room: ${rawRoom}`;
     pill.classList.add("ready");
   } else {
-    pill.textContent = `Room: ${room} (Password Needed)`;
+    pill.textContent = "Enter Room Details";
     pill.classList.remove("ready");
+  }
+}
+
+async function verifySlideshowConnection() {
+  const seq = ++verifyConnSeq;
+  const rawRoom = normalizeRoomCode($("slideshowRoomInput").value);
+  const pass = $("slideshowPassInput").value.trim();
+
+  if (!rawRoom || !pass) {
+    verifiedConnection = { room: "", hash: "" };
+    updateSlideshowUI();
+    return;
+  }
+
+  try {
+    const { db, fsMod } = await getFirebaseClients();
+    if (seq !== verifyConnSeq) return;
+    const metaRef = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "roomMeta", rawRoom);
+    const metaSnap = await fsMod.getDoc(metaRef);
+    if (seq !== verifyConnSeq) return;
+
+    if (metaSnap.exists() && metaSnap.data().adminHash) {
+      const matched = await matchRoomAdminHash(rawRoom, pass, metaSnap.data().adminHash);
+      if (seq !== verifyConnSeq) return;
+      if (matched) {
+        verifiedConnection = { room: rawRoom, hash: matched };
+        updateSlideshowUI();
+        return;
+      }
+    }
+  } catch {
+    // Ignore transient offline errors; pill stays Enter Room Details until verified
+  }
+
+  if (seq === verifyConnSeq) {
+    verifiedConnection = { room: "", hash: "" };
+    updateSlideshowUI();
   }
 }
 
@@ -2067,6 +2108,7 @@ function saveSlideshowPrefs() {
 }
 
 let roomSyncTimer = null;
+let verifyTimer = null;
 function initSlideshowControls() {
   const roomInput = $("slideshowRoomInput");
   const passInput = $("slideshowPassInput");
@@ -2091,13 +2133,21 @@ function initSlideshowControls() {
     const pos = roomInput.selectionStart;
     roomInput.value = roomInput.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "");
     try { roomInput.setSelectionRange(pos, pos); } catch {}
+    verifiedConnection = { room: "", hash: "" };
     saveSlideshowPrefs();
     renderLastPushInfo();
     clearTimeout(roomSyncTimer);
     roomSyncTimer = setTimeout(() => syncLastPushFromFirestore(), 450);
+    clearTimeout(verifyTimer);
+    verifyTimer = setTimeout(() => verifySlideshowConnection(), 350);
   });
 
-  passInput.addEventListener("input", saveSlideshowPrefs);
+  passInput.addEventListener("input", () => {
+    verifiedConnection = { room: "", hash: "" };
+    saveSlideshowPrefs();
+    clearTimeout(verifyTimer);
+    verifyTimer = setTimeout(() => verifySlideshowConnection(), 350);
+  });
   rememberBox.addEventListener("change", saveSlideshowPrefs);
   toggleBtn.addEventListener("click", () => {
     const showing = passInput.type === "text";
@@ -2116,6 +2166,7 @@ function initSlideshowControls() {
 
   renderLastPushInfo();
   syncLastPushFromFirestore();
+  verifySlideshowConnection();
   $("sendSlideBtn").addEventListener("click", sendToSlideshow);
   updateSlideshowUI();
 }
@@ -2357,6 +2408,9 @@ async function sendToSlideshow() {
       timestamp: Date.now(),
       updatedAt: fsMod.serverTimestamp()
     }, { merge: true });
+
+    verifiedConnection = { room, hash: verifiedHash };
+    updateSlideshowUI();
 
     // Also save verifiedHash into display.html's storage keys so Open Display/Kiosk stays unlocked
     try {
