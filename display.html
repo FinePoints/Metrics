@@ -864,7 +864,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.13";
+    const APP_VERSION = "1.2.14";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1752,6 +1752,10 @@
     function openModal(id) {
       if (id === "adminGateModal") {
         $("gateRoomInput").value = ROOM_CODE;
+        try {
+          $("gateRememberCheck").checked = localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_manual_v2") === "1";
+          if (!ROOM_CODE && $("gateRememberCheck").checked) $("gateRoomInput").value = normalizeRoomCode(localStorage.getItem("sm_slideshow_room") || "");
+        } catch {}
         $("gatePassInput").value = "";
         $("gateError").hidden = true;
       }
@@ -1993,11 +1997,26 @@
       if (!clean || clean.length < 2) {
         return showToast("Room code must be at least 2 characters.", "err");
       }
-      try { localStorage.setItem(LAST_ROOM_KEY, clean); } catch {}
+      try {
+        localStorage.setItem(LAST_ROOM_KEY, clean);
+        if (localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_manual_v2") === "1") localStorage.setItem("sm_slideshow_room", clean);
+      } catch {}
       const params = new URLSearchParams(location.search);
       params.set("room", clean);
       params.delete("auth");
       location.href = `${location.pathname}?${params.toString()}`;
+    }
+
+    function saveGateRoomPreference() {
+      const room = normalizeRoomCode($("gateRoomInput").value);
+      const remember = $("gateRememberCheck").checked;
+      try {
+        localStorage.setItem("sm_room_manual_v2", "1");
+        localStorage.setItem("sm_slideshow_remember", remember ? "1" : "0");
+        if (remember && room) localStorage.setItem("sm_slideshow_room", room);
+        else localStorage.removeItem("sm_slideshow_room");
+        localStorage.removeItem("sm_slideshow_pass");
+      } catch {}
     }
 
     function initUI() {
@@ -2160,7 +2179,18 @@
         input.type = input.type === "password" ? "text" : "password";
         $("gateTogglePass").textContent = input.type === "password" ? "Show" : "Hide";
       });
-      $("gateRoomInput").addEventListener("input", e => { e.target.value = normalizeRoomCode(e.target.value); });
+      $("gateRoomInput").addEventListener("input", e => {
+        e.target.value = normalizeRoomCode(e.target.value);
+        if ($("gateRememberCheck").checked) saveGateRoomPreference();
+      });
+      $("gateRememberCheck").addEventListener("change", saveGateRoomPreference);
+      window.addEventListener("storage", e => {
+        if (["sm_slideshow_remember", "sm_slideshow_room", "sm_room_manual_v2"].includes(e.key)) {
+          try {
+            $("gateRememberCheck").checked = localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_manual_v2") === "1";
+          } catch {}
+        }
+      });
       $("adminGateForm").addEventListener("submit", async e => {
         e.preventDefault();
         const errEl = $("gateError");
@@ -2175,15 +2205,7 @@
           if (!functions || !state.uid) throw new Error("Still connecting to Firebase. Try again.");
           const res = await httpsCallable(functions, "unlockRoom")({ roomCode: room, password: pass });
           if (!res.data?.ok) throw new Error("Could not connect. Check your Room Code and Admin Password.");
-          try {
-            const remember = $("gateRememberCheck").checked;
-            localStorage.setItem("sm_room_manual_v2", "1");
-            localStorage.setItem("sm_slideshow_remember", remember ? "1" : "0");
-            if (remember) localStorage.setItem("sm_slideshow_room", room);
-            else localStorage.removeItem("sm_slideshow_room");
-            localStorage.removeItem("sm_slideshow_pass");
-            localStorage.setItem(LAST_ROOM_KEY, room);
-          } catch {}
+          saveGateRoomPreference();
           $("gatePassInput").value = "";
           broadcastRoomAuth(room, true);
           if (room !== ROOM_CODE) { switchToRoom(room); return; }
