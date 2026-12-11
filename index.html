@@ -666,6 +666,18 @@ details[open] summary::after { transform: rotate(180deg); }
   cursor: pointer;
 }
 .toggle-pass-btn:hover { background: #eef4fa; }
+.connect-btn {
+  padding: 7px 14px;
+  border-radius: 6px;
+  border: none;
+  background: var(--walmart-blue);
+  color: #fff;
+  font-size: 13px;
+  font-weight: bold;
+  cursor: pointer;
+}
+.connect-btn:hover { background: #005aa6; }
+.connect-btn:disabled { opacity: .6; cursor: wait; }
 .slideshow-footer {
   display: flex;
   justify-content: space-between;
@@ -810,6 +822,7 @@ details[open] summary::after { transform: rotate(180deg); }
             Remember Room Code on this device
           </label>
           <div class="slideshow-links">
+            <button type="button" id="connectSlideshowBtn" class="connect-btn">Connect</button>
             <a id="openDisplayLink" href="display.html?room=OPD1241" target="_blank" rel="noopener" class="link-btn">Open Display</a>
             <a id="openKioskLink" href="display.html?room=OPD1241&kiosk=1" target="_blank" rel="noopener" class="link-btn">Open Kiosk</a>
           </div>
@@ -2041,44 +2054,69 @@ async function verifySlideshowConnection() {
   const seq = ++verifyConnSeq;
   const rawRoom = normalizeRoomCode($("slideshowRoomInput").value);
   const pass = $("slideshowPassInput").value.trim();
+  const connectBtn = $("connectSlideshowBtn");
 
   if (!rawRoom) {
-    verifiedConnection = { room: "", unlocked: false };
-    updateSlideshowUI();
+    setSlideshowStatus("Enter a Slideshow Room Code first.", "err");
+    showToast("Enter a Slideshow Room Code first.");
+    $("slideshowRoomInput").focus();
     return;
   }
+  if (!pass) {
+    setSlideshowStatus(`Enter the Admin Password for Room ${rawRoom} first.`, "err");
+    showToast(`Enter the Admin Password for Room ${rawRoom}.`);
+    $("slideshowPassInput").focus();
+    return;
+  }
+
+  const origLabel = connectBtn ? connectBtn.textContent : "Connect";
+  if (connectBtn) {
+    connectBtn.disabled = true;
+    connectBtn.textContent = "Connecting...";
+  }
+  setSlideshowStatus(`Connecting to Room ${rawRoom}...`);
 
   try {
     const { functions, fnMod } = await getFirebaseClients();
     if (seq !== verifyConnSeq) return;
 
-    if (pass) {
-      const unlockFn = fnMod.httpsCallable(functions, "unlockRoom");
-      const res = await unlockFn({ roomCode: rawRoom, password: pass });
-      if (seq !== verifyConnSeq) return;
-      if (res.data && res.data.ok) {
-        verifiedConnection = { room: rawRoom, unlocked: true };
-        updateSlideshowUI();
-        return;
-      }
-    } else {
-      // Check if this browser's anonymous Firebase UID already has an active server session
-      const statusFn = fnMod.httpsCallable(functions, "checkRoomStatus");
-      const res = await statusFn({ roomCode: rawRoom });
-      if (seq !== verifyConnSeq) return;
-      if (res.data && res.data.unlocked) {
-        verifiedConnection = { room: rawRoom, unlocked: true };
-        updateSlideshowUI();
-        return;
-      }
-    }
-  } catch {
-    // Keep neutral pill until valid room + password are entered
-  }
+    const unlockFn = fnMod.httpsCallable(functions, "unlockRoom");
+    const res = await unlockFn({ roomCode: rawRoom, password: pass });
+    if (seq !== verifyConnSeq) return;
 
-  if (seq === verifyConnSeq) {
-    verifiedConnection = { room: "", unlocked: false };
-    updateSlideshowUI();
+    if (res.data && res.data.ok) {
+      verifiedConnection = { room: rawRoom, unlocked: true };
+      saveSlideshowPrefs();
+      try { localStorage.setItem("opdslide_last_room", rawRoom); } catch {}
+      await syncLastPushFromFirestore();
+      setSlideshowStatus(`Connected to Room ${rawRoom}.`, "ok");
+      showToast(`Connected to Room ${rawRoom}!`, "success");
+      return;
+    }
+  } catch (err) {
+    if (seq === verifyConnSeq) {
+      const code = (err && err.code) || "";
+      const rawMsg = (err && err.message) || "";
+      let msg = "Could not connect. Check your Room Code and Admin Password.";
+      if (code.includes("not-found") || rawMsg.includes("No Room Available")) {
+        msg = `Room "${rawRoom}" was not found.`;
+      } else if (code.includes("permission-denied") || rawMsg.includes("Incorrect Admin Password")) {
+        msg = `Incorrect Admin Password for Room "${rawRoom}".`;
+      } else if (code.includes("resource-exhausted")) {
+        msg = rawMsg || "Too many failed attempts. Try again later.";
+      } else if (code) {
+        msg = `Connection error (${code}).`;
+      }
+      verifiedConnection = { room: "", unlocked: false };
+      updateSlideshowUI();
+      setSlideshowStatus(msg, "err");
+      showToast(msg);
+    }
+  } finally {
+    if (connectBtn) {
+      connectBtn.disabled = false;
+      connectBtn.textContent = origLabel;
+    }
   }
 }
 
@@ -2099,13 +2137,12 @@ function saveSlideshowPrefs() {
   updateSlideshowUI();
 }
 
-let roomSyncTimer = null;
-let verifyTimer = null;
 function initSlideshowControls() {
   const roomInput = $("slideshowRoomInput");
   const passInput = $("slideshowPassInput");
   const rememberBox = $("slideshowRemember");
   const toggleBtn = $("togglePassBtn");
+  const connectBtn = $("connectSlideshowBtn");
 
   try {
     const rem = localStorage.getItem(SLIDESHOW_STORAGE_KEYS.remember);
@@ -2127,18 +2164,25 @@ function initSlideshowControls() {
     verifiedConnection = { room: "", unlocked: false };
     saveSlideshowPrefs();
     renderLastPushInfo();
-    clearTimeout(roomSyncTimer);
-    roomSyncTimer = setTimeout(() => syncLastPushFromFirestore(), 450);
-    clearTimeout(verifyTimer);
-    verifyTimer = setTimeout(() => verifySlideshowConnection(), 450);
+    setSlideshowStatus("Click Connect to establish connection with the room details.");
   });
 
   passInput.addEventListener("input", () => {
     verifiedConnection = { room: "", unlocked: false };
     updateSlideshowUI();
-    clearTimeout(verifyTimer);
-    verifyTimer = setTimeout(() => verifySlideshowConnection(), 500);
+    setSlideshowStatus("Click Connect to establish connection with the room details.");
   });
+
+  [roomInput, passInput].forEach(inp => {
+    inp.addEventListener("keydown", e => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        verifySlideshowConnection();
+      }
+    });
+  });
+
+  connectBtn.addEventListener("click", verifySlideshowConnection);
   rememberBox.addEventListener("change", saveSlideshowPrefs);
   toggleBtn.addEventListener("click", () => {
     const showing = passInput.type === "text";
@@ -2156,8 +2200,6 @@ function initSlideshowControls() {
   });
 
   renderLastPushInfo();
-  syncLastPushFromFirestore();
-  verifySlideshowConnection();
   $("sendSlideBtn").addEventListener("click", sendToSlideshow);
   updateSlideshowUI();
 }
