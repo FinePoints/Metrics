@@ -864,7 +864,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.12";
+    const APP_VERSION = "1.2.13";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1154,6 +1154,64 @@
     let probeFailures = 0;
     let listenerGeneration = 0;
     let toastTimer = null;
+    // Keep loaded image elements in memory so replay needs no new network request.
+    const slideCache = new Map();
+    const slideLoads = new Map();
+    const MAX_CACHE_BYTES = 128 * 1024 * 1024;
+    const MAX_CACHE_SLIDES = 32;
+    let preloadRunning = false;
+    let updateCheckRunning = false;
+
+    function slideUrl(photo) {
+      return photo.timestamp ? `${photo.url}${photo.url.includes("?") ? "&" : "?"}ts=${photo.timestamp}` : photo.url;
+    }
+    function loadSlide(url) {
+      if (slideCache.has(url)) {
+        const entry = slideCache.get(url);
+        slideCache.delete(url); slideCache.set(url, entry);
+        return Promise.resolve(entry.image);
+      }
+      if (slideLoads.has(url)) return slideLoads.get(url);
+      const promise = new Promise((resolve, reject) => {
+        const image = new Image();
+        image.decoding = "async";
+        const finish = (error) => {
+          clearTimeout(deadline);
+          image.onload = image.onerror = null;
+          if (error) { reject(error); return; }
+          slideCache.set(url, { image, bytes: image.naturalWidth * image.naturalHeight * 4 });
+          let bytes = Array.from(slideCache.values()).reduce((sum, entry) => sum + entry.bytes, 0);
+          for (const [key, entry] of slideCache) {
+            if (slideCache.size <= MAX_CACHE_SLIDES && bytes <= MAX_CACHE_BYTES) break;
+            if (key === url || entry.image === $("slideImg")) continue;
+            slideCache.delete(key); bytes -= entry.bytes;
+          }
+          resolve(image);
+        };
+        const deadline = setTimeout(() => { finish(new Error("Slide load timed out")); image.removeAttribute("src"); }, 15000);
+        image.onload = () => finish();
+        image.onerror = () => finish(new Error("Slide load failed"));
+        image.src = url;
+      }).finally(() => slideLoads.delete(url));
+      slideLoads.set(url, promise);
+      return promise;
+    }
+    async function preloadSlides() {
+      if (preloadRunning || !state.kiosk || !navigator.onLine) return;
+      preloadRunning = true;
+      try {
+        const photos = state.photos.slice();
+        const start = state.currentIndex;
+        for (let offset = 1; offset < Math.min(photos.length, MAX_CACHE_SLIDES); offset++) {
+          if (!state.kiosk || !navigator.onLine || state.photos.length === 0) break;
+          const url = slideUrl(photos[(start + offset) % photos.length]);
+          if (slideCache.has(url)) continue;
+          const bytes = Array.from(slideCache.values()).reduce((sum, entry) => sum + entry.bytes, 0);
+          if (bytes >= MAX_CACHE_BYTES * 0.85 || slideCache.size >= MAX_CACHE_SLIDES) break;
+          try { await loadSlide(url); } catch { break; }
+        }
+      } finally { preloadRunning = false; }
+    }
 
     /* ---------------- Helpers ---------------- */
     function showToast(msg, type = "") {
@@ -1270,6 +1328,7 @@
       if (count === 0) {
         $("welcomeCard").hidden = false;
         $("slideImg").hidden = true;
+        slideCache.clear();
         $("slideImg").removeAttribute("src");
         lastGoodUrl = "";
         $("captionBar").hidden = true;
@@ -1288,18 +1347,9 @@
       const img = $("slideImg");
       img.hidden = false;
 
-      const bustSep = photo.url.includes("?") ? "&" : "?";
-      const freshUrl = photo.timestamp ? `${photo.url}${bustSep}ts=${photo.timestamp}` : photo.url;
-
-      // Keep the last successfully loaded image visible while the next loads.
-      const pre = new Image();
-      pre.decoding = "async";
+      const freshUrl = slideUrl(photo);
       img.hidden = !lastGoodUrl;
-      let settled = false;
       const fail = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(deadline);
         if (generation !== imageGeneration) return;
         img.classList.remove("fading");
         imageFailures++;
@@ -1315,23 +1365,25 @@
           }, Math.min(30000, 3000 * Math.max(1, imageFailures)));
         }
       };
-      const deadline = setTimeout(fail, 15000);
-      pre.onload = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(deadline);
+      loadSlide(freshUrl).then(pre => {
         if (generation !== imageGeneration) return;
         imageFailures = 0;
         lastGoodUrl = freshUrl;
-        img.src = freshUrl;
-        img.hidden = false;
+        // Reuse the loaded node, rather than assigning its URL to another image.
+        if (pre !== img) {
+          pre.id = "slideImg";
+          pre.className = "slide-img";
+          pre.alt = "Slideshow display";
+          img.removeAttribute("id");
+          img.replaceWith(pre);
+        }
+        pre.hidden = false;
         $("welcomeCard").hidden = true;
-        img.classList.remove("fading");
+        pre.classList.remove("fading");
         $("captionBar").hidden = !(state.showCaptions && (photo.caption || photo.fileName));
         resetPlaybackTimers();
-      };
-      pre.onerror = fail;
-      pre.src = freshUrl;
+        preloadSlides();
+      }).catch(fail);
 
       $("slideCounter").textContent = `${state.currentIndex + 1} / ${count}`;
 
@@ -1679,6 +1731,7 @@
       requestWakeLock();
       bumpKioskActivity();
       resetPlaybackTimers();
+      preloadSlides();
       if (tryFullscreen) goFullscreen();
     }
 
@@ -1692,6 +1745,7 @@
       if (document.fullscreenElement && document.exitFullscreen) {
         document.exitFullscreen().catch(() => {});
       }
+      checkForUpdates();
     }
 
     /* ---------------- Modals & Drawer ---------------- */
@@ -1826,7 +1880,7 @@
           setConn("Live Sync", "live");
         }
 
-        if (snap.metadata.fromCache && snap.empty && state.photos.length) return;
+        if (snap.metadata.fromCache && state.photos.length) return;
         if (state.initialSnapshotDone && !snap.docChanges().length) return;
         const items = [];
         snap.forEach(d => {
@@ -2177,6 +2231,8 @@
     }
 
     async function checkForUpdates() {
+      if (state.kiosk || updateCheckRunning || !navigator.onLine) return;
+      updateCheckRunning = true;
       try {
         const baseUrl = location.href.split("?")[0];
         const res = await fetch(`${baseUrl}?nocache=${Date.now()}`, { cache: "no-store" });
@@ -2184,7 +2240,7 @@
         const text = await res.text();
         if (!text.includes("<!DOCTYPE html>")) return;
         const match = /const APP_VERSION\s*=\s*["']([^"']+)["']/.exec(text);
-        if (match && match[1] !== APP_VERSION) {
+        if (match && match[1] !== APP_VERSION && !state.kiosk && navigator.onLine) {
           const params = new URLSearchParams(location.search);
           params.set("v", match[1]);
           params.set("t", String(Date.now()));
@@ -2192,7 +2248,7 @@
         }
       } catch {
         console.warn("Could not check for updates (offline or network issue).");
-      }
+      } finally { updateCheckRunning = false; }
     }
 
     async function syncRoomSessionFromPeer(msg) {
@@ -2258,6 +2314,7 @@
       window.addEventListener("online", () => {
         if (!state.uid) initFirebase();
         else attachRoomListeners();
+        preloadSlides();
       });
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") {
