@@ -393,8 +393,46 @@
       background: var(--surface-2);
       border: 1px solid var(--border);
       align-items: center;
+      transition: transform 0.12s ease, opacity 0.15s ease, border-color 0.15s ease;
     }
     .gallery-item.active { border-color: var(--wm-yellow); }
+    .gallery-item.dragging {
+      opacity: 0.45;
+      border-style: dashed;
+      border-color: var(--wm-blue);
+    }
+    .gallery-item.drop-above {
+      box-shadow: 0 -3px 0 0 var(--wm-yellow);
+    }
+    .gallery-item.drop-below {
+      box-shadow: 0 3px 0 0 var(--wm-yellow);
+    }
+    .drag-handle {
+      cursor: grab;
+      color: var(--muted);
+      font-size: 16px;
+      line-height: 1;
+      padding: 6px 4px;
+      border-radius: 6px;
+      user-select: none;
+      touch-action: none;
+      flex-shrink: 0;
+    }
+    .drag-handle:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+    .drag-handle:active { cursor: grabbing; }
+    .gallery-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .move-btn {
+      padding: 5px 7px;
+      font-size: 11px;
+      line-height: 1;
+      min-width: 26px;
+      justify-content: center;
+    }
     .gallery-thumb {
       width: 92px;
       height: 52px;
@@ -772,8 +810,8 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import {
-      getFirestore, doc, getDoc, setDoc, addDoc, deleteDoc,
-      collection, onSnapshot, serverTimestamp
+      getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
+      collection, onSnapshot, serverTimestamp, writeBatch
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
       getStorage, ref as storageRef, uploadBytesResumable,
@@ -781,7 +819,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
     /* ---------------- Locked Configuration ---------------- */
-    const APP_VERSION = "1.1.3";
+    const APP_VERSION = "1.1.4";
     const APP_ID = "opdslide";
     const ROOM_CODE = "OPD1241";
     const MAX_FILE_BYTES = 15 * 1024 * 1024;
@@ -1239,6 +1277,48 @@
       }, state.durationMs);
     }
 
+    async function persistSlideOrder(orderedPhotos) {
+      if (!db || !state.uid || !isAdminUnlocked()) return;
+      try {
+        const batch = writeBatch(db);
+        orderedPhotos.forEach((p, i) => {
+          const ref = doc(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "photos", p.id);
+          batch.update(ref, {
+            order: i,
+            uid: state.uid,
+            adminHash: state.unlockedHash
+          });
+        });
+        await batch.commit();
+        showToast("Slide order saved.", "ok");
+      } catch (err) {
+        console.error("Reorder save failed:", err);
+        showToast(`Could not save order (${err.code || "error"}).`, "err");
+      }
+    }
+
+    async function moveSlideOrder(fromIdx, toIdx) {
+      if (!isAdminUnlocked()) return showToast("Unlock Admin first to reorder slides.", "err");
+      if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= state.photos.length || toIdx >= state.photos.length) return;
+
+      const activeId = state.photos[state.currentIndex]?.id;
+      const reordered = [...state.photos];
+      const [moved] = reordered.splice(fromIdx, 1);
+      reordered.splice(toIdx, 0, moved);
+      reordered.forEach((p, i) => { p.order = i; });
+
+      state.photos = reordered;
+      if (activeId) {
+        const newActive = state.photos.findIndex(p => p.id === activeId);
+        if (newActive !== -1) state.currentIndex = newActive;
+      }
+
+      renderStage(false);
+      await persistSlideOrder(reordered);
+    }
+
+    let dragFromIdx = null;
+
     function renderGallery() {
       const list = $("drawerList");
       list.innerHTML = "";
@@ -1247,10 +1327,114 @@
         return;
       }
 
-      const canDelete = isAdminUnlocked();
+      const canManage = isAdminUnlocked();
+      if (canManage && state.photos.length > 1) {
+        const hint = document.createElement("div");
+        hint.className = "helper-text";
+        hint.style.marginBottom = "2px";
+        hint.textContent = "Drag handles (⋮⋮) or use ▲/▼ to reorder slides.";
+        list.append(hint);
+      }
+
       state.photos.forEach((p, idx) => {
         const item = document.createElement("div");
         item.className = "gallery-item" + (idx === state.currentIndex ? " active" : "");
+        item.dataset.idx = String(idx);
+
+        if (canManage) {
+          item.draggable = true;
+
+          const handle = document.createElement("span");
+          handle.className = "drag-handle";
+          handle.textContent = "⋮⋮";
+          handle.title = "Drag to reorder";
+          item.append(handle);
+
+          // Desktop HTML5 Drag-and-Drop
+          item.addEventListener("dragstart", e => {
+            dragFromIdx = idx;
+            item.classList.add("dragging");
+            if (e.dataTransfer) {
+              e.dataTransfer.effectAllowed = "move";
+              e.dataTransfer.setData("text/plain", String(idx));
+            }
+          });
+
+          item.addEventListener("dragover", e => {
+            e.preventDefault();
+            if (dragFromIdx === null || dragFromIdx === idx) return;
+            const rect = item.getBoundingClientRect();
+            const above = (e.clientY - rect.top) < rect.height / 2;
+            item.classList.toggle("drop-above", above);
+            item.classList.toggle("drop-below", !above);
+          });
+
+          item.addEventListener("dragleave", () => {
+            item.classList.remove("drop-above", "drop-below");
+          });
+
+          item.addEventListener("drop", async e => {
+            e.preventDefault();
+            const isAbove = item.classList.contains("drop-above");
+            item.classList.remove("drop-above", "drop-below");
+            const from = dragFromIdx;
+            dragFromIdx = null;
+            if (from === null || from === idx) return;
+            let target = isAbove ? idx : idx + 1;
+            if (from < target) target -= 1;
+            await moveSlideOrder(from, target);
+          });
+
+          item.addEventListener("dragend", () => {
+            dragFromIdx = null;
+            list.querySelectorAll(".gallery-item").forEach(el => {
+              el.classList.remove("dragging", "drop-above", "drop-below");
+            });
+          });
+
+          // Mobile Touch Drag on the handle
+          let touchStartIdx = null;
+          let touchTargetIdx = null;
+          handle.addEventListener("touchstart", e => {
+            touchStartIdx = idx;
+            touchTargetIdx = idx;
+            item.classList.add("dragging");
+          }, { passive: true });
+
+          handle.addEventListener("touchmove", e => {
+            if (touchStartIdx === null) return;
+            e.preventDefault();
+            const touch = e.touches[0];
+            const cards = Array.from(list.querySelectorAll(".gallery-item"));
+            cards.forEach(c => c.classList.remove("drop-above", "drop-below"));
+            const hovered = cards.find(c => {
+              const r = c.getBoundingClientRect();
+              return touch.clientY >= r.top && touch.clientY <= r.bottom;
+            });
+            if (hovered) {
+              const hIdx = Number(hovered.dataset.idx);
+              const r = hovered.getBoundingClientRect();
+              const above = (touch.clientY - r.top) < r.height / 2;
+              hovered.classList.add(above ? "drop-above" : "drop-below");
+              let dest = above ? hIdx : hIdx + 1;
+              if (touchStartIdx < dest) dest -= 1;
+              touchTargetIdx = dest;
+            }
+          }, { passive: false });
+
+          handle.addEventListener("touchend", async () => {
+            const from = touchStartIdx;
+            const to = touchTargetIdx;
+            touchStartIdx = null;
+            touchTargetIdx = null;
+            list.querySelectorAll(".gallery-item").forEach(el => {
+              el.classList.remove("dragging", "drop-above", "drop-below");
+            });
+            if (from !== null && to !== null && from !== to) {
+              await moveSlideOrder(from, to);
+            }
+          });
+        }
 
         const img = document.createElement("img");
         img.className = "gallery-thumb";
@@ -1272,7 +1456,7 @@
 
         const cap = document.createElement("div");
         cap.className = "gallery-caption";
-        cap.textContent = p.caption || p.fileName || "Untitled Slide";
+        cap.textContent = `${idx + 1}. ${p.caption || p.fileName || "Untitled Slide"}`;
 
         const meta = document.createElement("div");
         meta.className = "gallery-meta";
@@ -1281,14 +1465,36 @@
         info.append(cap, meta);
         item.append(img, info);
 
-        if (canDelete) {
+        if (canManage) {
+          const actions = document.createElement("div");
+          actions.className = "gallery-actions";
+
+          const upBtn = document.createElement("button");
+          upBtn.type = "button";
+          upBtn.className = "move-btn";
+          upBtn.textContent = "▲";
+          upBtn.title = "Move up";
+          upBtn.disabled = idx === 0;
+          upBtn.addEventListener("click", () => moveSlideOrder(idx, idx - 1));
+
+          const downBtn = document.createElement("button");
+          downBtn.type = "button";
+          downBtn.className = "move-btn";
+          downBtn.textContent = "▼";
+          downBtn.title = "Move down";
+          downBtn.disabled = idx === state.photos.length - 1;
+          downBtn.addEventListener("click", () => moveSlideOrder(idx, idx + 1));
+
           const del = document.createElement("button");
           del.type = "button";
           del.className = "btn-danger";
-          del.textContent = "Delete";
-          del.style.padding = "6px 9px";
+          del.textContent = "✕";
+          del.title = "Delete slide";
+          del.style.padding = "5px 8px";
           del.addEventListener("click", () => deletePhoto(p));
-          item.append(del);
+
+          actions.append(upBtn, downBtn, del);
+          item.append(actions);
         }
 
         list.append(item);
@@ -1445,6 +1651,7 @@
             uid: state.uid,
             adminHash: state.unlockedHash,
             source: "admin-upload",
+            order: state.photos.length,
             timestamp: Date.now(),
             createdAt: serverTimestamp()
           });
@@ -1499,8 +1706,13 @@
             if (data && data.url) items.push({ id: d.id, ...data });
           });
 
-          // Sort by timestamp ascending so slide deck order is stable
-          items.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+          // Sort by explicit order ascending, falling back to timestamp ascending
+          items.sort((a, b) => {
+            const ao = typeof a.order === "number" ? a.order : Number.MAX_SAFE_INTEGER;
+            const bo = typeof b.order === "number" ? b.order : Number.MAX_SAFE_INTEGER;
+            if (ao !== bo) return ao - bo;
+            return (a.timestamp || 0) - (b.timestamp || 0);
+          });
 
           // Detect newly added or overwritten slide for Auto-Jump
           let jumpId = null;
