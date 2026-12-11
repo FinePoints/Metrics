@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>OPD1241 Live Slideshow</title>
+  <title>OPD Live Slideshow</title>
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -625,7 +625,7 @@
       <div class="brand">
         <span class="brand-dot"></span>
         <span class="brand-title">OPD Live Slideshow</span>
-        <span class="pill locked" title="Locked to room OPD1241">🔒 OPD1241</span>
+        <button id="roomSwitchBtn" type="button" class="pill locked" title="Click to switch room" style="cursor:pointer;">Room: <span id="activeRoomLabel">OPD1241</span> ▾</button>
         <span id="connPill" class="pill warn"><span class="pill-dot"></span><span id="connText">Connecting…</span></span>
       </div>
 
@@ -654,7 +654,7 @@
       </div>
 
       <div id="welcomeCard" class="welcome-card">
-        <span class="pill locked">🔒 Locked Room: OPD1241</span>
+        <span class="pill locked">Room: <strong id="welcomeRoomLabel">OPD1241</strong></span>
         <h1>Ready for Live Slides</h1>
         <p>Send slides directly from <strong>Slide Metrics</strong> or scan the Admin QR code below to upload photos from your phone. New and updated slides appear automatically.</p>
         <div id="welcomeQrBox" class="welcome-qr-wrap"></div>
@@ -708,7 +708,7 @@
   <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
   <aside id="galleryDrawer" class="drawer" hidden>
     <div class="drawer-head">
-      <h2>Slides in OPD1241 (<span id="drawerCount">0</span>)</h2>
+      <h2>Slides in <span id="drawerRoomLabel">OPD1241</span> (<span id="drawerCount">0</span>)</h2>
       <button id="closeDrawerBtn" type="button">Close</button>
     </div>
     <div id="drawerList" class="drawer-list"></div>
@@ -718,14 +718,24 @@
   <div id="adminQrModal" class="modal-overlay" hidden>
     <div class="modal">
       <div class="modal-head">
-        <h2>Admin QR &amp; Password (OPD1241)</h2>
+        <h2>Room &amp; Admin Settings (<span id="modalRoomLabel">OPD1241</span>)</h2>
         <button type="button" data-close-modal="adminQrModal">Close</button>
       </div>
+
+      <div class="field">
+        <label for="switchRoomInput">Switch Slideshow Room</label>
+        <div style="display:flex; gap:8px;">
+          <input type="text" id="switchRoomInput" placeholder="e.g. OPD1241" maxlength="24" style="text-transform:uppercase; font-weight:700;">
+          <button id="switchRoomSubmitBtn" type="button" class="btn-primary">Load Room</button>
+        </div>
+      </div>
+
+      <div class="divider"></div>
 
       <div class="qr-center">
         <div id="modalQrBox" class="qr-box-lg"></div>
         <div class="helper-text" style="text-align:center;">
-          Scan with your phone to open the Admin Password Gate for room <strong>OPD1241</strong>.
+          Scan with your phone to open the Admin Password Gate for room <strong id="qrRoomLabel">OPD1241</strong>.
         </div>
         <div class="modal-row" style="width:100%;">
           <button id="copyAdminLinkBtn" type="button">Copy Admin Link</button>
@@ -764,7 +774,7 @@
         <button type="button" data-close-modal="adminGateModal">Display Only</button>
       </div>
       <div class="helper-text">
-        Enter the Admin Password for room <strong>OPD1241</strong> to upload or delete slides.
+        Enter the Admin Password for room <strong id="gateRoomLabel">OPD1241</strong> to upload or delete slides.
       </div>
       <form id="adminGateForm" style="display:flex; flex-direction:column; gap:12px;">
         <div class="field">
@@ -788,7 +798,7 @@
   <div id="uploadModal" class="modal-overlay" hidden>
     <div class="modal">
       <div class="modal-head">
-        <h2>Upload Photo to OPD1241</h2>
+        <h2>Upload Photo to <span id="uploadRoomLabel">OPD1241</span></h2>
         <button type="button" data-close-modal="uploadModal">Close</button>
       </div>
 
@@ -822,13 +832,34 @@
       getDownloadURL, deleteObject
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
-    /* ---------------- Locked Configuration ---------------- */
-    const APP_VERSION = "1.1.6";
+    /* ---------------- Dynamic Room Configuration ---------------- */
+    const APP_VERSION = "1.1.9";
     const APP_ID = "opdslide";
-    const ROOM_CODE = "OPD1241";
+    const DEFAULT_ROOM_CODE = "OPD1241";
+    const LAST_ROOM_KEY = "opdslide_last_room";
     const MAX_FILE_BYTES = 15 * 1024 * 1024;
+
+    function normalizeRoomCode(raw) {
+      return String(raw || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+    }
+
+    const _initParams = new URLSearchParams(location.search);
+    const _paramRoom = normalizeRoomCode(_initParams.get("room") || "");
+    const _storedRoom = normalizeRoomCode(localStorage.getItem(LAST_ROOM_KEY) || "");
+    const ROOM_CODE = _paramRoom || _storedRoom || DEFAULT_ROOM_CODE;
+    try { localStorage.setItem(LAST_ROOM_KEY, ROOM_CODE); } catch {}
+
     const SAVED_HASH_KEY = `opdslide_admin_hash_${ROOM_CODE}`;
     const REMEMBER_PREF_KEY = `opdslide_admin_remember_${ROOM_CODE}`;
+
+    // Accept verified admin hash passed from index.html ("Open Display" / "Open Kiosk")
+    const _passedAuthHash = (_initParams.get("auth") || "").trim().toLowerCase();
+    if (/^[0-9a-f]{64}$/.test(_passedAuthHash)) {
+      try {
+        localStorage.setItem(REMEMBER_PREF_KEY, "1");
+        localStorage.setItem(SAVED_HASH_KEY, _passedAuthHash);
+      } catch {}
+    }
 
     const FIREBASE_CONFIG = {
       apiKey: "AIzaSyBe-EAaMUmlruFWCiHQLQ3vND_NPOVwwdc",
@@ -1199,22 +1230,24 @@
         btn.textContent = "Admin Unlocked";
         btn.className = "btn-green";
       } else if (!hasPass) {
-        btn.textContent = "Set Password";
+        btn.textContent = "No Room Available";
         btn.className = "btn-yellow";
       } else {
         btn.textContent = "Admin Unlock";
         btn.className = "";
       }
 
-      // Password modal state
+      // Password modal state (new rooms can only be created in Master Admin)
       if (hasPass) {
-        $("passwordStatusText").textContent = "An Admin Password is active for room OPD1241. Enter the current password to change it.";
+        $("passwordStatusText").textContent = `An Admin Password is active for room ${ROOM_CODE}. Enter the current password to change it.`;
         $("currentPassField").hidden = false;
         $("newPassLabel").textContent = "New Admin Password";
+        $("savePassBtn").disabled = false;
       } else {
-        $("passwordStatusText").textContent = "No Admin Password set yet for OPD1241. Set one now to enable uploads from Slide Metrics and phones.";
+        $("passwordStatusText").textContent = "No Room Available";
         $("currentPassField").hidden = true;
-        $("newPassLabel").textContent = "Set Initial Admin Password";
+        $("newPassLabel").textContent = "New Admin Password";
+        $("savePassBtn").disabled = true;
       }
 
       renderGallery();
@@ -1357,7 +1390,7 @@
       const list = $("drawerList");
       list.innerHTML = "";
       if (state.photos.length === 0) {
-        list.innerHTML = `<div class="helper-text" style="text-align:center; padding:24px 8px;">No slides in OPD1241 yet.</div>`;
+        list.innerHTML = `<div class="helper-text" style="text-align:center; padding:24px 8px;">No slides in ${ROOM_CODE} yet.</div>`;
         return;
       }
 
@@ -1789,15 +1822,48 @@
     }
 
     /* ---------------- Wire UI Events ---------------- */
+    function switchToRoom(targetRoom) {
+      const clean = normalizeRoomCode(targetRoom);
+      if (!clean || clean.length < 2) {
+        return showToast("Room code must be at least 2 characters.", "err");
+      }
+      try { localStorage.setItem(LAST_ROOM_KEY, clean); } catch {}
+      const params = new URLSearchParams(location.search);
+      params.set("room", clean);
+      params.delete("auth");
+      location.href = `${location.pathname}?${params.toString()}`;
+    }
+
     function initUI() {
-      // Normalize URL to locked room without reload
+      document.title = `${ROOM_CODE} Live Slideshow`;
+      ["activeRoomLabel", "welcomeRoomLabel", "drawerRoomLabel", "modalRoomLabel", "qrRoomLabel", "gateRoomLabel", "uploadRoomLabel"].forEach(id => {
+        const el = $(id);
+        if (el) el.textContent = ROOM_CODE;
+      });
+      if ($("switchRoomInput")) $("switchRoomInput").value = ROOM_CODE;
+
+      // Normalize URL to active room and remove one-time ?auth= token
       const params = new URLSearchParams(location.search);
       const wantKiosk = params.get("kiosk") === "1";
       const wantAdmin = params.get("mode") === "admin";
-      if (params.get("room") !== ROOM_CODE) {
+      const hadAuth = params.has("auth");
+      if (params.get("room") !== ROOM_CODE || hadAuth) {
         params.set("room", ROOM_CODE);
+        params.delete("auth");
         history.replaceState(null, "", `${location.pathname}?${params.toString()}`);
       }
+
+      $("roomSwitchBtn").addEventListener("click", () => {
+        openModal("adminQrModal");
+        setTimeout(() => { $("switchRoomInput")?.focus(); $("switchRoomInput")?.select(); }, 50);
+      });
+      $("switchRoomSubmitBtn").addEventListener("click", () => switchToRoom($("switchRoomInput").value));
+      $("switchRoomInput").addEventListener("keydown", e => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          switchToRoom($("switchRoomInput").value);
+        }
+      });
 
       renderAllQrCodes();
 
@@ -1896,22 +1962,18 @@
           const newHash = await hashPassword(newPass);
           const metaRef = doc(db, "artifacts", APP_ID, "public", "data", "roomMeta", ROOM_CODE);
 
-          if (state.roomAdminHash) {
-            const curHash = await hashPassword(curPass);
-            if (curHash !== state.roomAdminHash) {
-              return showToast("Current Admin Password is incorrect.", "err");
-            }
-            await setDoc(metaRef, {
-              adminHash: newHash,
-              previousAdminHash: curHash,
-              updatedAt: serverTimestamp()
-            });
-          } else {
-            await setDoc(metaRef, {
-              adminHash: newHash,
-              updatedAt: serverTimestamp()
-            });
+          if (!state.roomAdminHash) {
+            return showToast("No Room Available", "err");
           }
+          const curHash = await hashPassword(curPass);
+          if (curHash !== state.roomAdminHash) {
+            return showToast("Current Admin Password is incorrect.", "err");
+          }
+          await setDoc(metaRef, {
+            adminHash: newHash,
+            previousAdminHash: curHash,
+            updatedAt: serverTimestamp()
+          }, { merge: true });
 
           state.roomAdminHash = newHash;
           persistAdminHash(newHash, true);
@@ -1920,7 +1982,7 @@
           $("newPassInput").value = "";
           $("currentPassInput").value = "";
           updateAdminUI();
-          showToast("Admin Password saved for OPD1241!", "ok");
+          showToast(`Admin Password saved for ${ROOM_CODE}!`, "ok");
         } catch (err) {
           console.error(err);
           showToast(`Could not save password (${err.code || "error"}).`, "err");
@@ -1943,7 +2005,7 @@
         if (!state.roomAdminHash) {
           closeModal("adminGateModal");
           openModal("adminQrModal");
-          return showToast("No password set yet — create one now.");
+          return showToast("No Room Available", "err");
         }
 
         const enteredHash = await hashPassword(pass);

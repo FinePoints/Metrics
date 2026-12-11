@@ -633,7 +633,7 @@
       getDownloadURL, deleteObject
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
-    const APP_VERSION = "1.0.2";
+    const APP_VERSION = "1.0.3";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -699,6 +699,28 @@
       return Boolean(state.masterHash && state.unlockedMasterHash && state.unlockedMasterHash === state.masterHash);
     }
 
+    async function registerMasterSession(masterHash) {
+      if (!db || !state.uid || !masterHash) return;
+      try {
+        const sRef = doc(db, "artifacts", APP_ID, "public", "data", "system", "masterAdmin", "sessions", state.uid);
+        await setDoc(sRef, {
+          uid: state.uid,
+          masterHash,
+          unlockedAt: serverTimestamp()
+        });
+      } catch (err) {
+        console.warn("Could not register master session:", err);
+      }
+    }
+
+    async function clearMasterSession() {
+      if (!db || !state.uid) return;
+      try {
+        const sRef = doc(db, "artifacts", APP_ID, "public", "data", "system", "masterAdmin", "sessions", state.uid);
+        await deleteDoc(sRef);
+      } catch {}
+    }
+
     function saveMasterSession(hash, remember = true) {
       state.unlockedMasterHash = hash;
       try {
@@ -711,6 +733,8 @@
           else sessionStorage.removeItem(MASTER_HASH_KEY);
         }
       } catch {}
+      if (hash) registerMasterSession(hash);
+      else clearMasterSession();
     }
 
     function updateGateUI() {
@@ -824,9 +848,13 @@
           return showToast(`Room "${code}" already exists.`, "err");
         }
 
+        if (!isMasterUnlocked()) {
+          return showToast("Master Admin must be unlocked to create rooms.", "err");
+        }
         const adminHash = await hashRoomPassword(code, password);
         await setDoc(metaRef, {
           adminHash,
+          masterHash: state.unlockedMasterHash,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
         });
@@ -900,10 +928,14 @@
         const oldMetaData = oldMetaSnap.exists() ? oldMetaSnap.data() : {};
         const roomHash = oldMetaData.adminHash || (await hashRoomPassword(newCode, "1234"));
 
+        if (!isMasterUnlocked()) {
+          return showToast("Master Admin must be unlocked to rename rooms.", "err");
+        }
         // 1. Create new roomMeta preserving existing password hash & metadata
         await setDoc(newMetaRef, {
           ...oldMetaData,
           adminHash: roomHash,
+          masterHash: state.unlockedMasterHash,
           updatedAt: serverTimestamp()
         });
 
@@ -1355,9 +1387,11 @@
 
         // Listen to Master Admin configuration doc
         const masterRef = doc(db, "artifacts", APP_ID, "public", "data", "system", "masterAdmin");
-        onSnapshot(masterRef, snap => {
+        onSnapshot(masterRef, async snap => {
           state.masterHash = snap.exists() ? (snap.data().masterHash || null) : null;
-          if (state.unlockedMasterHash && state.masterHash && state.unlockedMasterHash !== state.masterHash) {
+          if (isMasterUnlocked()) {
+            await registerMasterSession(state.unlockedMasterHash);
+          } else if (state.unlockedMasterHash && state.masterHash && state.unlockedMasterHash !== state.masterHash) {
             saveMasterSession(null, false);
           }
           updateGateUI();

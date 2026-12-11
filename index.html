@@ -788,7 +788,7 @@ details[open] summary::after { transform: rotate(180deg); }
         <div class="slideshow-grid">
           <div class="control-group">
             <label for="slideshowRoomInput">Room Code</label>
-            <input type="text" id="slideshowRoomInput" value="OPD1241" readonly aria-label="Locked Room Code" style="text-transform:uppercase; font-weight:bold; background:#e9ecef; cursor:not-allowed;">
+            <input type="text" id="slideshowRoomInput" value="OPD1241" placeholder="e.g. OPD1241" maxlength="24" autocomplete="off" style="text-transform:uppercase; font-weight:bold;">
           </div>
           <div class="control-group">
             <label for="slideshowPassInput">Admin Password</label>
@@ -882,7 +882,7 @@ details[open] summary::after { transform: rotate(180deg); }
   <script>
 "use strict";
 
-const APP_VERSION = "1.1.9";
+const APP_VERSION = "1.2.1";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -1947,7 +1947,7 @@ const SLIDESHOW_FIREBASE_CONFIG = {
   measurementId: "G-QN0GH19BD1"
 };
 const SLIDESHOW_APP_ID = "opdslide";
-const LOCKED_ROOM_CODE = "OPD1241";
+const DEFAULT_ROOM_CODE = "OPD1241";
 const SLIDESHOW_DISPLAY_PAGE = "display.html";
 const SLIDESHOW_STORAGE_KEYS = {
   room: "sm_slideshow_room",
@@ -2022,9 +2022,14 @@ function setSlideshowStatus(msg, stateType = "") {
   el.className = "slideshow-status" + (stateType ? ` ${stateType}` : "");
 }
 
+function getActiveRoomCode() {
+  const el = $("slideshowRoomInput");
+  const clean = normalizeRoomCode(el ? el.value : "");
+  return clean || DEFAULT_ROOM_CODE;
+}
+
 function updateSlideshowUI() {
-  const room = LOCKED_ROOM_CODE;
-  $("slideshowRoomInput").value = room;
+  const room = getActiveRoomCode();
   const pass = $("slideshowPassInput").value.trim();
   const pill = $("slideshowPill");
   const dispLink = $("openDisplayLink");
@@ -2034,7 +2039,7 @@ function updateSlideshowUI() {
   kioskLink.href = `${SLIDESHOW_DISPLAY_PAGE}?room=${encodeURIComponent(room)}&kiosk=1`;
 
   if (pass) {
-    pill.textContent = `Room: ${room} (Locked)`;
+    pill.textContent = `Room: ${room} (Ready)`;
     pill.classList.add("ready");
   } else {
     pill.textContent = `Room: ${room} (Password Needed)`;
@@ -2044,11 +2049,12 @@ function updateSlideshowUI() {
 
 function saveSlideshowPrefs() {
   const remember = $("slideshowRemember").checked;
+  const room = getActiveRoomCode();
   const pass = $("slideshowPassInput").value;
   try {
     localStorage.setItem(SLIDESHOW_STORAGE_KEYS.remember, remember ? "1" : "0");
     if (remember) {
-      localStorage.setItem(SLIDESHOW_STORAGE_KEYS.room, LOCKED_ROOM_CODE);
+      localStorage.setItem(SLIDESHOW_STORAGE_KEYS.room, room);
       localStorage.setItem(SLIDESHOW_STORAGE_KEYS.pass, pass);
     } else {
       localStorage.removeItem(SLIDESHOW_STORAGE_KEYS.room);
@@ -2060,23 +2066,36 @@ function saveSlideshowPrefs() {
   updateSlideshowUI();
 }
 
+let roomSyncTimer = null;
 function initSlideshowControls() {
   const roomInput = $("slideshowRoomInput");
   const passInput = $("slideshowPassInput");
   const rememberBox = $("slideshowRemember");
   const toggleBtn = $("togglePassBtn");
 
-  roomInput.value = LOCKED_ROOM_CODE;
-
   try {
     const rem = localStorage.getItem(SLIDESHOW_STORAGE_KEYS.remember);
     rememberBox.checked = rem !== "0";
     if (rememberBox.checked) {
+      const savedRoom = normalizeRoomCode(localStorage.getItem(SLIDESHOW_STORAGE_KEYS.room) || "");
+      roomInput.value = savedRoom || DEFAULT_ROOM_CODE;
       passInput.value = localStorage.getItem(SLIDESHOW_STORAGE_KEYS.pass) || "";
+    } else {
+      roomInput.value = DEFAULT_ROOM_CODE;
     }
   } catch {
-    // Ignore storage read errors
+    roomInput.value = DEFAULT_ROOM_CODE;
   }
+
+  roomInput.addEventListener("input", () => {
+    const pos = roomInput.selectionStart;
+    roomInput.value = roomInput.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+    try { roomInput.setSelectionRange(pos, pos); } catch {}
+    saveSlideshowPrefs();
+    renderLastPushInfo();
+    clearTimeout(roomSyncTimer);
+    roomSyncTimer = setTimeout(() => syncLastPushFromFirestore(), 450);
+  });
 
   passInput.addEventListener("input", saveSlideshowPrefs);
   rememberBox.addEventListener("change", saveSlideshowPrefs);
@@ -2086,10 +2105,60 @@ function initSlideshowControls() {
     toggleBtn.textContent = showing ? "Show" : "Hide";
   });
 
+  $("openDisplayLink").addEventListener("click", e => {
+    e.preventDefault();
+    openDisplayWithAuth(false);
+  });
+  $("openKioskLink").addEventListener("click", e => {
+    e.preventDefault();
+    openDisplayWithAuth(true);
+  });
+
   renderLastPushInfo();
   syncLastPushFromFirestore();
   $("sendSlideBtn").addEventListener("click", sendToSlideshow);
   updateSlideshowUI();
+}
+
+async function openDisplayWithAuth(kioskMode = false) {
+  const room = getActiveRoomCode();
+  const password = $("slideshowPassInput").value.trim();
+  const remember = $("slideshowRemember").checked;
+  const params = new URLSearchParams();
+  params.set("room", room);
+  if (kioskMode) params.set("kiosk", "1");
+
+  if (password) {
+    try {
+      const defaultHash = await sha256Hex(`${room}:${password}`);
+      let finalHash = defaultHash;
+
+      // Also verify against Firestore roomMeta if online so custom salt formats match too
+      try {
+        const { db, fsMod } = await getFirebaseClients();
+        const metaRef = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "roomMeta", room);
+        const metaSnap = await fsMod.getDoc(metaRef);
+        if (metaSnap.exists() && metaSnap.data().adminHash) {
+          const matched = await matchRoomAdminHash(room, password, metaSnap.data().adminHash);
+          if (matched) finalHash = matched;
+        }
+      } catch {}
+
+      params.set("auth", finalHash);
+      // Persist into display.html's same-origin storage keys so reload/reopen stays unlocked
+      try {
+        localStorage.setItem("opdslide_last_room", room);
+        localStorage.setItem(`opdslide_admin_remember_${room}`, remember ? "1" : "0");
+        if (remember) {
+          localStorage.setItem(`opdslide_admin_hash_${room}`, finalHash);
+        } else {
+          sessionStorage.setItem(`opdslide_admin_hash_${room}`, finalHash);
+        }
+      } catch {}
+    } catch {}
+  }
+
+  window.open(`${SLIDESHOW_DISPLAY_PAGE}?${params.toString()}`, "_blank", "noopener");
 }
 
 const SLIDE_LABELS = {
@@ -2108,9 +2177,9 @@ function formatPushTimestamp(ts) {
   return `${datePart} at ${timePart}`;
 }
 
-function loadLastPushMap() {
+function loadLastPushMap(room = getActiveRoomCode()) {
   try {
-    const raw = localStorage.getItem(SLIDESHOW_STORAGE_KEYS.lastPush);
+    const raw = localStorage.getItem(`${SLIDESHOW_STORAGE_KEYS.lastPush}_${room}`);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === "object" && !parsed.timestamp) return parsed;
@@ -2122,37 +2191,39 @@ function loadLastPushMap() {
 function renderLastPushInfo(view = currentView()) {
   const el = $("slideshowLastPush");
   if (!el) return;
-  const map = loadLastPushMap();
+  const room = getActiveRoomCode();
+  const map = loadLastPushMap(room);
   const info = map[view];
   const slideTitle = SLIDE_LABELS[view] || "Selected Slide";
   if (info && info.timestamp) {
-    el.textContent = `${slideTitle} Last Sent: ${formatPushTimestamp(info.timestamp)}`;
+    el.textContent = `${slideTitle} (${room}) Last Sent: ${formatPushTimestamp(info.timestamp)}`;
     el.style.color = "var(--walmart-navy)";
   } else {
-    el.textContent = `${slideTitle} Last Sent: Not sent yet`;
+    el.textContent = `${slideTitle} (${room}) Last Sent: Not sent yet`;
     el.style.color = "#6b7280";
   }
   el.hidden = false;
 }
 
-function saveLastPushInfo(view, timestamp, label = "") {
-  const map = loadLastPushMap();
+function saveLastPushInfo(view, timestamp, label = "", room = getActiveRoomCode()) {
+  const map = loadLastPushMap(room);
   map[view] = { timestamp, label };
   try {
-    localStorage.setItem(SLIDESHOW_STORAGE_KEYS.lastPush, JSON.stringify(map));
+    localStorage.setItem(`${SLIDESHOW_STORAGE_KEYS.lastPush}_${room}`, JSON.stringify(map));
   } catch {}
   renderLastPushInfo(currentView());
 }
 
 async function syncLastPushFromFirestore() {
+  const room = getActiveRoomCode();
   try {
     const { db, fsMod } = await getFirebaseClients();
-    const map = loadLastPushMap();
+    const map = loadLastPushMap(room);
     const entries = Object.entries(SLIDE_EXPORT_MAP);
 
     await Promise.all(entries.map(async ([view, cfg]) => {
       try {
-        const ref = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "rooms", LOCKED_ROOM_CODE, "photos", cfg.docId);
+        const ref = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "rooms", room, "photos", cfg.docId);
         const snap = await fsMod.getDoc(ref);
         if (snap.exists()) {
           const data = snap.data();
@@ -2171,9 +2242,9 @@ async function syncLastPushFromFirestore() {
     }));
 
     try {
-      localStorage.setItem(SLIDESHOW_STORAGE_KEYS.lastPush, JSON.stringify(map));
+      localStorage.setItem(`${SLIDESHOW_STORAGE_KEYS.lastPush}_${room}`, JSON.stringify(map));
     } catch {}
-    renderLastPushInfo(currentView());
+    if (room === getActiveRoomCode()) renderLastPushInfo(currentView());
   } catch {
     // Keep cached localStorage map if offline
   }
@@ -2209,7 +2280,8 @@ async function sendToSlideshow() {
   const validationErr = validateExport(view);
   if (validationErr) return showToast(validationErr);
 
-  const room = LOCKED_ROOM_CODE;
+  const room = getActiveRoomCode();
+  $("slideshowRoomInput").value = room;
   const password = $("slideshowPassInput").value.trim();
 
   if (!password) {
@@ -2286,8 +2358,17 @@ async function sendToSlideshow() {
       updatedAt: fsMod.serverTimestamp()
     }, { merge: true });
 
+    // Also save verifiedHash into display.html's storage keys so Open Display/Kiosk stays unlocked
+    try {
+      const rem = $("slideshowRemember").checked;
+      localStorage.setItem("opdslide_last_room", room);
+      localStorage.setItem(`opdslide_admin_remember_${room}`, rem ? "1" : "0");
+      if (rem) localStorage.setItem(`opdslide_admin_hash_${room}`, verifiedHash);
+      else sessionStorage.setItem(`opdslide_admin_hash_${room}`, verifiedHash);
+    } catch {}
+
     const nowTs = Date.now();
-    saveLastPushInfo(view, nowTs, caption);
+    saveLastPushInfo(view, nowTs, caption, room);
     const fullStr = formatPushTimestamp(nowTs);
     setSlideshowStatus(`Updated "${exportMeta.fileName}" in Room ${room} on ${fullStr}.`, "ok");
     showToast(`Updated ${exportMeta.fileName} on Slideshow!`, "success");
@@ -2295,7 +2376,7 @@ async function sendToSlideshow() {
     console.error("Send to Slideshow error:", err);
     let msg = "Could not send slide. Check your connection and Firebase rules.";
     if (err && err.message === "NO_ROOM_PASSWORD") {
-      msg = `Room "${room}" has no Admin Password set yet. Open display.html?room=${room} to set one first.`;
+      msg = "No Room Available";
       $("slideshowDetails").open = true;
     } else if (err && err.message === "WRONG_PASSWORD") {
       msg = `Incorrect Admin Password for Room "${room}".`;
