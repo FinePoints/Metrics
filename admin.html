@@ -97,7 +97,7 @@
       font-size: 13px;
       font-weight: 700;
       border-radius: 8px;
-      padding: 8px 13px;
+      padding: 8px 14px;
       border: 1px solid var(--border);
       background: var(--surface-2);
       color: var(--text);
@@ -107,14 +107,27 @@
       justify-content: center;
       gap: 6px;
       text-decoration: none;
-      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+      line-height: 1.2;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+      transition: background 0.15s, border-color 0.15s, transform 0.1s, opacity 0.15s;
     }
     button:hover, .btn-link:hover { background: var(--surface-3); }
+    button:active, .btn-link:active { transform: translateY(1px); }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn-primary { background: var(--wm-blue); border-color: var(--wm-blue); color: #fff; }
-    .btn-primary:hover { background: var(--wm-blue-hover); }
-    .btn-yellow { background: var(--wm-yellow); border-color: var(--wm-yellow); color: #000; }
-    .btn-yellow:hover { background: #e5ad19; }
+    .btn-primary, .btn-link.btn-primary { background: var(--wm-blue); border-color: var(--wm-blue); color: #fff; }
+    .btn-primary:hover, .btn-link.btn-primary:hover { background: var(--wm-blue-hover); }
+    .btn-yellow, .btn-link.btn-yellow {
+      background: var(--wm-yellow);
+      border: 1px solid #d99f00;
+      color: #001a33;
+      font-weight: 800;
+      box-shadow: 0 2px 8px rgba(255, 194, 32, 0.28);
+    }
+    .btn-yellow:hover, .btn-link.btn-yellow:hover {
+      background: #ffd04d;
+      border-color: #e5ad19;
+      color: #001a33;
+    }
     .btn-green { background: var(--green); border-color: var(--green); color: #fff; }
     .btn-green:hover { background: #15803d; }
     .btn-danger { background: rgba(220, 38, 38, 0.18); border-color: rgba(220, 38, 38, 0.5); color: #fca5a5; }
@@ -531,6 +544,16 @@
 
         <div class="grid-2" style="align-items:end;">
           <div class="field">
+            <label for="renameRoomInput">Rename Room Code</label>
+            <input type="text" id="renameRoomInput" placeholder="e.g. OPD1241_MAIN" maxlength="24" style="text-transform:uppercase;">
+          </div>
+          <div class="row-actions">
+            <button id="renameRoomBtn" type="button" style="flex:1;">Rename Room</button>
+          </div>
+        </div>
+
+        <div class="grid-2" style="align-items:end;">
+          <div class="field">
             <label for="resetRoomPassInput">Reset Room Admin Password</label>
             <input type="password" id="resetRoomPassInput" placeholder="Enter new password for this room" autocomplete="new-password">
           </div>
@@ -610,7 +633,7 @@
       getDownloadURL, deleteObject
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
-    const APP_VERSION = "1.0.1";
+    const APP_VERSION = "1.0.2";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -772,6 +795,7 @@
     async function selectRoom(roomCode) {
       state.selectedRoom = roomCode;
       $("selectedRoomHeading").textContent = `Room: ${roomCode}`;
+      if ($("renameRoomInput")) $("renameRoomInput").value = roomCode;
       const dispHref = `display.html?room=${encodeURIComponent(roomCode)}`;
       const kioskHref = `display.html?room=${encodeURIComponent(roomCode)}&kiosk=1`;
       $("roomDisplayLink").href = dispHref;
@@ -846,6 +870,75 @@
       } catch (err) {
         console.error("Reset password error:", err);
         showToast(`Could not reset password (${err.code || "error"}).`, "err");
+      }
+    }
+
+    async function renameSelectedRoom() {
+      const oldCode = state.selectedRoom;
+      const newCode = normalizeRoomCode($("renameRoomInput").value);
+      if (!oldCode) return;
+      if (!newCode || newCode.length < 2) {
+        return showToast("New room code must be at least 2 letters/numbers.", "err");
+      }
+      if (newCode === oldCode) {
+        return showToast("Enter a different room code to rename.", "err");
+      }
+
+      const btn = $("renameRoomBtn");
+      btn.disabled = true;
+      btn.textContent = "Renaming…";
+
+      try {
+        const newMetaRef = doc(db, "artifacts", APP_ID, "public", "data", "roomMeta", newCode);
+        const existingNew = await getDoc(newMetaRef);
+        if (existingNew.exists()) {
+          return showToast(`Room "${newCode}" already exists.`, "err");
+        }
+
+        const oldMetaRef = doc(db, "artifacts", APP_ID, "public", "data", "roomMeta", oldCode);
+        const oldMetaSnap = await getDoc(oldMetaRef);
+        const oldMetaData = oldMetaSnap.exists() ? oldMetaSnap.data() : {};
+        const roomHash = oldMetaData.adminHash || (await hashRoomPassword(newCode, "1234"));
+
+        // 1. Create new roomMeta preserving existing password hash & metadata
+        await setDoc(newMetaRef, {
+          ...oldMetaData,
+          adminHash: roomHash,
+          updatedAt: serverTimestamp()
+        });
+
+        // 2. Register admin session on the new room
+        await ensureRoomAdminSession(newCode);
+
+        // 3. Copy all slides from old room to new room
+        const oldPhotosCol = collection(db, "artifacts", APP_ID, "public", "data", "rooms", oldCode, "photos");
+        const oldPhotosSnap = await getDocs(oldPhotosCol);
+        for (const d of oldPhotosSnap.docs) {
+          const data = d.data();
+          const targetDocRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", newCode, "photos", d.id);
+          await setDoc(targetDocRef, {
+            ...data,
+            uid: state.uid,
+            adminHash: roomHash,
+            updatedAt: serverTimestamp()
+          });
+          await deleteDoc(d.ref);
+        }
+
+        // 4. Clean up old adminSession & old roomMeta
+        try {
+          await deleteDoc(doc(db, "artifacts", APP_ID, "public", "data", "rooms", oldCode, "adminSessions", state.uid));
+        } catch {}
+        await deleteDoc(oldMetaRef);
+
+        await selectRoom(newCode);
+        showToast(`Renamed "${oldCode}" to "${newCode}"!`, "ok");
+      } catch (err) {
+        console.error("Rename room error:", err);
+        showToast(`Could not rename room (${err.code || "error"}).`, "err");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Rename Room";
       }
     }
 
@@ -1387,6 +1480,7 @@
         e.preventDefault();
         await createRoom($("newRoomCodeInput").value, $("newRoomPassInput").value.trim());
       });
+      $("renameRoomBtn").addEventListener("click", renameSelectedRoom);
       $("resetRoomPassBtn").addEventListener("click", resetSelectedRoomPassword);
       $("deleteRoomBtn").addEventListener("click", deleteSelectedRoom);
 
