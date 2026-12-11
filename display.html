@@ -837,7 +837,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.0";
+    const APP_VERSION = "1.2.2";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "OPD1241";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1163,8 +1163,19 @@
     }
 
     /* ---------------- Admin Session & UI ---------------- */
+    const authChannel = ("BroadcastChannel" in window) ? new BroadcastChannel("opdslide_room_auth") : null;
+
+    function broadcastRoomAuth(roomCode, unlocked) {
+      const payload = { roomCode, unlocked, ts: Date.now() };
+      try {
+        if (authChannel) authChannel.postMessage(payload);
+        localStorage.setItem("opdslide_auth_sync", JSON.stringify(payload));
+      } catch {}
+    }
+
     async function clearAdminSession() {
       state.adminUnlocked = false;
+      broadcastRoomAuth(ROOM_CODE, false);
       if (functions) {
         try {
           await httpsCallable(functions, "lockRoom")({ roomCode: ROOM_CODE });
@@ -1959,6 +1970,7 @@
             password: pass
           });
           state.adminUnlocked = true;
+          broadcastRoomAuth(ROOM_CODE, true);
           $("gatePassInput").value = "";
           updateAdminUI();
           closeModal("adminGateModal");
@@ -2007,6 +2019,32 @@
         console.warn("Could not check for updates (offline or network issue).");
       }
     }
+
+    async function syncRoomSessionFromPeer(msg) {
+      if (!msg || normalizeRoomCode(msg.roomCode) !== ROOM_CODE) return;
+      if (!msg.unlocked) {
+        state.adminUnlocked = false;
+        updateAdminUI();
+        return;
+      }
+      if (functions) {
+        try {
+          const statusRes = await httpsCallable(functions, "checkRoomStatus")({ roomCode: ROOM_CODE });
+          state.roomExists = Boolean(statusRes.data && statusRes.data.exists);
+          state.adminUnlocked = Boolean(statusRes.data && statusRes.data.unlocked);
+          updateAdminUI();
+        } catch {}
+      }
+    }
+
+    if (authChannel) {
+      authChannel.addEventListener("message", e => syncRoomSessionFromPeer(e.data));
+    }
+    window.addEventListener("storage", e => {
+      if (e.key === "opdslide_auth_sync" && e.newValue) {
+        try { syncRoomSessionFromPeer(JSON.parse(e.newValue)); } catch {}
+      }
+    });
 
     document.addEventListener("DOMContentLoaded", () => {
       initUI();
