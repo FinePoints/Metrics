@@ -558,7 +558,7 @@
     <section class="main-stack" id="roomDetailPanel">
       <details class="card" id="bgLibrary">
         <summary>Background library · All rooms</summary>
-        <p class="helper-text">Create themes for the slide generator. Legacy files stay in place. Use a 16:9 image designed for the selected slide’s fixed text positions.</p>
+        <p class="helper-text">Create themes for the slide generator. Legacy files stay in place. Use 16:9 artwork for the fixed text positions. Images within 2% of 16:9 are resized to fit without cropping.</p>
         <form class="tools" id="themeCreate">
           <div class="field"><label for="themeName">New theme</label><input id="themeName" required maxlength="60" type="text" placeholder="e.g. Spring"></div>
           <button class="btn-primary">Create theme</button>
@@ -719,7 +719,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.1.7";
+    const APP_VERSION = "1.1.8";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -951,6 +951,27 @@ const SHOUTOUT_THEMES = {
     $("libType").onchange=updateLegacy;
     for(const id of ["libFile","libLegacy","libStart","libEnd","libSource"])$(id).onchange=previewLibrary;
     updateLegacy();
+    async function fitLibraryUpload(file){
+      const image=await createImageBitmap(file);
+      try{
+        const {width,height}=image;
+        if(width*9===height*16)return file;
+        const units=Math.max(1,Math.round(width/16));
+        const w=units*16,h=units*9;
+        if(Math.abs(height/(width*9/16)-1)>.02 || Math.abs(w/width-1)>.02 || Math.abs(h/height-1)>.02){
+          throw Error(`This image is ${width} × ${height}. Use artwork close to 16:9, such as 1280 × 720. Nothing was uploaded.`);
+        }
+        // Map the entire artwork to the same percentage coordinates as the overlays.
+        const canvas=document.createElement("canvas");
+        canvas.width=w;canvas.height=h;
+        const ctx=canvas.getContext("2d");
+        ctx.imageSmoothingQuality="high";
+        ctx.drawImage(image,0,0,w,h);
+        const fitted=await new Promise(resolve=>canvas.toBlob(resolve,file.type,.98));
+        if(!fitted||fitted.size>=MAX_IMAGE_BYTES)throw Error("Fitted image could not be saved under 15 MB. Try a smaller image.");
+        return fitted;
+      }finally{image.close()}
+    }
     $("addBackdrop").onsubmit=e=>{
       e.preventDefault();
       const theme=selectedTheme(),type=$("libType").value,name=$("libName").value.trim(),src=$("libSource").value;
@@ -966,10 +987,8 @@ const SHOUTOUT_THEMES = {
           file=await response.blob();
         }
         if(!file||!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>=MAX_IMAGE_BYTES)throw Error("Choose a JPEG, PNG or WebP under 15 MB.");
-        const image=await createImageBitmap(file);
-        const aligned=image.width*9===image.height*16;
-        image.close();
-        if(!aligned && src!=="copy")throw Error("Use a 16:9 image to preserve alignment. The file was not cropped.");
+        const original=file;
+        if(src==="upload")file=await fitLibraryUpload(file);
         const id=crypto.randomUUID(),ref=themeDoc(theme.id);
         libraryMessage("Saving to "+theme.name+"…");
         await updateDoc(ref,{["images."+id]:{name,type,banner,ready:false}});
@@ -977,7 +996,7 @@ const SHOUTOUT_THEMES = {
         await task;
         await updateDoc(ref,{["images."+id+".ready"]:true});
         $("libName").value="";$("libFile").value="";previewLibrary();
-        libraryMessage("Added "+name+" to "+theme.name+".");
+        libraryMessage("Added "+name+" to "+theme.name+"."+(original!==file?" Resized to 16:9 without cropping.":""));
       });
     };
 
