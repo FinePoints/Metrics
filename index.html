@@ -735,114 +735,9 @@ details[open] summary::after { transform: rotate(180deg); }
 .slideshow-status.err { color: #dc2626; }
 #toast.success { background: #16a34a; }
 
-:root{--rail:218px;--bg:#f4f7fc;--surface:white;--surface-2:#f7faff;--surface-3:#e6efff;--border:#dce4ef;--text:#10264a;--muted:#576b87;--wm-blue:#0053e2;--wm-blue-hover:#003fae}
-body:not(.kiosk-mode){padding-left:var(--rail);box-sizing:border-box;background:var(--bg);color:var(--text)}
-.sm-nav,.sm-nav *{box-sizing:border-box}
-.sm-nav{position:fixed;inset:0 auto 0 0;width:var(--rail);padding:28px 14px;background:#001e60;color:white;display:flex;flex-direction:column;gap:6px;z-index:45;font:600 14px Arial,sans-serif}
-.sm-nav a,.sm-word{display:flex;align-items:center;gap:12px}
-.sm-word{font-size:21px;letter-spacing:-.9px;font-weight:800;margin:0 5px 34px}
-.sm-nav small{font-size:10px;letter-spacing:1.6px;color:#abccff;margin:10px 13px}
-.sm-nav a{border-radius:10px;text-decoration:none;color:#d1e3ff;padding:14px 12px}
-.sm-nav a:hover{background:#113e91}
-.sm-nav a[aria-current]{background:#0053e2;color:white}
-.sm-nav svg{width:19px;height:19px;flex:none}
-.sm-word svg{width:33px;height:33px}
-.sm-nav a[aria-current] svg{color:#ffc220}
-.sm-version{margin-top:auto;padding:18px 12px 0;border-top:1px solid #ffffff30;color:#c9ddff;font-size:12px}
-.sm-version:before{content:"";display:inline-block;width:8px;height:8px;background:#ffc220;border-radius:50%;margin-right:9px}
-.kiosk-mode .sm-nav{display:none}
-@media(max-width:1170px) and (min-width:851px){
-:root{--rail:76px}.sm-nav{padding:20px 10px}.sm-nav span,.sm-nav small,.sm-version{display:none}.sm-nav a,.sm-word{justify-content:center}}
-@media(max-width:850px){
-:root{--rail:0px}.sm-nav{width:100%;height:70px;position:sticky;top:0;flex-direction:row;padding:8px;gap:3px;flex:none}.sm-word,.sm-nav small,.sm-version{display:none}.sm-nav a{flex:1;padding:6px 1px;flex-direction:column;justify-content:center;font-size:clamp(10px,2.7vw,12px);gap:5px;white-space:nowrap}}
-body{display:block;margin:0;font-family:Arial,sans-serif}
-.toolbar{display:none}
-.sm-top,.sm-heading,.sm-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.sm-top{padding:14px 3.5%;background:white;border-bottom:1px solid var(--border);font-size:14px}
-.sm-top button,.sm-heading button,.sm-row button,.sm-library button{font:600 14px Arial;color:#10264a;background:white;border:1px solid var(--border);padding:11px 15px;border-radius:10px;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
-.sm-top button{color:#0053e2;background:#edf4ff;border-color:transparent}
-.sm-top svg,.sm-heading svg,.sm-row svg{width:18px;height:18px}
-.sm-main{padding:28px 3.5% 45px;max-width:1500px;margin:auto}
-.sm-main *:not(.container,.container *){box-sizing:border-box}
-.sm-heading{margin-bottom:23px}
-.sm-heading h1{font-size:32px;letter-spacing:-1.2px;margin:0}
-.sm-heading p{font-size:14px;margin:6px 0 0;color:var(--muted)}
-.sm-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,30%);gap:20px;align-items:start}
-.sm-preview,.panel,details{background:white;padding:19px;border:1px solid var(--border);border-radius:16px;box-shadow:0 3px 8px #12306504}
-.sm-row{font-size:18px;font-weight:bold;letter-spacing:-.5px;margin-bottom:16px}
-.sm-row small{margin-left:auto;color:var(--muted);font-size:11px;letter-spacing:1px}
-.sm-row button{border:0;padding:3px;color:#0053e2}
-.sm-preview{min-width:0}
-.responsive-viewer{overflow:hidden;border-radius:10px;background:#0053e2}
-.responsive-viewer .container{margin:0;flex:none;box-shadow:none}
-.sm-library{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
-.sm-library button{padding:0;border:none;display:block;text-align:left;color:var(--muted);font-size:12px;min-width:0;overflow-wrap:anywhere}
-.sm-library button[aria-pressed=true]{color:#0053e2}
-.sm-library button[aria-pressed=true] .mini{outline:2px solid #0053e2;outline-offset:3px}
-.mini{display:block;border-radius:6px;overflow:hidden;aspect-ratio:16/9;margin:4px 0 10px;background:#0053e2;container-type:inline-size}
-.mini .container{margin:0;pointer-events:none;font-size:1cqw}
-.mini .container *{pointer-events:none}
-.sm-edit{min-width:0}
-.controls-container{margin:0;padding:0;max-width:none}
-.panel-row{flex-direction:column;align-items:stretch;gap:6px;min-width:0}
-.panel-row label,.control-group label{font-size:13px;color:var(--text)}
-.panel-row input,.panel-row select,.control-group input,.control-group textarea{width:100%!important;min-width:0;max-width:100%;background:#f8fbff;border:1px solid var(--border);border-radius:9px;padding-block:11px;color:#10264a;font-size:14px}
-.panel-row input,.panel-row select{padding-inline:10px}
-.week-picker{display:flex}
-.action-row,.slideshow-grid{grid-template-columns:minmax(0,1fr)}
-.action-row button{font-size:14px;padding:13px;border-radius:10px}
-.send-btn{background:#0053e2}
-details{padding:0}
-details summary,details.slideshow-details summary{background:white;color:#10264a;padding:16px;font-size:15px}
-summary:after{color:#0053e2;font-size:11px}
-.slideshow-pill:not(.ready){background:#e5efff;color:#0044b4}
-.slideshow-body,.controls-grid{background:white}
-.controls-grid:not(.assoc-grid){grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));padding:16px}
-.controls-grid.assoc-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-.control-group,.slideshow-pass-wrap,.slideshow-pass-wrap input{min-width:0}
-.sm-data{margin-top:16px}
-.bottom-upload-container{opacity:1;display:block;font-weight:bold;font-size:13px}
-#imageUpload{display:block;margin-top:9px;width:100%;font-size:12px}
-.sm-preview.zoom{position:fixed;inset:0;z-index:1000;display:grid;align-content:center;background:#00163bf5;color:white;border:none;border-radius:0;padding:12px}
-.zoom .sm-film{display:none}
-.zoom .responsive-viewer{max-width:calc((100dvh - 90px)*16/9);margin:auto}
-.zoom .sm-row small{color:white}
-.zoom .sm-row button{padding:8px}
-@media(max-width:960px){.sm-layout{grid-template-columns:minmax(0,1fr)}.sm-heading h1{font-size:27px}.sm-main{padding:20px 13px}.sm-preview,.panel{padding:14px}.sm-library{gap:7px}.sm-library button{font-size:10px}.sm-library button span:last-child{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.sm-top{padding:10px 13px}.sm-top button{max-width:100%;overflow-wrap:anywhere}.sm-heading{margin-bottom:16px}.panel-row input,.panel-row select,.control-group input{font-size:16px}.cal-popup{width:min(340px,80vw)}}
-
-.sm-edit .panel{gap:14px}
-.sm-edit .panel-row label{letter-spacing:0}
-#chooseRoom{max-width:100%;overflow-wrap:anywhere}
-.sm-heading button:hover,.sm-top button:hover{background:#e4efff}
-.sm-library button:hover .mini{outline:2px solid #82aeff}
-.sm-main .mini .assoc-name{padding:0}
-@media(max-width:960px){
- .sm-layout>div:first-child{display:contents}
- .sm-layout{gap:14px}
- .sm-data{order:3;margin-top:0}
- .sm-edit details:last-child{margin-bottom:0}
- .sm-edit .panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
- .sm-edit .panel>*{grid-column:1/-1}
- .sm-edit .panel .panel-row:has(#weekInput),.sm-edit .panel .panel-row:has(#fyDateInput){grid-column:auto}
- .cal-popup{left:0;right:auto}
- .action-row{grid-template-columns:1fr 1fr}
- .action-row button{padding:11px 4px;font-size:13px}
- .sm-layout .controls-grid:not(.assoc-grid,.fact-grid){grid-template-columns:repeat(2,minmax(0,1fr))}
-}
-@media(min-width:961px){.sm-edit{position:sticky;top:12px;align-self:start}.sm-edit:has(details[open]){position:static}}
-@media(max-width:480px){
-  .shoutout-card-head,.slideshow-links{flex-wrap:wrap}
-  .shoutout-card,.controls-grid>*,.stack,.input-wrapper,.sm-edit .panel>*{min-width:0}
-  .sm-edit .panel-row:has(#weekInput){grid-column:1}
-  .slideshow-links button,.slideshow-links a{max-width:100%;white-space:normal}
-  .sm-edit .panel-row input{padding-inline:5px;font-size:14px}
-  .sm-edit .week-picker{gap:4px}
-  .sm-heading p{line-height:1.45}
-}
 </style>
 </head>
 <body>
-<nav class="sm-nav" aria-label="Workspace"><div class="sm-word"><svg aria-hidden="true" viewBox="0 0 100 100" fill="#ffc220"><path transform="rotate(0 50 50)" d="M43 7 Q43 0 50 0 Q57 0 57 7 L54 32 Q53 36 50 36 Q47 36 46 32Z"/><path transform="rotate(60 50 50)" d="M43 7 Q43 0 50 0 Q57 0 57 7 L54 32 Q53 36 50 36 Q47 36 46 32Z"/><path transform="rotate(120 50 50)" d="M43 7 Q43 0 50 0 Q57 0 57 7 L54 32 Q53 36 50 36 Q47 36 46 32Z"/><path transform="rotate(180 50 50)" d="M43 7 Q43 0 50 0 Q57 0 57 7 L54 32 Q53 36 50 36 Q47 36 46 32Z"/><path transform="rotate(240 50 50)" d="M43 7 Q43 0 50 0 Q57 0 57 7 L54 32 Q53 36 50 36 Q47 36 46 32Z"/><path transform="rotate(300 50 50)" d="M43 7 Q43 0 50 0 Q57 0 57 7 L54 32 Q53 36 50 36 Q47 36 46 32Z"/></svg><span>Slide Metrics</span></div><small>WORKSPACE</small><a id="smNav0" href="index.html" aria-label="Slide generator" title="Slide generator" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 20l4-1L21 6l-4-4L4 15zM14 5l4 4M12 21h9"/></svg><span>Slide generator</span></a><a id="smNav1" href="display.html?mode=manage" aria-label="Room controls" title="Room controls" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h18v13H3zM8 21h8M12 17v4"/></svg><span>Room controls</span></a><a id="smNav2" href="admin.html" aria-label="Master Admin" title="Master Admin" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span>Master Admin</span></a><div class="sm-version">Version 1.3.5</div></nav>
   <div id="toast" role="alert"></div>
 
   <button id="installBanner" type="button" class="install-banner" hidden>
@@ -854,82 +749,10 @@ summary:after{color:#0053e2;font-size:11px}
     <img id="toolbar-logo" src="555.jpg" class="toolbar-logo" alt="Slide Metrics">
   </div>
 
-
-<header class="sm-top"><b>Slide Metrics</b><button id="chooseRoom"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 10v11h16V10M2 9l3-6h14l3 6Q20 15 16 10Q12 15 8 10Q4 15 2 9M9 21v-6h6v6"/></svg><span id="currentRoom">Choose room</span> ▾</button></header>
-<main class="sm-main">
- <div class="sm-heading"><div><h1>Slide generator</h1><p>Update your metrics and preview the next slide.</p></div><button id="seeSlide"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3l14 9-14 9z"/></svg>Preview slide</button></div>
- <div class="sm-layout">
-  <div style="min-width:0">
-   <section class="sm-preview">
-    <div class="sm-row">Slide preview<small>16 : 9</small><button id="expandView" aria-label="Expand preview"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg></button></div>
-      <div class="responsive-viewer">
-    <div class="container" id="titleContainer" data-view-container hidden>
-      <img id="title-bg" class="bg-image" alt="">
-      <div id="titleBanner" class="title-banner">
-        <span id="titleBannerText" class="banner-text"></span>
-      </div>
-      <div class="fact-box">
-        <div id="factTitle" class="fact-title"></div>
-        <div id="factText" class="fact-text"></div>
-      </div>
-    </div>
-
-    <div class="container" id="fulfillmentContainer" data-view-container>
-      <img id="fulfillment-bg" class="bg-image" alt="">
-      <div class="week-display"></div>
-      <div id="leftGrid" class="dashboard-grid left-side"></div>
-      <div id="rightGrid" class="dashboard-grid right-side"></div>
-    </div>
-
-    <div class="container" id="departmentContainer" data-view-container hidden>
-      <img id="department-bg" class="bg-image" alt="">
-      <div class="week-display"></div>
-      <div id="deptGrid" class="dept-grid"></div>
-    </div>
-
-    <div class="container" id="associateContainer" data-view-container hidden>
-      <img id="associate-bg" class="bg-image" alt="">
-      <div class="week-display"></div>
-      <div class="assoc-header">Top Performing Associates</div>
-      <div id="assoc-pickers" class="assoc-box box-pickers"></div>
-      <div id="assoc-dispensers" class="assoc-box box-dispensers"></div>
-      <div id="assoc-stagers" class="assoc-box box-stagers"></div>
-      <div id="assoc-preppers" class="assoc-box box-preppers"></div>
-    </div>
-
-    <div class="container" id="shoutoutsContainer" data-view-container hidden>
-      <img id="shoutouts-bg" class="bg-image" alt="">
-      <div id="shoutoutsOverlay"></div>
-    </div>
-  </div>
-
-
-    <div class="sm-film"><div class="sm-row" style="margin-top:22px;font-size:15px">Slide library<small>5 slides</small></div><div class="sm-library"><button type="button" data-slide="title"><span class="mini" aria-hidden="true"></span><span>Welcome</span></button><button type="button" data-slide="fulfillment"><span class="mini" aria-hidden="true"></span><span>Fulfillment</span></button><button type="button" data-slide="department"><span class="mini" aria-hidden="true"></span><span>Department</span></button><button type="button" data-slide="associate"><span class="mini" aria-hidden="true"></span><span>Associates</span></button><button type="button" data-slide="shoutouts"><span class="mini" aria-hidden="true"></span><span>Shoutouts</span></button></div></div>
-   </section>
-   <div class="sm-data">    <div id="controls-fulfillment" data-view-controls>
-      <details open><summary>Performance Overview</summary><div class="controls-grid" id="perfControls"></div></details>
-      <details><summary>Target Goals</summary><div class="controls-grid" id="goalControls"></div></details>
-    </div>
-    <div id="controls-title" data-view-controls hidden>
-      <details open><summary>Fact</summary><div class="controls-grid fact-grid" id="factControls"></div></details>
-    </div>
-    <div id="controls-department" data-view-controls hidden>
-      <details open><summary>Department Metrics</summary><div class="controls-grid" id="deptControls"></div></details>
-    </div>
-    <div id="controls-associate" data-view-controls hidden>
-      <details open><summary>Top Pickers</summary><div class="controls-grid assoc-grid" id="assoc-pickers-controls"></div></details>
-      <details><summary>Top Dispensers</summary><div class="controls-grid assoc-grid" id="assoc-dispensers-controls"></div></details>
-      <details><summary>Top Stagers</summary><div class="controls-grid" id="assoc-stagers-controls"></div></details>
-      <details><summary>Top Preppers</summary><div class="controls-grid" id="assoc-preppers-controls"></div></details>
-    </div>
-    <div id="controls-shoutouts" data-view-controls hidden>
-      <details open><summary>Customer Shoutouts (7 Speech Bubbles)</summary><div class="controls-grid fact-grid" id="shoutoutsControls"></div></details>
-    </div>
-  </div>
-  </div>
-  <div class="sm-edit controls-container">    <div class="panel"><div class="sm-row" style="justify-content:start;margin:0"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7h5m4 0h9M3 17h10m4 0h4M8 5h4v4H8zM13 15h4v4h-4z"/></svg>Slide details</div>
+  <div class="controls-container">
+    <div class="panel">
       <div class="panel-row">
-        <label for="viewSelect">Slide type</label>
+        <label for="viewSelect">Slide Selection:</label>
         <select id="viewSelect">
           <option value="fulfillment" selected>Fulfillment Metrics</option>
           <option value="department">Department Metrics</option>
@@ -980,7 +803,7 @@ summary:after{color:#0053e2;font-size:11px}
       </div>
       <div class="action-row">
         <button id="exportBtn" type="button" class="export-btn">Export as JPG</button>
-        <button id="sendSlideBtn" type="button" class="send-btn">Push to display</button>
+        <button id="sendSlideBtn" type="button" class="send-btn">Send to Slideshow</button>
       </div>
     </div>
 
@@ -1022,15 +845,76 @@ summary:after{color:#0053e2;font-size:11px}
       </div>
     </details>
 
-
-    <details><summary>Custom background</summary><label class="bottom-upload-container" style="padding:0 14px">Choose a local image<input type="file" id="imageUpload" accept="image/*"></label></details>
+    <div id="controls-fulfillment" data-view-controls>
+      <details open><summary>Performance Overview</summary><div class="controls-grid" id="perfControls"></div></details>
+      <details><summary>Target Goals</summary><div class="controls-grid" id="goalControls"></div></details>
+    </div>
+    <div id="controls-title" data-view-controls hidden>
+      <details open><summary>Fact</summary><div class="controls-grid fact-grid" id="factControls"></div></details>
+    </div>
+    <div id="controls-department" data-view-controls hidden>
+      <details open><summary>Department Metrics</summary><div class="controls-grid" id="deptControls"></div></details>
+    </div>
+    <div id="controls-associate" data-view-controls hidden>
+      <details open><summary>Top Pickers</summary><div class="controls-grid assoc-grid" id="assoc-pickers-controls"></div></details>
+      <details><summary>Top Dispensers</summary><div class="controls-grid assoc-grid" id="assoc-dispensers-controls"></div></details>
+      <details><summary>Top Stagers</summary><div class="controls-grid" id="assoc-stagers-controls"></div></details>
+      <details><summary>Top Preppers</summary><div class="controls-grid" id="assoc-preppers-controls"></div></details>
+    </div>
+    <div id="controls-shoutouts" data-view-controls hidden>
+      <details open><summary>Customer Shoutouts (7 Speech Bubbles)</summary><div class="controls-grid fact-grid" id="shoutoutsControls"></div></details>
+    </div>
   </div>
- </div>
-</main>
+
+  <div class="responsive-viewer">
+    <div class="container" id="titleContainer" data-view-container hidden>
+      <img id="title-bg" class="bg-image" alt="">
+      <div id="titleBanner" class="title-banner">
+        <span id="titleBannerText" class="banner-text"></span>
+      </div>
+      <div class="fact-box">
+        <div id="factTitle" class="fact-title"></div>
+        <div id="factText" class="fact-text"></div>
+      </div>
+    </div>
+
+    <div class="container" id="fulfillmentContainer" data-view-container>
+      <img id="fulfillment-bg" class="bg-image" alt="">
+      <div class="week-display"></div>
+      <div id="leftGrid" class="dashboard-grid left-side"></div>
+      <div id="rightGrid" class="dashboard-grid right-side"></div>
+    </div>
+
+    <div class="container" id="departmentContainer" data-view-container hidden>
+      <img id="department-bg" class="bg-image" alt="">
+      <div class="week-display"></div>
+      <div id="deptGrid" class="dept-grid"></div>
+    </div>
+
+    <div class="container" id="associateContainer" data-view-container hidden>
+      <img id="associate-bg" class="bg-image" alt="">
+      <div class="week-display"></div>
+      <div class="assoc-header">Top Performing Associates</div>
+      <div id="assoc-pickers" class="assoc-box box-pickers"></div>
+      <div id="assoc-dispensers" class="assoc-box box-dispensers"></div>
+      <div id="assoc-stagers" class="assoc-box box-stagers"></div>
+      <div id="assoc-preppers" class="assoc-box box-preppers"></div>
+    </div>
+
+    <div class="container" id="shoutoutsContainer" data-view-container hidden>
+      <img id="shoutouts-bg" class="bg-image" alt="">
+      <div id="shoutoutsOverlay"></div>
+    </div>
+  </div>
+
+  <div class="bottom-upload-container">
+    <input type="file" id="imageUpload" accept="image/*">
+  </div>
+
   <script>
 "use strict";
 
-const APP_VERSION = "1.3.5";
+const APP_VERSION = "1.3.4";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -1270,44 +1154,13 @@ async function loadImage(img, src, fallback = PLACEHOLDER_IMG) {
 }
 
 /** Cache-busts the static images (needed since the page itself is cached by the PWA). */
-function alternateBackdrop(key){
-  if(key==="fulfillment")return metricBackdrop();
-  const rect=(x,y,w,h,color="white")=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="24" fill="${color}"/>`;
-  const text=(x,y,size,value,color="white")=>`<text x="${x}" y="${y}" font-size="${size}" fill="${color}">${value}</text>`;
-  const spark=(x,y,size)=>`<g transform="translate(${x} ${y}) scale(${size})">${Array.from({length:6},(_,i)=>`<path fill="#ffc220" transform="rotate(${i*60} 50 50)" d="M43 7 Q43 0 50 0 Q57 0 57 7 L54 32 Q53 36 50 36 Q47 36 46 32Z"/>`).join("")}</g>`;
-  let art=rect(-40,-40,2000,1160,"#edf4ff");
-  if(key==="title"){
-    art+=rect(-40,-40,2000,1160,"#0053e2")+spark(1440,-120,5)+text(170,250,84,"Walmart")+text(157,545,180,"Welcome,")+text(157,715,180,"team!")+rect(145,773,1000,160)+rect(1240,388,620,635,"#001e60");
-  }else if(key==="associate"){
-    art+=rect(-40,-40,2000,360,"#0053e2")+text(78,90,54,"Walmart")+text(78,195,87,"Associate highlights")+rect(79,326,358,636)+rect(450,326,358,636)+rect(820,326,358,310)+rect(820,650,358,312)+rect(1210,35,660,927,"#001e60")+spark(1320,252,4.4);
-  }else if(key==="department"){
-    art+=rect(912,-40,1100,1200,"#0053e2")+text(73,88,53,"Walmart","#0053e2")+text(73,185,75,"Department metrics","#001e60")+spark(1040,171,7.4);
-    for(let i=0;i<9;i++)art+=rect(77+i%3*272,240+Math.floor(i/3)*247,262,234);
-  }else{
-    art+=rect(-40,-40,2000,251,"#0053e2")+text(78,76,52,"Walmart")+text(78,169,82,"Customer shoutouts")+spark(1540,-107,3);
-    for(const {text:t,badge:b,day} of SHOUTOUT_SLOTS){
-      art+=rect(t.left*19.2-13,t.top*10.8-14,t.width*19.2+26,t.height*10.8+95);
-      art+=rect(b.left*19.2-6,b.top*10.8,b.width*19.2+12,b.height*10.8,"#0053e2");
-      art+=text(t.left*19.2+12,b.top*10.8+45,32,day,"#001e60");
-    }
-  }
-  return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" font-family="Arial" font-weight="bold">${art}</svg>`);
-}
-
-function metricBackdrop(){
-  const cards=METRICS.map((m,i)=>{
-    const x=78+(i%3)*280,y=329+Math.floor(i/3)*210;
-    return `<rect x="${x}" y="${y}" width="268" height="194" rx="18" fill="white"/><text x="${x+134}" y="${y+32}" font-size="24" fill="#001e60" text-anchor="middle">${m.name}</text>`;
-  }).join("");
-  return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" font-family="Arial" font-weight="bold" fill="white"><rect width="1920" height="1080" fill="#eef5ff"/><rect width="1920" height="315" fill="#0053e2"/><text x="78" y="92" font-size="54">Walmart</text><text x="78" y="201" font-size="87">Fulfillment metrics</text><text x="78" y="285" font-size="37">Performance overview</text><text x="1010" y="285" font-size="37">Target goals</text><g transform="translate(1500 -45) scale(3.5)"><g fill="#ffc220"><path transform="rotate(0 50 50)" d="M43 7 Q43 0 50 0 Q57 0 57 7 L54 32 Q53 36 50 36 Q47 36 46 32Z"/><path transform="rotate(60 50 50)" d="M43 7 Q43 0 50 0 Q57 0 57 7 L54 32 Q53 36 50 36 Q47 36 46 32Z"/><path transform="rotate(120 50 50)" d="M43 7 Q43 0 50 0 Q57 0 57 7 L54 32 Q53 36 50 36 Q47 36 46 32Z"/><path transform="rotate(180 50 50)" d="M43 7 Q43 0 50 0 Q57 0 57 7 L54 32 Q53 36 50 36 Q47 36 46 32Z"/><path transform="rotate(240 50 50)" d="M43 7 Q43 0 50 0 Q57 0 57 7 L54 32 Q53 36 50 36 Q47 36 46 32Z"/><path transform="rotate(300 50 50)" d="M43 7 Q43 0 50 0 Q57 0 57 7 L54 32 Q53 36 50 36 Q47 36 46 32Z"/></g></g>${cards}<g transform="translate(934 0)">${cards}</g></svg>`);
-}
 function loadStaticImages() {
   const t = Date.now();
   const bust = src => `${src}?v=${APP_VERSION}&t=${t}`;
   loadImage($("toolbar-logo"), bust("555.jpg"), LOGO_PLACEHOLDER_IMG);
   Object.entries(VIEWS).forEach(([key, v]) => {
     const imgPath = key === "title" ? state.title.bg : (key === "shoutouts" ? state.shoutoutsBg : v.img);
-    loadImage($(v.bg), bust(imgPath), alternateBackdrop(key));
+    loadImage($(v.bg), bust(imgPath), PLACEHOLDER_IMG);
   });
 }
 
@@ -1453,7 +1306,7 @@ function initTitleControls() {
     bgSel.value = randomBg;
 
     VIEWS.title.img = state.title.bg;
-    loadImage($("title-bg"), `${state.title.bg}?v=${APP_VERSION}&t=${Date.now()}`, alternateBackdrop("title"));
+    loadImage($("title-bg"), `${state.title.bg}?v=${APP_VERSION}&t=${Date.now()}`, PLACEHOLDER_IMG);
     renderTitle(); // Re-render to update the banner color
   });
 
@@ -1461,7 +1314,7 @@ function initTitleControls() {
     state.dirty = true;
     state.title.bg = bgSel.value;
     VIEWS.title.img = state.title.bg;
-    loadImage($("title-bg"), `${state.title.bg}?v=${APP_VERSION}&t=${Date.now()}`, alternateBackdrop("title"));
+    loadImage($("title-bg"), `${state.title.bg}?v=${APP_VERSION}&t=${Date.now()}`, PLACEHOLDER_IMG);
   });
 
   const storeInput = $("title-store-input");
@@ -1541,14 +1394,14 @@ function initShoutoutsControls() {
     bgSel.value = randomBg;
 
     VIEWS.shoutouts.img = state.shoutoutsBg;
-    loadImage($("shoutouts-bg"), `${state.shoutoutsBg}?v=${APP_VERSION}&t=${Date.now()}`, alternateBackdrop("shoutouts"));
+    loadImage($("shoutouts-bg"), `${state.shoutoutsBg}?v=${APP_VERSION}&t=${Date.now()}`, PLACEHOLDER_IMG);
   });
 
   bgSel.addEventListener("change", () => {
     state.dirty = true;
     state.shoutoutsBg = bgSel.value;
     VIEWS.shoutouts.img = state.shoutoutsBg;
-    loadImage($("shoutouts-bg"), `${state.shoutoutsBg}?v=${APP_VERSION}&t=${Date.now()}`, alternateBackdrop("shoutouts"));
+    loadImage($("shoutouts-bg"), `${state.shoutoutsBg}?v=${APP_VERSION}&t=${Date.now()}`, PLACEHOLDER_IMG);
   });
 
   state.shoutouts.forEach((item, i) => {
@@ -2098,7 +1951,6 @@ async function renderSlideCanvas(view) {
       onclone: clonedDoc => {
         const clonedEl = clonedDoc.getElementById(VIEWS[view].container);
         if (clonedEl) {
-          clonedDoc.body.appendChild(clonedEl);
           clonedEl.style.width = `${width}px`;
           clonedEl.style.height = `${height}px`;
           clonedEl.style.maxWidth = "none";
@@ -2236,8 +2088,6 @@ function updateSlideshowUI() {
   const rawRoom = normalizeRoomCode($("slideshowRoomInput").value);
   const room = rawRoom || DEFAULT_ROOM_CODE;
   const pill = $("slideshowPill");
-  $("currentRoom").textContent=room || "Choose room";
-  $("smNav1").href="display.html?mode=manage&room="+encodeURIComponent(room);
   const dispLink = $("openDisplayLink");
   const kioskLink = $("openKioskLink");
   const discBtn = $("disconnectSlideshowBtn");
@@ -2887,49 +2737,6 @@ function initPWA() {
 
 /* ---------------- Init ---------------- */
 
-const film=document.querySelector(".sm-library");
-function drawFilm(){
-  for(const button of film.children){
-    const key=button.dataset.slide;
-    const miniature=$(VIEWS[key].container).cloneNode(true);
-    miniature.removeAttribute("data-view-container");
-    miniature.hidden=false;
-    miniature.removeAttribute("style");
-    miniature.removeAttribute("id");
-    miniature.querySelectorAll("[id]").forEach(el=>el.removeAttribute("id"));
-    miniature.querySelectorAll(".week-display").forEach(el=>el.remove());
-    button.firstElementChild.replaceChildren(miniature);
-    button.setAttribute("aria-pressed",String(key===currentView()));
-  }
-}
-function initStudio(){
-  $("smNav0").onclick=e=>{e.preventDefault();window.scrollTo({top:0,behavior:"smooth"})};
-  const panel=document.querySelector(".sm-preview");
-  function zoom(){
-    const large=panel.classList.toggle("zoom");
-    $("expandView").setAttribute("aria-label",large?"Close preview":"Expand preview");
-    $("expandView").innerHTML=large?"Close preview ×":expandIcon;
-    document.body.style.overflow=large?"hidden":"";
-    updateContainerFonts();
-  }
-  const expandIcon=$("expandView").innerHTML;
-  $("expandView").onclick=$("seeSlide").onclick=zoom;
-  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&panel.classList.contains("zoom"))zoom()});
-  $("chooseRoom").onclick=()=>{
-    $("slideshowDetails").open=true;
-    $("slideshowRoomInput").focus();
-    $("slideshowDetails").scrollIntoView({block:"center"});
-  };
-  for(const button of film.children)button.onclick=()=>{
-    $("viewSelect").value=button.dataset.slide;
-    toggleView();
-  };
-  let pending;
-  const schedule=()=>{clearTimeout(pending);pending=setTimeout(drawFilm,100)};
-  new MutationObserver(schedule).observe(document.querySelector(".responsive-viewer"),{childList:true,subtree:true,attributes:true,attributeFilter:["src","hidden"]});
-  drawFilm();
-}
-
 function init() {
   loadStaticImages();
   initControls();
@@ -2979,7 +2786,6 @@ function init() {
     }
   });
 
-  initStudio();
   initSlideshowControls();
   initPWA();
   initCalendar();
