@@ -649,9 +649,18 @@
     #roomTools .modal-head{flex-wrap:wrap}
     body.kiosk-mode #alertStop{display:none}
     #alertStop{justify-self:center}
+  
+    body.trusted #adminGateForm, body.trusted #adminGateModal .modal-head,
+    body.trusted #adminGateModal .helper-text, body.trusted #exitKioskBtn,
+    body.trusted #welcomeQrBox,body.trusted #cornerQr,body.trusted .welcome-actions,
+    body.trusted #welcomeCard p,body.trusted .topbar,body.trusted .controlbar {display:none!important}
+    body.room-locked > :not(#adminGateModal){display:none!important}
+    body.room-locked #adminGateModal{background:#001e3c}
+    body.room-locked #adminGateModal .modal{overflow:auto}
   </style>
 </head>
-<body>
+<body class="room-locked">
+  <script>if(new URLSearchParams(location.search).get("trusted")==="1")document.body.classList.add("trusted");</script>
   <div id="toast" role="alert"></div>
 
   <button id="restoreFullscreenBtn" class="fullscreen-restore-btn" type="button" hidden>Tap to restore fullscreen</button>
@@ -803,22 +812,30 @@
         </label>
         <div class="modal-row" style="margin-top:12px;">
           <button id="savePassBtn" type="button" class="btn-primary">Save Admin Password</button>
-          <button id="lockAdminBtn" type="button" class="btn-danger" hidden>Lock Admin</button>
+          <button id="lockAdminBtn" type="button" class="btn-danger" hidden>Lock Display</button>
         </div>
       </div>
     </div>
   </div>
 
   <!-- Admin Password Gate Modal -->
-  <div id="adminGateModal" class="modal-overlay" hidden>
+  <div id="adminGateModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Sign in to slideshow">
     <div class="modal">
       <div class="modal-head">
         <h2>Connect to Slideshow Room</h2>
-        <button type="button" data-close-modal="adminGateModal">Display Only</button>
       </div>
       <div class="helper-text">
-        Enter the Admin Password for room <strong id="gateRoomLabel">Not selected</strong> to upload or delete slides.
+        Enter your room code and admin password to view the slideshow. An internet connection is required to sign in.
       </div>
+      <form id="pairTV" hidden autocomplete="off" onsubmit="return false">
+        <h2>Trusted kiosk</h2>
+        <p>Display only · Room <strong id="pairRoom"></strong></p>
+        <div class="field"><label for="tvCode">One-time code from Master Admin</label>
+          <input id="tvCode" required maxlength="24" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        </div>
+        <p id="tvMessage" role="status">Checking device access…</p>
+        <button type="submit" class="btn-primary" id="pairTVBtn" disabled>Pair this TV</button>
+      </form>
       <form id="adminGateForm" method="post" autocomplete="on" onsubmit="return false" style="display:flex; flex-direction:column; gap:12px;">
         <div class="field">
           <label for="gateRoomInput">Slideshow Room Code</label>
@@ -835,7 +852,6 @@
         <div id="gateError" class="helper-text" style="color:#fca5a5;" hidden></div>
         <div class="modal-row">
           <button type="submit" id="gateSubmitBtn" class="btn-primary">Connect</button>
-          <button type="button" data-close-modal="adminGateModal">Switch to Display Only</button>
         </div>
       </form>
     </div>
@@ -939,7 +955,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.26";
+    const APP_VERSION = "1.2.28";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1028,7 +1044,9 @@ async function signIntoRoom(room,password,remember){
     const _paramRoom = normalizeRoomCode(_initParams.get("room") || "");
     let _storedRoom = "";
     try { if (localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_login_v3") === "1") _storedRoom = normalizeRoomCode(localStorage.getItem("sm_slideshow_room") || ""); } catch {}
-    const ROOM_CODE = _paramRoom || _storedRoom || tabRoom() || DEFAULT_ROOM_CODE;
+    const trusted=_initParams.get("trusted")==="1";
+    const ROOM_CODE = trusted?_paramRoom:(_paramRoom || _storedRoom || tabRoom() || DEFAULT_ROOM_CODE);
+    document.body.classList.toggle("trusted",trusted);
     
 
     // Clean up any legacy client-side password hashes from localStorage/sessionStorage
@@ -1424,13 +1442,11 @@ async function signIntoRoom(room,password,remember){
     async function clearAdminSession() {
       try {
         await httpsCallable(functions,"lockRoom")({roomCode:ROOM_CODE});
-        commitLogin("",false);
-        if(firebaseApp.name==="room-remember-v3"){ await auth.signOut(); location.reload(); }
-        $("gateRememberCheck").checked=false;
       }catch{showToast("Could not confirm lock. Please retry.","err");return false;}
-      state.adminUnlocked=false;
+      document.body.classList.add("room-locked");
+      try{commitLogin("",false);}catch{}
       broadcastRoomAuth(ROOM_CODE,false);
-      updateAdminUI();
+      lockDisplay();
     }
 
     function updateAdminUI() {
@@ -1929,6 +1945,7 @@ async function signIntoRoom(room,password,remember){
     }
 
     function exitKiosk() {
+      if(trusted)return;
       state.kiosk = false;
       persistKiosk(false);
       document.body.classList.remove("kiosk-mode", "kiosk-idle");
@@ -1954,6 +1971,7 @@ async function signIntoRoom(room,password,remember){
       $(id).hidden = false;
     }
     function closeModal(id) {
+      if(id==="adminGateModal" && !displayAuthorized)return;
       $(id).hidden = true;
       if(id==="roomTools"){
         stopMonitoring();
@@ -2347,35 +2365,79 @@ async function signIntoRoom(room,password,remember){
     }
     $("alertStop").onclick=()=>sendSignal("notice",{until:0,message:""});
     $("roomSettings").onclick=()=>{closeModal("roomTools");openModal("adminQrModal")};
-    function attachRoomListeners() {
-      if (!ROOM_CODE || !db || !state.uid) return;
-      if (sessionUnsub) { try { sessionUnsub(); } catch {} sessionUnsub = null; }
-      if (photosUnsub) { try { photosUnsub(); } catch {} photosUnsub = null; }
-
-      const generation = ++listenerGeneration;
-      setConn("Syncing slides…", "warn");
-
-      // Listen to our own server-minted adminSessions/{uid} document
-      const sessRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "adminSessions", state.uid);
-      sessionUnsub = onSnapshot(sessRef, snap => {
-        const data = snap.exists() ? snap.data() : null;
-        clearTimeout(expiryTimer);
-        if(data?.expiresAt>Date.now()){
-          function checkExpiry(){
-            const left=data.expiresAt-Date.now();
-            if(left>0){expiryTimer=setTimeout(checkExpiry,Math.min(left,86400000));return}
-            state.adminUnlocked=false;
-            updateAdminUI();
-          }
-          checkExpiry();
+    let displayAuthorized=false, validUntil=0, closing=false;
+    let renewAt=Infinity, retryRenewAt=0, renewing=false;
+    async function renewTV(){
+      if(!trusted || !displayAuthorized || closing || renewing || !navigator.onLine ||
+          Date.now()<Math.max(renewAt,retryRenewAt))return;
+      renewing=true;
+      retryRenewAt=Date.now()+15*60000;
+      try{
+        await httpsCallable(functions,"manageTrustedKiosk")({action:"renew",roomCode:ROOM_CODE});
+      }catch(e){
+        if(e.code==="functions/permission-denied")lockDisplay();
+      }finally{renewing=false}
+    }
+    function lockDisplay(){
+      document.body.classList.add("room-locked");
+      state.adminUnlocked=false;
+      if(!displayAuthorized || closing)return;
+      closing=true;
+      displayAuthorized=false;
+      clearTimeout(expiryTimer);
+      listenerGeneration++;
+      photosUnsub?.();
+      sessionUnsub?.();
+      location.reload();
+    }
+    function checkExpiry(){
+      clearTimeout(expiryTimer);
+      const left=validUntil-Date.now();
+      if(left<=0){lockDisplay();return;}
+      expiryTimer=setTimeout(checkExpiry,Math.min(left,86400000));
+    }
+    function attachRoomListeners(){
+      if(closing || !ROOM_CODE || !state.uid || !db)return;
+      if(displayAuthorized && Date.now()>=validUntil){lockDisplay();return;}
+      sessionUnsub?.();
+      const generation=++listenerGeneration;
+      const ref=doc(db,"artifacts",APP_ID,"public","data","rooms",ROOM_CODE,trusted?"trustedKiosks":"adminSessions",state.uid);
+      sessionUnsub=onSnapshot(ref,{includeMetadataChanges:true},snap=>{
+        if(closing || generation!==listenerGeneration || snap.metadata.fromCache || snap.metadata.hasPendingWrites)return;
+        const end=snap.exists()?snap.data().expiresAt:0;
+        if(!Number.isFinite(end)||end<=Date.now()||auth.currentUser?.uid!==state.uid){
+          if(trusted)$("tvMessage").textContent="Enter a new code to authorize this display.";
+          lockDisplay();return;
         }
-        state.adminUnlocked = Boolean(data && (data.expiresAt || 0) > Date.now());
-        if (state.adminUnlocked) { state.roomExists = true; closeModal("adminGateModal"); }
+        if(trusted)renewAt=snap.data().renewAt;
+        validUntil=end;
+        checkExpiry();
+        state.roomExists=true;state.adminUnlocked=!trusted;
+        const first=!displayAuthorized;
+        displayAuthorized=true;
+        closeModal("adminGateModal");
+        $("gatePassInput").value="";
         updateAdminUI();
-      }, err => {
-        console.warn("adminSessions listener note:", err);
+        document.body.classList.remove("room-locked");
+        if(first){
+          startPlayback();
+          startSignals();
+          if(trusted || new URLSearchParams(location.search).get("kiosk")==="1") enterKiosk(false);
+        }
+        if(trusted)renewTV();
+        if(first || photoGeneration!==generation)startPhotos(generation);
+      },err=>{
+        if(generation!==listenerGeneration)return;
+        if(trusted)$("tvMessage").textContent="Could not verify this TV. Check the room link or request a new code.";
+        lockDisplay();
+        if(!closing && err.code!=="permission-denied")scheduleFirebaseReconnect();
       });
-
+    }
+    let photoGeneration=0;
+    function startPhotos(generation){
+      photoGeneration=generation;
+      photosUnsub?.();
+      setConn("Syncing slides…","warn");
       // Listen to photos in active room
       const photosCol = collection(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "photos");
       photosUnsub = onSnapshot(photosCol, { includeMetadataChanges: true }, snap => {
@@ -2461,7 +2523,10 @@ async function signIntoRoom(room,password,remember){
       clearTimeout(fbRetryTimer);
       try {
         if (!firebaseApp) {
-          ({app:firebaseApp,auth}=roomClient(rememberedLogin()));
+          if(trusted){
+            firebaseApp=initializeApp(FIREBASE_CONFIG,"trusted-tv-v1");
+            auth=initializeAuth(firebaseApp,{persistence:browserLocalPersistence});
+          }else ({app:firebaseApp,auth}=roomClient(rememberedLogin()));
           db = getFirestore(firebaseApp);
           storage = getStorage(firebaseApp);
           functions = getFunctions(firebaseApp);
@@ -2479,21 +2544,14 @@ async function signIntoRoom(room,password,remember){
           state.uid = auth.currentUser.uid;
         }
 
+        if(trusted){
+          $("pairTVBtn").disabled=!ROOM_CODE;
+          $("tvMessage").textContent=ROOM_CODE?"Checking device access…":"Open the TV link from Master Admin.";
+        }
         if (!ROOM_CODE) { setConn("Enter Room Code", "warn"); return; }
-        startSignals();
-        // Verify room existence in parallel (never block live slide sync on Cloud Function cold start)
-        httpsCallable(functions, "checkRoomStatus")({ roomCode: ROOM_CODE })
-          .then(statusRes => {
-            state.roomExists = Boolean(statusRes.data && statusRes.data.exists);
-            if (statusRes.data?.unlocked) { state.adminUnlocked = true; closeModal("adminGateModal"); }
-            updateAdminUI();
-          })
-          .catch(err => {
-            console.warn("checkRoomStatus error:", err);
-          });
-
         attachRoomListeners();
       } catch (err) {
+        if(trusted)$("tvMessage").textContent="Waiting for a connection. Retrying automatically…";
         console.error("Firebase init failed:", err);
         const detail = [err.code, err.message].filter(Boolean).join(": ") || "Unknown error";
         setConn(`Reconnecting (${err.code || "net"})…`, "err");
@@ -2517,6 +2575,27 @@ async function signIntoRoom(room,password,remember){
     }
 
     function initUI() {
+      if(trusted){
+        $("pairTV").hidden=false;
+        $("pairRoom").textContent=ROOM_CODE;
+        $("pairTV").onsubmit=async e=>{
+          e.preventDefault();
+          if(!state.uid || !ROOM_CODE || $("pairTVBtn").disabled)return;
+          const code=$("tvCode").value.toUpperCase().replace(/[-\s]/g,"");
+          if(!/^[0-9A-F]{16}$/.test(code)){
+            $("tvMessage").textContent="Enter all 16 characters.";return;
+          }
+          $("pairTVBtn").disabled=true;
+          $("tvMessage").textContent="Pairing…";
+          try{
+            await httpsCallable(functions,"manageTrustedKiosk")({action:"pair",roomCode:ROOM_CODE,code});
+            $("tvCode").value="";
+            if(!displayAuthorized)attachRoomListeners();
+          }catch(e){
+            $("tvMessage").textContent=e.code==="functions/permission-denied"?"Invalid or expired code. Request another code.":"Could not pair. Check the connection and try again.";
+          }finally{$("pairTVBtn").disabled=false}
+        };
+      }
       document.title = ROOM_CODE ? `${ROOM_CODE} Live Slideshow` : "OPD Live Slideshow";
       ["activeRoomLabel", "welcomeRoomLabel", "drawerRoomLabel", "modalRoomLabel", "qrRoomLabel", "gateRoomLabel", "uploadRoomLabel"].forEach(id => {
         const el = $(id);
@@ -2526,8 +2605,7 @@ async function signIntoRoom(room,password,remember){
 
       // Normalize URL to active room and remove one-time ?auth= token
       const params = new URLSearchParams(location.search);
-      const wantKiosk = params.get("kiosk") === "1";
-      const wantAdmin = params.get("mode") === "admin";
+
       if (ROOM_CODE && params.get("room") !== ROOM_CODE) {
         params.set("room", ROOM_CODE);
         history.replaceState(null, "", `${location.pathname}?${params.toString()}`);
@@ -2680,7 +2758,7 @@ async function signIntoRoom(room,password,remember){
       $("lockAdminBtn").addEventListener("click", async () => {
         if(await clearAdminSession()===false)return;
         closeModal("adminQrModal");
-        showToast("Admin locked.");
+        showToast("Display locked.");
       });
 
       // Same room credentials and server-side unlock flow as Slide Metrics.
@@ -2696,13 +2774,14 @@ async function signIntoRoom(room,password,remember){
       window.addEventListener("storage", e => {
         if (["sm_slideshow_remember", "sm_slideshow_room", "sm_room_login_v3"].includes(e.key)) {
           try {
-            if(e.key==="sm_room_login_v3" && firebaseApp && (firebaseApp.name==="room-remember-v3")!==rememberedLogin()){location.reload();return;}
+            if(!trusted && e.key==="sm_room_login_v3" && firebaseApp && (firebaseApp.name==="room-remember-v3")!==rememberedLogin()){location.reload();return;}
             $("gateRememberCheck").checked = localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_login_v3") === "1";
           } catch {}
         }
       });
       $("adminGateForm").addEventListener("submit", async e => {
         e.preventDefault();
+        if(trusted)return;
         const errEl = $("gateError");
         errEl.hidden = true;
         const room = normalizeRoomCode($("gateRoomInput").value);
@@ -2712,6 +2791,7 @@ async function signIntoRoom(room,password,remember){
         submitBtn.disabled = true;
         submitBtn.textContent = "Connecting...";
         try {
+          if (!navigator.onLine) throw new Error("Connect to the internet to verify your room.");
           if (!functions || !state.uid) throw new Error("Still connecting to Firebase. Try again.");
           $("gateRememberCheck").disabled=true;
           const remember=$("gateRememberCheck").checked;
@@ -2719,13 +2799,8 @@ async function signIntoRoom(room,password,remember){
           if (!res.data?.ok) throw new Error("Could not connect. Check your Room Code and Admin Password.");
           $("gatePassInput").value = "";
           broadcastRoomAuth(room, true);
-          if (room !== ROOM_CODE || auth!==roomClient(remember).auth) { switchToRoom(room); return; }
-          state.roomExists = true;
-          state.adminUnlocked = true;
-          updateAdminUI();
-          closeModal("adminGateModal");
-          openModal("uploadModal");
-          showToast(`Connected to Room ${room}!`, "ok");
+          if(room!==ROOM_CODE || auth!==roomClient(remember).auth){switchToRoom(room);return;}
+          if(!displayAuthorized)attachRoomListeners();
         } catch (err) {
           const code = err.code || "";
           const raw = err.message || "";
@@ -2756,12 +2831,8 @@ async function signIntoRoom(room,password,remember){
       if (!ROOM_CODE) {
         setConn("Enter Room Code", "warn");
         $("welcomeQrBox").hidden = true;
-        openModal("adminGateModal");
-      } else if (wantKiosk) {
-        enterKiosk(false);
-      } else if (wantAdmin && !isAdminUnlocked()) {
-        openModal("adminGateModal");
       }
+      openModal("adminGateModal");
     }
 
     async function checkForUpdates() {
@@ -2785,21 +2856,8 @@ async function signIntoRoom(room,password,remember){
       } finally { updateCheckRunning = false; }
     }
 
-    async function syncRoomSessionFromPeer(msg) {
-      if (!msg || normalizeRoomCode(msg.roomCode) !== ROOM_CODE) return;
-      if (!msg.unlocked) {
-        state.adminUnlocked = false;
-        updateAdminUI();
-        return;
-      }
-      if (functions) {
-        try {
-          const statusRes = await httpsCallable(functions, "checkRoomStatus")({ roomCode: ROOM_CODE });
-          state.roomExists = Boolean(statusRes.data && statusRes.data.exists);
-          state.adminUnlocked = Boolean(statusRes.data && statusRes.data.unlocked);
-          updateAdminUI();
-        } catch {}
-      }
+    function syncRoomSessionFromPeer(msg){
+      if(!trusted && msg && normalizeRoomCode(msg.roomCode)===ROOM_CODE)attachRoomListeners();
     }
 
     if (authChannel) {
@@ -2812,7 +2870,7 @@ async function signIntoRoom(room,password,remember){
     });
 
     async function kioskWatchdog() {
-      if (!ROOM_CODE || !state.kiosk || document.visibilityState !== "visible") return;
+      if (!displayAuthorized || !ROOM_CODE || !state.kiosk || document.visibilityState !== "visible") return;
       requestWakeLock();
       updateFullscreenUI();
       if (state.playing && (state.photos.length > 1 || !lastGoodUrl) && Date.now() - lastRenderAt > Math.max(90000, state.durationMs + 45000)) {
@@ -2841,11 +2899,13 @@ async function signIntoRoom(room,password,remember){
 
     function bootDisplay() {
       initUI();
-      startPlayback();
+      window.addEventListener("pagehide",()=>document.body.classList.add("room-locked"));
+      window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
       initFirebase();
       checkForUpdates();
       setInterval(checkForUpdates, 2 * 60 * 1000);
       setInterval(kioskWatchdog, 30000);
+      if(trusted)setInterval(renewTV,60000);
       window.addEventListener("offline", () => setConn("Offline (Cached)", "warn"));
       window.addEventListener("online", () => {
         if (!state.uid) initFirebase();

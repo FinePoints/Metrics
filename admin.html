@@ -603,6 +603,14 @@
 
         <section id="controlDeck">
           <div class="tools"><h3>Live displays</h3><small>Check-in every 40 seconds · Offline after 100 seconds · Removed after 30 minutes offline</small></div>
+          <details><summary>Trusted kiosks · Display only</summary>
+            <p class="helper-text">On the TV, open this link in a dedicated browser profile. Set it as the startup page.</p>
+            <a id="tvLink" class="helper-text" style="overflow-wrap:anywhere;color:#88cdff" target="_blank" rel="noopener"></a>
+            <div class="tools"><button id="issueTV" class="btn-primary" type="button">Generate pairing code</button>
+              <output id="pairOutput" style="font-weight:bold;letter-spacing:1px"></output></div>
+            <small>One use within 10 minutes. A new code replaces the previous unused code. Each online TV renews daily.</small>
+            <div id="pairedTVs"></div>
+          </details>
           <div id="devices" class="helper-text"></div>
           <div class="tools" id="remote">
             <select id="target" aria-label="Target display"><option value="*">All displays</option></select>
@@ -719,7 +727,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.1.9";
+    const APP_VERSION = "1.1.10";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -1197,11 +1205,27 @@ const SHOUTOUT_THEMES = {
       monitors.splice(0).forEach(fn=>fn());
       clearInterval(screenTimer);
       screens=[];
+      $("pairOutput").textContent="";
+      $("tvLink").textContent="";
+      $("pairedTVs").replaceChildren();
       $("devices").replaceChildren();
       $("noticeState").textContent="";
       $("noticeText").value="";
       $("target").replaceChildren(new Option("All displays","*"));
     }
+    let codeTimer;
+    $("issueTV").onclick=async()=>{
+      const roomCode=state.selectedRoom;
+      $("issueTV").disabled=true;
+      try {
+        const {data}=await httpsCallable(functions,"manageTrustedKiosk")({action:"issue",roomCode});
+        if(state.selectedRoom!==roomCode || !$("tvLink").textContent)return;
+        clearTimeout(codeTimer);
+        $("pairOutput").textContent=data.code.match(/.{4}/g).join("-");
+        codeTimer=setTimeout(()=>$("pairOutput").textContent="",600000);
+      }catch(e){showToast(e.message,"err")}
+      finally{$("issueTV").disabled=false}
+    };
     function monitor(code){
       stopMonitoring();
       function draw(){
@@ -1232,6 +1256,29 @@ const SHOUTOUT_THEMES = {
           $("target").value="";
         }else $("target").value=selected;
       }
+      const link=new URL("display.html",location.href);
+      link.searchParams.set("room",code);
+      link.searchParams.set("trusted","1");
+      $("tvLink").textContent=$("tvLink").href=link.href;
+      monitors.push(onSnapshot(collection(db,...roomPath(code),"trustedKiosks"),snap=>{
+        const list=$("pairedTVs");
+        list.replaceChildren();
+        for(const tv of snap.docs){
+          const line=document.createElement("div"),btn=document.createElement("button");
+          const label="TV "+tv.id.slice(-6);
+          line.className="tools";
+          btn.type="button";btn.className="btn-danger";btn.textContent="Revoke";
+          btn.onclick=async()=>{
+            if(!confirm("Revoke "+label+" in "+code+"? This TV will need a new code."))return;
+            try{await httpsCallable(functions,"manageTrustedKiosk")({action:"revoke",roomCode:code,deviceId:tv.id})}
+            catch(e){showToast(e.message,"err")}
+          };
+          const end=tv.data().expiresAt;
+          line.append(label+" · "+(end>Date.now()?"Valid until "+new Date(end).toLocaleString():"Expired"),btn);
+          list.append(line);
+        }
+        if(!snap.docs.length)list.textContent="No paired TVs.";
+      },()=>$("pairedTVs").textContent="Unable to load trusted TVs. Check your master session and rules."));
       const error=e=>showToast("Display controls unavailable. Check Firestore rules. "+e.code,"err");
       monitors.push(onSnapshot(collection(db,...roomPath(code),"screens"),s=>{
         screens=s.docs.map(d=>({...d.data(),id:d.id})).filter(x=>x.seen?.toMillis).sort((a,b)=>b.seen-a.seen);
