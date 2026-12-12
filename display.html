@@ -827,7 +827,7 @@
         </div>
         <label class="toggle-chip" style="align-self:flex-start;">
           <input type="checkbox" id="gateRememberCheck">
-          Remember Room Code on this device
+          Remember me for 30 days on this device
         </label>
         <div id="gateError" class="helper-text" style="color:#fca5a5;" hidden></div>
         <div class="modal-row">
@@ -922,7 +922,7 @@
   <script type="module">
     window.__opdDisplayBooted = true;
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { initializeAuth, browserLocalPersistence, browserSessionPersistence, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import {
       getFirestore, runTransaction, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
       collection, onSnapshot, serverTimestamp, writeBatch, getDocsFromServer, query, limit
@@ -936,7 +936,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.21";
+    const APP_VERSION = "1.2.23";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -946,11 +946,56 @@
       return String(raw || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
     }
 
+
+function rememberedLogin(){
+  try {return localStorage.getItem("sm_room_login_v3")==="1" && localStorage.getItem("sm_slideshow_remember")==="1";}
+  catch{return false;}
+}
+function tabRoom(){
+  try{return normalizeRoomCode(sessionStorage.getItem("sm_tab_room_v3"));}catch{return "";}
+}
+function commitLogin(room,remember){
+  localStorage.removeItem("opdslide_last_room");
+  localStorage.removeItem("sm_slideshow_pass");
+  if(remember){
+    sessionStorage.removeItem("sm_tab_room_v3");
+    localStorage.setItem("sm_slideshow_room",room);
+  }else{
+    localStorage.removeItem("sm_slideshow_room");
+    if(room)sessionStorage.setItem("sm_tab_room_v3",room);
+    else sessionStorage.removeItem("sm_tab_room_v3");
+  }
+  localStorage.setItem("sm_slideshow_remember",remember?"1":"0");
+  localStorage.setItem("sm_room_login_v3",remember?"1":"0");
+}
+const roomClients=new Map();
+function roomClient(remember){
+  if(!roomClients.has(remember)){
+    const app=initializeApp(FIREBASE_CONFIG,remember?"room-remember-v3":"room-tab-v3");
+    const auth=initializeAuth(app,{persistence:remember?browserLocalPersistence:browserSessionPersistence});
+    roomClients.set(remember,{app,auth});
+  }
+  return roomClients.get(remember);
+}
+async function signIntoRoom(room,password,remember){
+  const {app,auth}=roomClient(remember);
+  await auth.authStateReady();
+  if(!auth.currentUser)await signInAnonymously(auth);
+  const res=await httpsCallable(getFunctions(app),"unlockRoom")({roomCode:room,password});
+  if(!res.data?.ok)throw new Error("Room authentication failed.");
+  if(remember!==rememberedLogin()){
+    const previous=roomClient(!remember).auth;
+    await previous.authStateReady();
+    if(previous.currentUser) await previous.signOut();
+  }
+  commitLogin(room,remember);
+  return res;
+}
     const _initParams = new URLSearchParams(location.search);
     const _paramRoom = normalizeRoomCode(_initParams.get("room") || "");
     let _storedRoom = "";
-    try { if (localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_manual_v2") === "1") _storedRoom = normalizeRoomCode(localStorage.getItem("sm_slideshow_room") || ""); } catch {}
-    const ROOM_CODE = _paramRoom || _storedRoom || DEFAULT_ROOM_CODE;
+    try { if (localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_login_v3") === "1") _storedRoom = normalizeRoomCode(localStorage.getItem("sm_slideshow_room") || ""); } catch {}
+    const ROOM_CODE = _paramRoom || _storedRoom || tabRoom() || DEFAULT_ROOM_CODE;
     
 
     // Clean up any legacy client-side password hashes from localStorage/sessionStorage
@@ -1343,13 +1388,14 @@
     }
 
     async function clearAdminSession() {
-      state.adminUnlocked = false;
-      broadcastRoomAuth(ROOM_CODE, false);
-      if (functions) {
-        try {
-          await httpsCallable(functions, "lockRoom")({ roomCode: ROOM_CODE });
-        } catch {}
-      }
+      try {
+        await httpsCallable(functions,"lockRoom")({roomCode:ROOM_CODE});
+        commitLogin("",false);
+        if(firebaseApp.name==="room-remember-v3"){ await auth.signOut(); location.reload(); }
+        $("gateRememberCheck").checked=false;
+      }catch{showToast("Could not confirm lock. Please retry.","err");return false;}
+      state.adminUnlocked=false;
+      broadcastRoomAuth(ROOM_CODE,false);
       updateAdminUI();
     }
 
@@ -1863,7 +1909,7 @@
       if (id === "adminGateModal") {
         $("gateRoomInput").value = ROOM_CODE;
         try {
-          $("gateRememberCheck").checked = localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_manual_v2") === "1";
+          $("gateRememberCheck").checked = localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_login_v3") === "1";
           if (!ROOM_CODE && $("gateRememberCheck").checked) $("gateRoomInput").value = normalizeRoomCode(localStorage.getItem("sm_slideshow_room") || "");
         } catch {}
         $("gatePassInput").value = "";
@@ -2279,7 +2325,13 @@
         const data = snap.exists() ? snap.data() : null;
         clearTimeout(expiryTimer);
         if(data?.expiresAt>Date.now()){
-          expiryTimer=setTimeout(()=>{state.adminUnlocked=false;updateAdminUI()},data.expiresAt-Date.now());
+          function checkExpiry(){
+            const left=data.expiresAt-Date.now();
+            if(left>0){expiryTimer=setTimeout(checkExpiry,Math.min(left,86400000));return}
+            state.adminUnlocked=false;
+            updateAdminUI();
+          }
+          checkExpiry();
         }
         state.adminUnlocked = Boolean(data && (data.expiresAt || 0) > Date.now());
         if (state.adminUnlocked) { state.roomExists = true; closeModal("adminGateModal"); }
@@ -2373,8 +2425,7 @@
       clearTimeout(fbRetryTimer);
       try {
         if (!firebaseApp) {
-          firebaseApp = initializeApp(FIREBASE_CONFIG);
-          auth = getAuth(firebaseApp);
+          ({app:firebaseApp,auth}=roomClient(rememberedLogin()));
           db = getFirestore(firebaseApp);
           storage = getStorage(firebaseApp);
           functions = getFunctions(firebaseApp);
@@ -2423,26 +2474,10 @@
       if (!clean || clean.length < 2) {
         return showToast("Room code must be at least 2 characters.", "err");
       }
-      try {
-        localStorage.setItem(LAST_ROOM_KEY, clean);
-        if (localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_manual_v2") === "1") localStorage.setItem("sm_slideshow_room", clean);
-      } catch {}
       const params = new URLSearchParams(location.search);
       params.set("room", clean);
       params.delete("auth");
       location.href = `${location.pathname}?${params.toString()}`;
-    }
-
-    function saveGateRoomPreference() {
-      const room = normalizeRoomCode($("gateRoomInput").value);
-      const remember = $("gateRememberCheck").checked;
-      try {
-        localStorage.setItem("sm_room_manual_v2", "1");
-        localStorage.setItem("sm_slideshow_remember", remember ? "1" : "0");
-        if (remember && room) localStorage.setItem("sm_slideshow_room", room);
-        else localStorage.removeItem("sm_slideshow_room");
-        localStorage.removeItem("sm_slideshow_pass");
-      } catch {}
     }
 
     function initUI() {
@@ -2594,13 +2629,13 @@
       });
 
       $("lockAdminBtn").addEventListener("click", async () => {
-        await clearAdminSession();
+        if(await clearAdminSession()===false)return;
         closeModal("adminQrModal");
         showToast("Admin locked.");
       });
 
       // Same room credentials and server-side unlock flow as Slide Metrics.
-      try { $("gateRememberCheck").checked = localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_manual_v2") === "1"; } catch {}
+      try { $("gateRememberCheck").checked = localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_login_v3") === "1"; } catch {}
       $("gateTogglePass").addEventListener("click", () => {
         const input = $("gatePassInput");
         input.type = input.type === "password" ? "text" : "password";
@@ -2608,13 +2643,12 @@
       });
       $("gateRoomInput").addEventListener("input", e => {
         e.target.value = normalizeRoomCode(e.target.value);
-        if ($("gateRememberCheck").checked) saveGateRoomPreference();
       });
-      $("gateRememberCheck").addEventListener("change", saveGateRoomPreference);
       window.addEventListener("storage", e => {
-        if (["sm_slideshow_remember", "sm_slideshow_room", "sm_room_manual_v2"].includes(e.key)) {
+        if (["sm_slideshow_remember", "sm_slideshow_room", "sm_room_login_v3"].includes(e.key)) {
           try {
-            $("gateRememberCheck").checked = localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_manual_v2") === "1";
+            if(e.key==="sm_room_login_v3" && firebaseApp && (firebaseApp.name==="room-remember-v3")!==rememberedLogin()){location.reload();return;}
+            $("gateRememberCheck").checked = localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_login_v3") === "1";
           } catch {}
         }
       });
@@ -2630,12 +2664,12 @@
         submitBtn.textContent = "Connecting...";
         try {
           if (!functions || !state.uid) throw new Error("Still connecting to Firebase. Try again.");
-          const res = await httpsCallable(functions, "unlockRoom")({ roomCode: room, password: pass });
+          const remember=$("gateRememberCheck").checked;
+          const res=await signIntoRoom(room,pass,remember);
           if (!res.data?.ok) throw new Error("Could not connect. Check your Room Code and Admin Password.");
-          saveGateRoomPreference();
           $("gatePassInput").value = "";
           broadcastRoomAuth(room, true);
-          if (room !== ROOM_CODE) { switchToRoom(room); return; }
+          if (room !== ROOM_CODE || auth!==roomClient(remember).auth) { switchToRoom(room); return; }
           state.roomExists = true;
           state.adminUnlocked = true;
           updateAdminUI();

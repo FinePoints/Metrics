@@ -635,7 +635,9 @@ details[open] summary::after { transform: rotate(180deg); }
   background: rgba(255,255,255,.18);
   color: #fff;
 }
-.slideshow-pill.ready { background: #16a34a; color: #fff; }
+.slideshow-pill.checking {background:#ffc220;color:#10234a}
+.slideshow-pill.disconnected {background:#bc2235;color:white}
+.slideshow-pill.ready { background: #08783c; color: #fff; }
 .slideshow-body {
   padding: 15px;
   background: #fafafa;
@@ -799,7 +801,7 @@ details[open] summary::after { transform: rotate(180deg); }
       <summary>
         <span class="slideshow-summary-title">
           Live Slideshow Connection
-          <span id="slideshowPill" class="slideshow-pill">Enter Room Details</span>
+          <span id="slideshowPill" class="slideshow-pill disconnected" role="status">Disconnected</span>
         </span>
       </summary>
       <div class="slideshow-body">
@@ -819,7 +821,7 @@ details[open] summary::after { transform: rotate(180deg); }
         <div class="slideshow-footer">
           <label class="remember-label">
             <input type="checkbox" id="slideshowRemember">
-            Remember Room Code on this device
+            Remember me for 30 days on this device
           </label>
           <div class="slideshow-links">
             <button type="button" id="connectSlideshowBtn" class="connect-btn">Connect</button>
@@ -902,7 +904,7 @@ details[open] summary::after { transform: rotate(180deg); }
   <script>
 "use strict";
 
-const APP_VERSION = "1.3.8";
+const APP_VERSION = "1.3.10";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -2111,24 +2113,78 @@ const SLIDE_EXPORT_MAP = {
   title:       { docId: "slide_title",       fileName: "Walmart_Title_Slide.jpg" }
 };
 
-let fbCache = null;
 
-async function getFirebaseClients() {
-  if (fbCache) return fbCache;
+function rememberedLogin(){
+  try {return localStorage.getItem("sm_room_login_v3")==="1" && localStorage.getItem("sm_slideshow_remember")==="1";}
+  catch{return false;}
+}
+function tabRoom(){
+  try{return normalizeRoomCode(sessionStorage.getItem("sm_tab_room_v3"));}catch{return "";}
+}
+function commitLogin(room,remember){
+  localStorage.removeItem("opdslide_last_room");
+  localStorage.removeItem("sm_slideshow_pass");
+  if(remember){
+    sessionStorage.removeItem("sm_tab_room_v3");
+    localStorage.setItem("sm_slideshow_room",room);
+  }else{
+    localStorage.removeItem("sm_slideshow_room");
+    if(room)sessionStorage.setItem("sm_tab_room_v3",room);
+    else sessionStorage.removeItem("sm_tab_room_v3");
+  }
+  localStorage.setItem("sm_slideshow_remember",remember?"1":"0");
+  localStorage.setItem("sm_room_login_v3",remember?"1":"0");
+}
+const roomClients=new Map();
+function roomClient(remember){
+  if(!roomClients.has(remember)){
+    const app=appMod.initializeApp(SLIDESHOW_FIREBASE_CONFIG,remember?"room-remember-v3":"room-tab-v3");
+    const auth=authMod.initializeAuth(app,{persistence:remember?authMod.browserLocalPersistence:authMod.browserSessionPersistence});
+    roomClients.set(remember,{app,auth});
+  }
+  return roomClients.get(remember);
+}
+async function signIntoRoom(room,password,remember){
+  const {app,auth}=roomClient(remember);
+  await auth.authStateReady();
+  if(!auth.currentUser)await authMod.signInAnonymously(auth);
+  const res=await fnMod.httpsCallable(fnMod.getFunctions(app),"unlockRoom")({roomCode:room,password});
+  if(!res.data?.ok)throw new Error("Room authentication failed.");
+  if(remember!==rememberedLogin()){
+    const previous=roomClient(!remember).auth;
+    await previous.authStateReady();
+    if(previous.currentUser) await previous.signOut();
+  }
+  commitLogin(room,remember);
+  return res;
+}
+
+let appMod,authMod,fsMod,stMod,fnMod,modulesReady;
+async function loginRoom(room,password){
+  const remember=$("slideshowRemember").checked;
+  await loadRoomModules();
+  return signIntoRoom(room,password,remember);
+}
+
+
+async function loadRoomModules(){
   const ver = "11.6.1";
-  const [appMod, authMod, fsMod, stMod, fnMod] = await Promise.all([
+  [appMod, authMod, fsMod, stMod, fnMod] = await (modulesReady ??= Promise.all([
     import(`https://www.gstatic.com/firebasejs/${ver}/firebase-app.js`),
     import(`https://www.gstatic.com/firebasejs/${ver}/firebase-auth.js`),
     import(`https://www.gstatic.com/firebasejs/${ver}/firebase-firestore.js`),
     import(`https://www.gstatic.com/firebasejs/${ver}/firebase-storage.js`),
     import(`https://www.gstatic.com/firebasejs/${ver}/firebase-functions.js`)
-  ]);
-  const app = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(SLIDESHOW_FIREBASE_CONFIG);
-  const auth = authMod.getAuth(app);
+  ]));
+}
+async function getFirebaseClients(){
+  await loadRoomModules();
+  const {app,auth}=roomClient(rememberedLogin());
+  await auth.authStateReady();
   if (!auth.currentUser) {
     await authMod.signInAnonymously(auth);
   }
-  fbCache = {
+  return {
     auth,
     db: fsMod.getFirestore(app),
     storage: stMod.getStorage(app),
@@ -2137,7 +2193,7 @@ async function getFirebaseClients() {
     stMod,
     fnMod
   };
-  return fbCache;
+
 }
 
 function normalizeRoomCode(raw) {
@@ -2181,56 +2237,100 @@ function updateSlideshowUI() {
   dispLink.href = `${SLIDESHOW_DISPLAY_PAGE}?room=${encodeURIComponent(room)}`;
   kioskLink.href = `${SLIDESHOW_DISPLAY_PAGE}?room=${encodeURIComponent(room)}&kiosk=1`;
 
-  const isConnected = Boolean(rawRoom && verifiedConnection.room === rawRoom && verifiedConnection.unlocked);
-  if (isConnected) {
-    pill.textContent = `Connected to Room: ${rawRoom}`;
-    pill.classList.add("ready");
-    if (discBtn) discBtn.hidden = false;
-  } else {
-    pill.textContent = "Enter Room Details";
-    pill.classList.remove("ready");
-    if (discBtn) discBtn.hidden = true;
-  }
+  const valid = navigator.onLine && rawRoom && verifiedConnection.room===rawRoom &&
+    verifiedConnection.unlocked && verifiedConnection.expiresAt>Date.now();
+  const pending = navigator.onLine && rawRoom && phase==="checking";
+  pill.classList.toggle("ready",!!valid);
+  pill.classList.toggle("checking",!!pending);
+  pill.classList.toggle("disconnected",!valid&&!pending);
+  pill.textContent=!navigator.onLine?"Offline":valid?"Connected to Room: "+rawRoom:
+    pending?"Connecting to "+rawRoom+"…":phase==="expired"?"Session expired":"Disconnected";
+  discBtn.hidden=!valid;
 }
 
-async function watchSharedRoomSession(roomCode) {
-  const targetRoom = normalizeRoomCode(roomCode);
-  if (roomSessionUnsub) {
-    roomSessionUnsub();
-    roomSessionUnsub = null;
+let phase="disconnected", watchId=0, expiryTimer,checkTimer;
+function connectionState(next,room="",expiresAt=0){
+  clearTimeout(expiryTimer);
+  clearTimeout(checkTimer);
+  phase=next;
+  verifiedConnection={room,unlocked:next==="ready",expiresAt};
+  updateSlideshowUI();
+  if(next==="ready"){
+    function expire(){
+      const left=expiresAt-Date.now();
+      if(left>0){expiryTimer=setTimeout(expire,Math.min(left,86400000));return}
+      connectionState("expired");
+      setSlideshowStatus("Session expired. Enter your room password to reconnect.","err");
+    }
+    expire();
   }
-  if (!targetRoom) return;
-
-  try {
-    const { auth, db, fsMod } = await getFirebaseClients();
-    const uid = auth.currentUser.uid;
-    const sessRef = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "rooms", targetRoom, "adminSessions", uid);
-
-    roomSessionUnsub = fsMod.onSnapshot(sessRef, async snap => {
-      if (normalizeRoomCode($("slideshowRoomInput").value) !== targetRoom) return;
-      const data = snap.exists() ? snap.data() : null;
-      const active = Boolean(data && (data.expiresAt || 0) > Date.now());
-
-      if (active) {
-        const wasConnected = verifiedConnection.room === targetRoom && verifiedConnection.unlocked;
-        verifiedConnection = { room: targetRoom, unlocked: true };
-        updateSlideshowUI();
-        if (!wasConnected) {
-          setSlideshowStatus(`Connected to Room ${targetRoom}.`, "ok");
-          await syncLastPushFromFirestore();
-        }
-      } else if (verifiedConnection.room === targetRoom && verifiedConnection.unlocked) {
-        verifiedConnection = { room: "", unlocked: false };
-        updateSlideshowUI();
-        setSlideshowStatus(`Disconnected from Room ${targetRoom}. Enter password and click Connect.`);
+  if(next==="checking"){
+    checkTimer=setTimeout(()=>{
+      connectionState("disconnected");
+      setSlideshowStatus("Firebase has not confirmed the session. Waiting for a connection.","err");
+    },15000);
+  }
+}
+function stopSessionWatch(){
+  watchId++;
+  clearTimeout(watchSwitchTimer);
+  roomSessionUnsub?.();
+  roomSessionUnsub=null;
+}
+async function watchSharedRoomSession(roomCode){
+  stopSessionWatch();
+  const id=watchId,room=normalizeRoomCode(roomCode);
+  const current=()=>id===watchId&&getActiveRoomCode()===room;
+  if(!room||!navigator.onLine){connectionState("disconnected");return}
+  connectionState("checking");
+  setSlideshowStatus("Verifying room session…");
+  function failed(){
+    if(!current())return;
+    connectionState("disconnected");
+    setSlideshowStatus("Could not verify the room session. Please reconnect.","err");
+  }
+  try{
+    const {auth,db,fsMod}=await getFirebaseClients();
+    if(!current())return;
+    const ref=fsMod.doc(db,"artifacts",SLIDESHOW_APP_ID,"public","data","rooms",room,"adminSessions",auth.currentUser.uid);
+    roomSessionUnsub=fsMod.onSnapshot(ref,{includeMetadataChanges:true},snap=>{
+      if(!current()||!navigator.onLine)return;
+      if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){
+        connectionState("checking");
+        setSlideshowStatus("Reconnecting to Firebase…");
+        return;
       }
-    }, () => {
-      // Ignore permission/offline errors before room is unlocked
-    });
-  } catch {
-    // Offline or Firebase not yet initialized
-  }
+      const expiresAt=snap.exists()?snap.data().expiresAt:0;
+      if(!Number.isFinite(expiresAt)||expiresAt<=Date.now()){
+        connectionState(expiresAt?"expired":"disconnected");
+        setSlideshowStatus((expiresAt?"Session expired. ":"")+"Enter the room password and click Connect.",expiresAt?"err":"");
+        return;
+      }
+      const changed=!verifiedConnection.unlocked;
+      connectionState("ready",room,expiresAt);
+      if(changed){
+        setSlideshowStatus("Connected to Room "+room+".","ok");
+        syncLastPushFromFirestore();
+      }
+    },failed);
+  }catch{failed()}
 }
+function refreshSession(){
+  const room=getActiveRoomCode();
+  if(room&&navigator.onLine)watchSharedRoomSession(room);
+  else connectionState("disconnected");
+}
+window.addEventListener("offline",()=>{
+  verifyConnSeq++;
+  stopSessionWatch();
+  connectionState("disconnected");
+  setSlideshowStatus("Offline. Reconnecting when the network returns.","err");
+});
+window.addEventListener("online",refreshSession);
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden)refreshSession();
+});
+window.addEventListener("pageshow",e=>{if(e.persisted)refreshSession()});
 
 async function verifySlideshowConnection() {
   const seq = ++verifyConnSeq;
@@ -2251,6 +2351,9 @@ async function verifySlideshowConnection() {
     return;
   }
 
+  if(!navigator.onLine){setSlideshowStatus("Offline. Connect to the internet first.","err");return}
+  stopSessionWatch();
+  connectionState("checking");
   const origLabel = connectBtn ? connectBtn.textContent : "Connect";
   if (connectBtn) {
     connectBtn.disabled = true;
@@ -2259,24 +2362,16 @@ async function verifySlideshowConnection() {
   setSlideshowStatus(`Connecting to Room ${rawRoom}...`);
 
   try {
-    const { functions, fnMod } = await getFirebaseClients();
-    if (seq !== verifyConnSeq) return;
-
-    const unlockFn = fnMod.httpsCallable(functions, "unlockRoom");
-    const res = await unlockFn({ roomCode: rawRoom, password: pass });
+    const res = await loginRoom(rawRoom,pass);
     if (seq !== verifyConnSeq) return;
 
     if (res.data && res.data.ok) {
-      verifiedConnection = { room: rawRoom, unlocked: true };
-      saveSlideshowPrefs();
-      try { localStorage.setItem("opdslide_last_room", rawRoom); } catch {}
+      $("slideshowPassInput").value = "";
       broadcastRoomAuth(rawRoom, true);
       await watchSharedRoomSession(rawRoom);
-      await syncLastPushFromFirestore();
-      setSlideshowStatus(`Connected to Room ${rawRoom}.`, "ok");
-      showToast(`Connected to Room ${rawRoom}!`, "success");
       return;
     }
+    throw new Error("Room authentication failed.");
   } catch (err) {
     if (seq === verifyConnSeq) {
       const code = (err && err.code) || "";
@@ -2291,8 +2386,7 @@ async function verifySlideshowConnection() {
       } else if (code) {
         msg = `Connection error (${code}).`;
       }
-      verifiedConnection = { room: "", unlocked: false };
-      updateSlideshowUI();
+      connectionState("disconnected");
       setSlideshowStatus(msg, "err");
       showToast(msg);
     }
@@ -2306,36 +2400,27 @@ async function verifySlideshowConnection() {
 
 async function disconnectSlideshowRoom() {
   const room = normalizeRoomCode($("slideshowRoomInput").value) || verifiedConnection.room;
-  verifiedConnection = { room: "", unlocked: false };
+  verifyConnSeq++;
+  stopSessionWatch();
+  connectionState("disconnected");
   $("slideshowPassInput").value = "";
   updateSlideshowUI();
   setSlideshowStatus(room ? `Disconnected from Room ${room}.` : "Disconnected.");
   if (room) {
-    broadcastRoomAuth(room, false);
     try {
       const { functions, fnMod } = await getFirebaseClients();
       await fnMod.httpsCallable(functions, "lockRoom")({ roomCode: room });
-    } catch {}
+      const previous=roomClient(rememberedLogin()).auth;
+      commitLogin("",false);
+      await previous.signOut();
+      $("slideshowRemember").checked=false;
+      broadcastRoomAuth(room,false);
+    } catch {
+      watchSharedRoomSession(room);
+      return showToast("Could not confirm disconnect. Please retry.");
+    }
   }
   showToast("Disconnected from slideshow room.", "success");
-}
-
-function saveSlideshowPrefs() {
-  const remember = $("slideshowRemember").checked;
-  const room = getActiveRoomCode();
-  try {
-    localStorage.setItem("sm_room_manual_v2", "1");
-    localStorage.setItem(SLIDESHOW_STORAGE_KEYS.remember, remember ? "1" : "0");
-    if (remember && room) {
-      localStorage.setItem(SLIDESHOW_STORAGE_KEYS.room, room);
-    } else {
-      localStorage.removeItem(SLIDESHOW_STORAGE_KEYS.room);
-    }
-    localStorage.removeItem("sm_slideshow_pass");
-  } catch {
-    // Ignore storage quota / private mode errors
-  }
-  updateSlideshowUI();
 }
 
 let watchSwitchTimer = null;
@@ -2349,23 +2434,24 @@ function initSlideshowControls() {
 
   try {
     const rem = localStorage.getItem(SLIDESHOW_STORAGE_KEYS.remember);
-    rememberBox.checked = rem === "1" && localStorage.getItem("sm_room_manual_v2") === "1";
+    rememberBox.checked = rem === "1" && localStorage.getItem("sm_room_login_v3") === "1";
     if (rememberBox.checked) {
       const savedRoom = normalizeRoomCode(localStorage.getItem(SLIDESHOW_STORAGE_KEYS.room) || "");
       roomInput.value = savedRoom || DEFAULT_ROOM_CODE;
     } else {
-      roomInput.value = DEFAULT_ROOM_CODE;
+      roomInput.value = tabRoom() || DEFAULT_ROOM_CODE;
     }
   } catch {
-    roomInput.value = DEFAULT_ROOM_CODE;
+    roomInput.value = tabRoom() || DEFAULT_ROOM_CODE;
   }
 
   roomInput.addEventListener("input", () => {
     const pos = roomInput.selectionStart;
     roomInput.value = roomInput.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "");
     try { roomInput.setSelectionRange(pos, pos); } catch {}
-    verifiedConnection = { room: "", unlocked: false };
-    saveSlideshowPrefs();
+    verifyConnSeq++;
+    stopSessionWatch();
+    connectionState(roomInput.value.length>=2&&navigator.onLine?"checking":"disconnected");
     renderLastPushInfo();
     setSlideshowStatus("Click Connect to establish connection with the room details.");
     clearTimeout(watchSwitchTimer);
@@ -2392,7 +2478,6 @@ function initSlideshowControls() {
 
   connectBtn.addEventListener("click", verifySlideshowConnection);
   disconnectBtn.addEventListener("click", disconnectSlideshowRoom);
-  rememberBox.addEventListener("change", saveSlideshowPrefs);
   toggleBtn.addEventListener("click", () => {
     const showing = passInput.type === "text";
     passInput.type = showing ? "password" : "text";
@@ -2419,8 +2504,7 @@ function initSlideshowControls() {
         watchSharedRoomSession(syncedRoom);
       }
     } else if (currentRoom === syncedRoom) {
-      verifiedConnection = { room: "", unlocked: false };
-      updateSlideshowUI();
+      connectionState("disconnected");
       setSlideshowStatus(`Room ${syncedRoom} was locked in another tab.`);
     }
   };
@@ -2429,9 +2513,10 @@ function initSlideshowControls() {
     authChannel.addEventListener("message", e => handleExternalAuthSync(e.data));
   }
   window.addEventListener("storage", e => {
-    if (["sm_slideshow_remember", "sm_slideshow_room", "sm_room_manual_v2"].includes(e.key)) {
+    if (["sm_slideshow_remember", "sm_slideshow_room", "sm_room_login_v3"].includes(e.key)) {
       try {
-        rememberBox.checked = localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_manual_v2") === "1";
+        rememberBox.checked = localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_login_v3") === "1";
+        if(e.key==="sm_room_login_v3" && roomInput.value)refreshSession();
         if (rememberBox.checked && !roomInput.value) {
           roomInput.value = normalizeRoomCode(localStorage.getItem("sm_slideshow_room") || "");
           if (roomInput.value) watchSharedRoomSession(roomInput.value);
@@ -2446,6 +2531,7 @@ function initSlideshowControls() {
 
   renderLastPushInfo();
   const initialRoom = normalizeRoomCode(roomInput.value);
+  if(!navigator.onLine)setSlideshowStatus("Offline.","err");
   if (initialRoom) watchSharedRoomSession(initialRoom);
   $("sendSlideBtn").addEventListener("click", sendToSlideshow);
   updateSlideshowUI();
@@ -2464,18 +2550,18 @@ async function openDisplaySecure(kioskMode = false) {
   // display.html automatically sees the active server session without any secret in the URL!
   if (password && !(verifiedConnection.room === room && verifiedConnection.unlocked)) {
     try {
-      const { functions, fnMod } = await getFirebaseClients();
-      const unlockFn = fnMod.httpsCallable(functions, "unlockRoom");
-      const res = await unlockFn({ roomCode: room, password });
+      const res=await loginRoom(room,password);
       if (res.data && res.data.ok) {
-        verifiedConnection = { room, unlocked: true };
-        updateSlideshowUI();
+        if(room===getActiveRoomCode()){ $("slideshowPassInput").value=""; watchSharedRoomSession(room); }
       }
     } catch {}
   }
 
-  try { localStorage.setItem("opdslide_last_room", room); } catch {}
-  window.open(`${SLIDESHOW_DISPLAY_PAGE}?${params.toString()}`, "_blank", "noopener");
+  const url=SLIDESHOW_DISPLAY_PAGE+"?"+params.toString();
+  // Inherit same-origin session storage, then detach the opener.
+  const child=window.open("about:blank","_blank");
+  if(child){child.opener=null;child.location.replace(url);}
+  else location.assign(url);
 }
 
 const SLIDE_LABELS = {
@@ -2601,7 +2687,7 @@ async function sendToSlideshow() {
   if (!room) { showToast("Enter a Slideshow Room Code first."); $("slideshowRoomInput").focus(); return; }
   $("slideshowRoomInput").value = room;
   const password = $("slideshowPassInput").value.trim();
-  const alreadyConnected = Boolean(verifiedConnection.room === room && verifiedConnection.unlocked);
+  const alreadyConnected = Boolean(navigator.onLine && verifiedConnection.room === room && verifiedConnection.unlocked && verifiedConnection.expiresAt>Date.now());
 
   if (!password && !alreadyConnected) {
     $("slideshowDetails").open = true;
@@ -2626,19 +2712,19 @@ async function sendToSlideshow() {
     btn.textContent = "Connecting...";
     setSlideshowStatus(password ? "Verifying room password..." : "Using active room session...");
 
+    if(password) await loginRoom(room,password);
     const { auth, db, storage, functions, fsMod, stMod, fnMod } = await getFirebaseClients();
     const uid = auth.currentUser.uid;
 
     if (password) {
-      const unlockFn = fnMod.httpsCallable(functions, "unlockRoom");
-      await unlockFn({ roomCode: room, password });
+
+      if(room===getActiveRoomCode()){ $("slideshowPassInput").value=""; watchSharedRoomSession(room); }
       broadcastRoomAuth(room, true);
     } else {
       const statusFn = fnMod.httpsCallable(functions, "checkRoomStatus");
       const st = await statusFn({ roomCode: room });
       if (!st.data || !st.data.unlocked) {
-        verifiedConnection = { room: "", unlocked: false };
-        updateSlideshowUI();
+        if(room===getActiveRoomCode())connectionState("expired");
         $("slideshowDetails").open = true;
         throw new Error(`Session expired. Enter Admin Password for Room "${room}".`);
       }
@@ -2684,9 +2770,7 @@ async function sendToSlideshow() {
     }, { merge: true });
     });
 
-    verifiedConnection = { room, unlocked: true };
-    updateSlideshowUI();
-    try { localStorage.setItem("opdslide_last_room", room); } catch {}
+    if(room===getActiveRoomCode()&&!verifiedConnection.unlocked)watchSharedRoomSession(room);
 
     const nowTs = Date.now();
     saveLastPushInfo(view, nowTs, caption, room);
