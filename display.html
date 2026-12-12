@@ -936,7 +936,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.18";
+    const APP_VERSION = "1.2.20";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1729,6 +1729,7 @@
 
     async function deletePhoto(photo) {
       if (!isAdminUnlocked()) return showToast("Unlock Admin first to delete slides.", "err");
+      if(!confirm("Move “"+(photo.caption||photo.fileName||photo.id)+"” to the recycle bin?"))return;
       try {
         await updateDoc(doc(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "photos", photo.id),{trashed:Date.now(),uid:state.uid});
         showToast("Moved to recycle bin.","ok");

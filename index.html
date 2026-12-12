@@ -735,6 +735,7 @@ details[open] summary::after { transform: rotate(180deg); }
 .slideshow-status.err { color: #dc2626; }
 #toast.success { background: #16a34a; }
 
+#backgroundHint:empty{display:none}
 </style>
 </head>
 <body>
@@ -761,30 +762,16 @@ details[open] summary::after { transform: rotate(180deg); }
           <option value="title">Title Slide</option>
         </select>
       </div>
-      <div class="panel-row" id="titleThemeRow" hidden>
-        <label for="title-theme-select">Theme:</label>
-        <select id="title-theme-select">
-          <option value="none" selected>None</option>
-          <option value="harvest">Harvest</option>
-          <option value="christmas">Christmas</option>
-        </select>
+      <div class="panel-row">
+        <label for="globalTheme">Theme:</label>
+        <select id="globalTheme" style="min-width:0;max-width:60%"></select>
       </div>
-      <div class="panel-row" id="titleBgRow" hidden>
-        <label for="title-bg-select">Background:</label>
-        <select id="title-bg-select"></select>
+      <div class="panel-row">
+        <label for="globalBackground">Background:</label>
+        <select id="globalBackground" style="min-width:0;max-width:60%"></select>
       </div>
-      <div class="panel-row" id="shoutoutsThemeRow" hidden>
-        <label for="shoutouts-theme-select">Theme:</label>
-        <select id="shoutouts-theme-select">
-          <option value="none" selected>None</option>
-          <option value="harvest">Harvest</option>
-          <option value="christmas">Christmas</option>
-        </select>
-      </div>
-      <div class="panel-row" id="shoutoutsBgRow" hidden>
-        <label for="shoutouts-bg-select">Background:</label>
-        <select id="shoutouts-bg-select"></select>
-      </div>
+      <small id="backgroundHint" role="status" ></small>
+      <button type="button" id="browseLibrary" class="secondary-btn" hidden>Retry loading shared themes</button>
       <div class="panel-row" id="titleStoreRow" hidden>
         <label for="title-store-input">Store Number:</label>
         <input type="text" id="title-store-input" inputmode="numeric" style="width:120px">
@@ -914,7 +901,7 @@ details[open] summary::after { transform: rotate(180deg); }
   <script>
 "use strict";
 
-const APP_VERSION = "1.3.4";
+const APP_VERSION = "1.3.7";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -1134,7 +1121,131 @@ function blobToDataUrl(blob) {
 }
 
 /** Loads an image as a data URL when served over HTTP(S) so html2canvas never taints the canvas. */
+const choices=new Map(),jobs=new WeakMap();
+let catalog=[],libraryActive=false;
+function libraryRows(view){
+  return catalog.flatMap(theme=>Object.entries(theme.images).filter(([,item])=>item.ready&&item.type===view)
+    .map(([id,item])=>({key:theme.id+"/"+id,name:item.name,theme:theme.name,banner:item.banner})));
+}
+const localFiles=new Map();
+const legacyNames={none:"Legacy",harvest:"Harvest · Legacy",christmas:"Christmas · Legacy"};
+function legacyKey(view){
+  return view==="title"?state.title.theme:view==="shoutouts"?state.shoutoutsTheme:"none";
+}
+function legacyOptions(view){
+  if(view==="title")return TITLE_THEMES;
+  if(view==="shoutouts")return SHOUTOUT_THEMES;
+  return {none:[{value:VIEWS[view].img,label:"Original background"}]};
+}
+function refreshBackgrounds(){
+  const view=currentView(),theme=$("globalTheme"),select=$("globalBackground");
+  const rows=libraryRows(view),shared=choices.get(view),local=localFiles.get(view);
+  const legacy=legacyOptions(view),active=legacyKey(view);
+  theme.replaceChildren(...Object.keys(legacy).map(k=>new Option(legacyNames[k],"legacy:"+k)));
+  const available=new Map(rows.map(r=>[r.key.split("/")[0],r.theme]));
+  if(available.size){
+    const group=document.createElement("optgroup");
+    group.label="Shared themes";
+    for(const [id,name] of available)group.append(new Option(name,id));
+    theme.append(group);
+  }
+  if(local){
+    theme.add(new Option("Local file","local"));
+    theme.value="local";
+    select.replaceChildren(new Option(local,"local"));
+  }else if(shared){
+    theme.value=shared.split("/")[0];
+    select.replaceChildren(...rows.filter(r=>r.key.startsWith(theme.value+"/")).map(r=>new Option(r.name,r.key)));
+    select.value=shared;
+  }else{
+    theme.value="legacy:"+active;
+    select.replaceChildren(...legacy[active].map(f=>new Option(f.label,f.value)));
+    select.value=VIEWS[view].img;
+  }
+  $("backgroundHint").textContent=shared&&jobs.has($(VIEWS[view].bg))?"Loading background…":"";
+}
+function pickLegacy(view,theme,path){
+  localFiles.delete(view);
+  if(view==="title"){state.title.theme=theme;state.title.bg=path}
+  if(view==="shoutouts"){state.shoutoutsTheme=theme;state.shoutoutsBg=path}
+  VIEWS[view].img=path;
+  state.dirty=true;
+  restoreLegacy(view);
+  refreshBackgrounds();
+}
+$("globalTheme").onchange=()=>{
+  const view=currentView(),id=$("globalTheme").value;
+  if(id.startsWith("legacy:")){
+    const k=id.slice(7),files=legacyOptions(view)[k];
+    const path=k===legacyKey(view)?VIEWS[view].img:files[Math.floor(Math.random()*files.length)].value;
+    pickLegacy(view,k,path);
+  }else if(id!=="local"){
+    const row=libraryRows(view).find(r=>r.key.startsWith(id+"/"));
+    if(row)chooseBackground(row.key);
+  }
+};
+$("globalBackground").onchange=()=>{
+  const view=currentView(),path=$("globalBackground").value;
+  if(choices.has(view))chooseBackground(path);
+  else if(!localFiles.has(view))pickLegacy(view,legacyKey(view),path);
+};
+async function browseLibrary(){
+  if(libraryActive)return;
+  libraryActive=true;
+  $("browseLibrary").disabled=true;
+  try{
+    const {db,fsMod}=await getFirebaseClients();
+    fsMod.onSnapshot(fsMod.collection(db,"artifacts",SLIDESHOW_APP_ID,"public","data","backgroundThemes"),snap=>{
+      catalog=snap.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>a.name.localeCompare(b.name));
+      $("browseLibrary").hidden=true;
+      for(const [type,key] of choices){
+        if(!libraryRows(type).some(r=>r.key===key)){
+          restoreLegacy(type);showToast("A background was removed. Legacy selection restored.");
+        }
+      }
+      refreshBackgrounds();
+    },libraryUnavailable);
+  }catch{libraryUnavailable()}
+}
+function libraryUnavailable(){
+  libraryActive=false;
+  $("browseLibrary").hidden=false;$("browseLibrary").disabled=false;
+  // Legacy choices remain usable offline.
+}
+function restoreLegacy(view){
+  choices.delete(view);
+  const v=VIEWS[view];
+  loadImage($(v.bg),v.img+"?v="+APP_VERSION);
+  if(view==="title")renderTitle();
+}
+async function chooseBackground(key){
+  const view=currentView(),img=$(VIEWS[view].bg);
+  localFiles.delete(view);
+  state.dirty=true;
+  if(!key){restoreLegacy(view);refreshBackgrounds();return}
+  const job={};jobs.set(img,job);choices.set(view,key);
+  refreshBackgrounds();
+  try{
+    const {storage,stMod}=await getFirebaseClients();
+    const ref=stMod.ref(storage,"artifacts/"+SLIDESHOW_APP_ID+"/public/backgrounds/"+key);
+    const data=await blobToDataUrl(await stMod.getBlob(ref,15*1024*1024));
+    const test=new Image();test.src=data;await test.decode();
+    if(jobs.get(img)!==job)return;
+    img.onerror=null;img.src=data;await img.decode();
+    if(view==="title")renderTitle();
+  }catch{
+    if(jobs.get(img)===job){restoreLegacy(view);showToast("Could not load this background. Legacy selection restored.")}
+  }finally{
+    if(jobs.get(img)===job)jobs.delete(img);
+    if(view===currentView())refreshBackgrounds();
+  }
+}
+$("browseLibrary").onclick=browseLibrary;
+
+
 async function loadImage(img, src, fallback = PLACEHOLDER_IMG) {
+  const job={};jobs.set(img,job);
+  try{
   img.onerror = () => {
     img.onerror = null;
     img.removeAttribute("crossorigin");
@@ -1144,13 +1255,16 @@ async function loadImage(img, src, fallback = PLACEHOLDER_IMG) {
     try {
       const res = await fetch(src);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      img.src = await blobToDataUrl(await res.blob());
+      const data=await blobToDataUrl(await res.blob());
+      if(jobs.get(img)===job)img.src=data;
       return;
     } catch {
+      if(jobs.get(img)!==job)return;
       img.crossOrigin = "anonymous";
     }
   }
-  img.src = src;
+  if(jobs.get(img)===job)img.src=src;
+  }finally{if(jobs.get(img)===job)jobs.delete(img)}
 }
 
 /** Cache-busts the static images (needed since the page itself is cached by the PWA). */
@@ -1276,47 +1390,6 @@ function initControls() {
 function initTitleControls() {
   if (!state.title.fact) state.title.fact = nextFact();
 
-  const themeSel = $("title-theme-select");
-  const bgSel = $("title-bg-select");
-
-  function populateTitleBgDropdown(themeKey) {
-    bgSel.innerHTML = "";
-    TITLE_THEMES[themeKey].forEach(({ value, label }) => {
-      const opt = document.createElement("option");
-      opt.value = value;
-      opt.textContent = label;
-      bgSel.append(opt);
-    });
-  }
-
-  themeSel.value = state.title.theme;
-  populateTitleBgDropdown(state.title.theme);
-  bgSel.value = state.title.bg;
-
-  themeSel.addEventListener("change", () => {
-    state.dirty = true;
-    state.title.theme = themeSel.value;
-    populateTitleBgDropdown(state.title.theme);
-
-    // Pick a random background from the newly selected theme
-    const bgs = TITLE_THEMES[state.title.theme];
-    const randomBg = bgs[Math.floor(Math.random() * bgs.length)].value;
-    
-    state.title.bg = randomBg;
-    bgSel.value = randomBg;
-
-    VIEWS.title.img = state.title.bg;
-    loadImage($("title-bg"), `${state.title.bg}?v=${APP_VERSION}&t=${Date.now()}`, PLACEHOLDER_IMG);
-    renderTitle(); // Re-render to update the banner color
-  });
-
-  bgSel.addEventListener("change", () => {
-    state.dirty = true;
-    state.title.bg = bgSel.value;
-    VIEWS.title.img = state.title.bg;
-    loadImage($("title-bg"), `${state.title.bg}?v=${APP_VERSION}&t=${Date.now()}`, PLACEHOLDER_IMG);
-  });
-
   const storeInput = $("title-store-input");
   storeInput.value = state.title.store;
   storeInput.addEventListener("input", () => {
@@ -1362,48 +1435,7 @@ function setFact(text) {
 }
 
 function initShoutoutsControls() {
-  const themeSel = $("shoutouts-theme-select");
-  const bgSel = $("shoutouts-bg-select");
   const box = $("shoutoutsControls");
-
-  function populateShoutoutsBgDropdown(themeKey) {
-    bgSel.innerHTML = "";
-    SHOUTOUT_THEMES[themeKey].forEach(({ value, label }) => {
-      const opt = document.createElement("option");
-      opt.value = value;
-      opt.textContent = label;
-      bgSel.append(opt);
-    });
-  }
-
-  // Initialize the theme and background dropdown options
-  themeSel.value = state.shoutoutsTheme;
-  populateShoutoutsBgDropdown(state.shoutoutsTheme);
-  bgSel.value = state.shoutoutsBg;
-
-  themeSel.addEventListener("change", () => {
-    state.dirty = true;
-    state.shoutoutsTheme = themeSel.value;
-    populateShoutoutsBgDropdown(state.shoutoutsTheme);
-
-    // Pick a random background from the newly selected theme
-    const bgs = SHOUTOUT_THEMES[state.shoutoutsTheme];
-    const randomBg = bgs[Math.floor(Math.random() * bgs.length)].value;
-    
-    state.shoutoutsBg = randomBg;
-    bgSel.value = randomBg;
-
-    VIEWS.shoutouts.img = state.shoutoutsBg;
-    loadImage($("shoutouts-bg"), `${state.shoutoutsBg}?v=${APP_VERSION}&t=${Date.now()}`, PLACEHOLDER_IMG);
-  });
-
-  bgSel.addEventListener("change", () => {
-    state.dirty = true;
-    state.shoutoutsBg = bgSel.value;
-    VIEWS.shoutouts.img = state.shoutoutsBg;
-    loadImage($("shoutouts-bg"), `${state.shoutoutsBg}?v=${APP_VERSION}&t=${Date.now()}`, PLACEHOLDER_IMG);
-  });
-
   state.shoutouts.forEach((item, i) => {
     const slot = SHOUTOUT_SLOTS[i];
     const card = document.createElement("div");
@@ -1545,7 +1577,8 @@ function renderTitle() {
     harvest: "#4a2800",
     christmas: "#8b0000"
   };
-  span.style.color = themeColors[theme] || "#1456a6";
+  const banner=choices.has("title")?libraryRows("title").find(r=>r.key===choices.get("title"))?.banner:theme;
+  span.style.color = themeColors[banner] || "#1456a6";
 
   $("factTitle").textContent = factTitle;
   $("factText").textContent = fact;
@@ -1851,19 +1884,15 @@ function updateContainerFonts() {
 function toggleView() {
   const view = currentView();
   const isTitle = view === "title";
-  const isShoutouts = view === "shoutouts";
+
   
   Object.entries(VIEWS).forEach(([key, v]) => {
     $(v.container).hidden = key !== view;
     $(v.controls).hidden = key !== view;
   });
   
-  $("titleThemeRow").hidden = !isTitle;
-  $("titleBgRow").hidden = !isTitle;
   $("titleStoreRow").hidden = !isTitle;
-  
-  $("shoutoutsThemeRow").hidden = !isShoutouts;
-  $("shoutoutsBgRow").hidden = !isShoutouts;
+  refreshBackgrounds();
   
   syncFyDateInput();
   renderLastPushInfo(view);
@@ -1874,6 +1903,7 @@ function toggleView() {
 
 /** Returns an error message, or "" if the active view is ready to export. */
 function validateExport(view) {
+  if(jobs.has($(VIEWS[view].bg)))return "Wait for the background to finish loading.";
   if (view !== "title" && view !== "shoutouts" && $("weekInput").value.trim() === "") return "Please enter a Week Number before exporting.";
 
   if (view === "title") {
@@ -2689,8 +2719,11 @@ async function handleImageUpload(event) {
   const file = event.target.files[0];
   if (!file) return;
   try {
+    const view=currentView(),img=$(VIEWS[view].bg);
     const dataUrl = await renderFileTo16x9DataUrl(file);
-    $(VIEWS[currentView()].bg).src = dataUrl;
+    jobs.delete(img);choices.delete(view);localFiles.set(view,file.name);img.src=dataUrl;
+    if(view==="title")renderTitle();
+    refreshBackgrounds();
   } catch (err) {
     console.error("Background image load error:", err);
     showToast("Could not load image. Please select a valid JPG, PNG, or WebP file.");
@@ -2787,6 +2820,7 @@ function init() {
   });
 
   initSlideshowControls();
+  browseLibrary();
   initPWA();
   initCalendar();
   checkForUpdates();

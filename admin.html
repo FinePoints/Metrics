@@ -469,6 +469,14 @@
     #controlDeck details{margin-top:12px;border-top:1px solid var(--border);padding-top:5px}
     .tools label{font-size:12px;max-width:100%}
     .revision img{max-height:74px;object-fit:contain}
+#bgLibrary{display:block}
+#bgLibrary summary{font-size:17px;color:#ffc220}
+#bgLibrary input,#bgLibrary select,#bgLibrary .tools>*{max-width:100%;min-width:0}
+#bgLibrary .tools{margin:14px 0}
+#libPreview{width:min(100%,360px);max-height:210px;object-fit:contain;margin:10px 0}
+#libItems .revision,#libStatus{overflow-wrap:anywhere}
+#bgLibrary button:disabled{opacity:.45}
+.main-stack{min-width:0}
 </style>
 </head>
 <body>
@@ -548,6 +556,35 @@
 
     <!-- Right Column: Selected Room Controls -->
     <section class="main-stack" id="roomDetailPanel">
+      <details class="card" id="bgLibrary">
+        <summary>Background library · All rooms</summary>
+        <p class="helper-text">Create themes for the slide generator. Legacy files stay in place. Use a 16:9 image designed for the selected slide’s fixed text positions.</p>
+        <form class="tools" id="themeCreate">
+          <div class="field"><label for="themeName">New theme</label><input id="themeName" required maxlength="60" type="text" placeholder="e.g. Spring"></div>
+          <button class="btn-primary">Create theme</button>
+        </form>
+        <div class="tools">
+          <label>Theme <select id="libTheme"></select></label>
+          <button class="btn-danger" id="removeTheme">Delete empty theme</button>
+        </div>
+        <div class="divider"></div>
+        <form id="addBackdrop">
+          <div class="tools">
+            <label>Slide type <select id="libType"></select></label>
+            <label>Source <select id="libSource"><option value="upload">Upload image</option><option value="copy">Copy legacy background</option><option value="make">Create gradient</option></select></label>
+          </div>
+          <div id="libUpload"><input type="file" id="libFile" accept="image/jpeg,image/png,image/webp"></div>
+          <div id="libCopy" hidden><label>Legacy file <select id="libLegacy"></select></label></div>
+          <div class="tools" id="libMake" hidden><label>Left <input id="libStart" type="color" value="#ffffff"></label><label>Right <input id="libEnd" type="color" value="#c4dcff"></label></div>
+          <div class="tools">
+            <div class="field"><label for="libName">Background name</label><input type="text" id="libName" maxlength="90" required placeholder="e.g. Morning shift"></div>
+            <button class="btn-primary" id="libSave">Add to theme</button>
+          </div>
+          <img id="libPreview" alt="New background preview" hidden>
+        </form>
+        <p role="status" id="libStatus" class="helper-text"></p>
+        <div id="libItems"></div>
+      </details>
       <!-- Room Header, Password Reset & Delete Room -->
       <div class="card">
         <div class="card-head">
@@ -671,7 +708,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import {
-      getFirestore, runTransaction, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
+      getFirestore, deleteField, runTransaction, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
       collection, onSnapshot, serverTimestamp, writeBatch
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
@@ -682,7 +719,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.1.5";
+    const APP_VERSION = "1.1.7";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -754,6 +791,196 @@
       }
     }
 
+const TITLE_THEMES = {
+  none: Array.from({ length: 7 }, (_, i) => ({
+    value: `images/title/title${i}.jpg`,
+    label: `Background ${i + 1}`
+  })),
+  harvest: Array.from({ length: 5 }, (_, i) => ({
+    value: `images/title/harvest/harvesttitle${i + 1}.jpg`,
+    label: `Background ${i + 1}`
+  })),
+  christmas: Array.from({ length: 7 }, (_, i) => ({
+    value: `images/title/christmas/titlechristmas${i + 1}.jpg`,
+    label: `Background ${i + 1}`
+  }))
+};
+
+const SHOUTOUT_THEMES = {
+  none: Array.from({ length: 11 }, (_, i) => ({
+    value: `images/so/so${i + 1}.jpg`,
+    label: `Background ${i + 1}`
+  })),
+  harvest: Array.from({ length: 5 }, (_, i) => ({
+    value: `images/so/harvest/harvestso${i + 1}.jpg`,
+    label: `Background ${i + 1}`
+  })),
+  christmas: Array.from({ length: 8 }, (_, i) => ({
+    value: `images/so/christmas/sochristmas${i + 1}.jpg`,
+    label: `Background ${i + 1}`
+  }))
+};
+
+    const types={fulfillment:"Fulfillment",department:"Department",associate:"Associates",title:"Title",shoutouts:"Customer shoutouts"};
+    const legacyFiles={
+      fulfillment:[["Static background","Fulfillment_metrics_and_goals_dashboard_1eb79344_2K.jpg"]],
+      department:[["Static background","Rearranging_layout_elements_1b76f72c_2K (1).jpg"]],
+      associate:[["Static background","associatedashb.jpg"]]
+    };
+    for(const [key,group] of Object.entries({title:TITLE_THEMES,shoutouts:SHOUTOUT_THEMES})){
+      legacyFiles[key]=Object.entries(group).flatMap(([theme,files])=>files.map(f=>[theme+" · "+f.label,f.value]));
+    }
+    for(const [key,name] of Object.entries(types))$("libType").add(new Option(name,key));
+    let themes=[],unwatch=null,working=false,previewURL="",preferred="";
+    const themeCollection=()=>collection(db,"artifacts",APP_ID,"public","data","backgroundThemes");
+    const themeDoc=id=>doc(themeCollection(),id);
+    const backdropRef=(theme,id)=>storageRef(storage,`artifacts/${APP_ID}/public/backgrounds/${theme}/${id}`);
+    const selectedTheme=()=>themes.find(t=>t.id===$("libTheme").value);
+    function libraryMessage(message){$("libStatus").textContent=message}
+    function stopLibrary(){
+      unwatch?.();unwatch=null;themes=[];preferred="";
+      $("bgLibrary").open=false;
+      $("addBackdrop").reset();$("themeCreate").reset();
+      $("libItems").replaceChildren();$("libTheme").replaceChildren();
+      updateLegacy();libraryMessage("");
+    }
+    function startLibrary(){
+      if(!isMasterUnlocked()||unwatch)return;
+      libraryMessage("Loading themes…");
+      unwatch=onSnapshot(themeCollection(),snap=>{
+        themes=snap.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>a.name.localeCompare(b.name));
+        const current=preferred||$("libTheme").value;
+        $("libTheme").replaceChildren(...themes.map(t=>new Option(t.name,t.id)));
+        if(themes.some(t=>t.id===current)){$("libTheme").value=current;preferred=""}
+        if($("libStatus").textContent==="Loading themes…")libraryMessage("");
+        drawLibrary();
+      },e=>{unwatch=null;libraryMessage("Library unavailable · "+e.code)});
+    }
+    function drawLibrary(){
+      const theme=selectedTheme(),list=$("libItems");
+      list.replaceChildren();
+      $("libSave").disabled=working||!theme;
+      $("removeTheme").disabled=working||!theme||!!Object.keys(theme.images).length;
+      if(!theme){list.textContent="Create a theme to start.";return}
+      const entries=Object.entries(theme.images);
+      if(!entries.length)list.textContent="This theme is empty.";
+      for(const [id,item] of entries){
+        const row=document.createElement("div"),name=document.createElement("span"),remove=document.createElement("button");
+        row.className="tools revision";
+        name.textContent=types[item.type]+" · "+item.name+(item.ready?"":" · Incomplete");
+        if(item.ready){
+          const thumb=new Image();thumb.width=110;thumb.alt="";row.append(thumb);
+          getDownloadURL(backdropRef(theme.id,id)).then(url=>{if(thumb.isConnected)thumb.src=url}).catch(()=>{thumb.alt="Unavailable"});
+        }
+        remove.textContent="Delete background";remove.className="btn-danger";remove.disabled=working;
+        remove.onclick=()=>removeBackdrop(theme,id,item);
+        row.append(name,remove);list.append(row);
+      }
+    }
+    async function libraryTask(job){
+      if(working||!isMasterUnlocked())return;
+      if(!navigator.onLine)return libraryMessage("Connect to the internet to edit the library.");
+      working=true;drawLibrary();
+      const fields=$("bgLibrary").querySelectorAll("form input,form select,form button,#libTheme");
+      fields.forEach(el=>el.disabled=true);
+      try{await job()}catch(e){libraryMessage(e.message||"Library operation failed.")}
+      finally{working=false;fields.forEach(el=>el.disabled=false);if(isMasterUnlocked())drawLibrary()}
+    }
+    $("bgLibrary").addEventListener("toggle",()=>{if($("bgLibrary").open)startLibrary()});
+    $("libTheme").onchange=()=>{libraryMessage("");drawLibrary()};
+    $("themeCreate").onsubmit=e=>{
+      e.preventDefault();
+      const name=$("themeName").value.trim();
+      if(!name)return;
+      libraryTask(async()=>{
+        const id=encodeURIComponent(name.normalize("NFKC").toLowerCase()).replaceAll(".","%2E");
+        const ref=themeDoc("theme-"+id);
+        await runTransaction(db,async tx=>{
+          if((await tx.get(ref)).exists())throw Error("This theme already exists.");
+          tx.set(ref,{name,images:{}});
+        });
+        preferred=ref.id;
+        if(themes.some(t=>t.id===preferred)){$("libTheme").value=preferred;preferred=""}
+        $("themeName").value="";libraryMessage("Theme created.");
+      });
+    };
+    $("removeTheme").onclick=()=>{
+      const t=selectedTheme();
+      if(!t||Object.keys(t.images).length||!confirm('Permanently delete empty theme “'+t.name+'” for all rooms?'))return;
+      libraryTask(async()=>{
+        const ref=themeDoc(t.id);
+        await runTransaction(db,async tx=>{
+          const snap=await tx.get(ref);
+          if(!snap.exists()||Object.keys(snap.data().images).length)throw Error("Only empty themes can be deleted.");
+          tx.delete(ref);
+        });
+        libraryMessage("Theme deleted.");
+      });
+    };
+    function removeBackdrop(theme,id,item){
+      if(!confirm('Permanently delete “'+item.name+'” from “'+theme.name+'” for all rooms? Published slides and legacy files will stay intact.'))return;
+      libraryTask(async()=>{
+        const ref=themeDoc(theme.id);
+        await updateDoc(ref,{["images."+id+".ready"]:false});
+        try{await deleteObject(backdropRef(theme.id,id))}catch(e){if(e.code!=="storage/object-not-found")throw Error("File removal failed. Retry Delete background.")}
+        await updateDoc(ref,{["images."+id]:deleteField()});
+        libraryMessage("Background deleted.");
+      });
+    }
+    function gradient(){
+      const c=document.createElement("canvas");c.width=3840;c.height=2160;
+      const ctx=c.getContext("2d"),paint=ctx.createLinearGradient(0,0,c.width,0);
+      paint.addColorStop(0,$("libStart").value);paint.addColorStop(1,$("libEnd").value);
+      ctx.fillStyle=paint;ctx.fillRect(0,0,c.width,c.height);return c;
+    }
+    function previewLibrary(){
+      const src=$("libSource").value,file=$("libFile").files[0];
+      $("libUpload").hidden=src!=="upload";$("libCopy").hidden=src!=="copy";$("libMake").hidden=src!=="make";
+      if(previewURL)URL.revokeObjectURL(previewURL);
+      const preview=$("libPreview");
+      preview.hidden=false;
+      if(src==="make")preview.src=gradient().toDataURL("image/jpeg",.95);
+      else if(src==="copy")preview.src=$("libLegacy").value;
+      else if(file){previewURL=URL.createObjectURL(file);preview.src=previewURL}
+      else{preview.hidden=true;preview.removeAttribute("src")}
+    }
+    function updateLegacy(){
+      $("libLegacy").replaceChildren(...legacyFiles[$("libType").value].map(([label,path])=>new Option(label,path)));
+      previewLibrary();
+    }
+    $("libType").onchange=updateLegacy;
+    for(const id of ["libFile","libLegacy","libStart","libEnd","libSource"])$(id).onchange=previewLibrary;
+    updateLegacy();
+    $("addBackdrop").onsubmit=e=>{
+      e.preventDefault();
+      const theme=selectedTheme(),type=$("libType").value,name=$("libName").value.trim(),src=$("libSource").value;
+      const legacyPath=src==="copy"?$("libLegacy").value:"";
+      const banner=legacyPath.includes("/harvest/")?"harvest":legacyPath.includes("/christmas/")?"christmas":"none";
+      if(!theme||!name)return;
+      libraryTask(async()=>{
+        let file=$("libFile").files[0];
+        if(src==="make")file=await new Promise(resolve=>gradient().toBlob(resolve,"image/png"));
+        if(src==="copy"){
+          const response=await fetch(legacyPath);
+          if(!response.ok)throw Error("Legacy file unavailable. Check the hosting directory.");
+          file=await response.blob();
+        }
+        if(!file||!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>=MAX_IMAGE_BYTES)throw Error("Choose a JPEG, PNG or WebP under 15 MB.");
+        const image=await createImageBitmap(file);
+        const aligned=image.width*9===image.height*16;
+        image.close();
+        if(!aligned && src!=="copy")throw Error("Use a 16:9 image to preserve alignment. The file was not cropped.");
+        const id=crypto.randomUUID(),ref=themeDoc(theme.id);
+        libraryMessage("Saving to "+theme.name+"…");
+        await updateDoc(ref,{["images."+id]:{name,type,banner,ready:false}});
+        const task=uploadBytesResumable(backdropRef(theme.id,id),file,{contentType:file.type});
+        await task;
+        await updateDoc(ref,{["images."+id+".ready"]:true});
+        $("libName").value="";$("libFile").value="";previewLibrary();
+        libraryMessage("Added "+name+" to "+theme.name+".");
+      });
+    };
+
     function updateGateUI() {
       if (isMasterUnlocked()) {
         $("masterGateModal").hidden = true;
@@ -761,6 +988,7 @@
         return;
       }
 
+      stopLibrary();
       stopMonitoring();
       if(slidesUnsub){slidesUnsub();slidesUnsub=null;}
       $("workspace").hidden = true;
@@ -1137,6 +1365,7 @@
     }
 
     async function deleteSlide(slide) {
+      if(!confirm("Move “"+(slide.caption||slide.fileName||slide.id)+"” to the recycle bin?"))return;
       const roomCode = state.selectedRoom;
       try {
         await revise(doc(db,...roomPath(roomCode),"photos",slide.id),{trashed:Date.now()},state.uid);
