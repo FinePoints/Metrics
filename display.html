@@ -798,6 +798,9 @@
           <input type="password" id="newPassInput" placeholder="Enter new admin password" autocomplete="off">
         </div>
 
+        <label id="activeRememberLabel" class="toggle-chip" hidden>
+          <input id="activeRemember" type="checkbox"> Remember me on this device until the session expires
+        </label>
         <div class="modal-row" style="margin-top:12px;">
           <button id="savePassBtn" type="button" class="btn-primary">Save Admin Password</button>
           <button id="lockAdminBtn" type="button" class="btn-danger" hidden>Lock Admin</button>
@@ -816,14 +819,14 @@
       <div class="helper-text">
         Enter the Admin Password for room <strong id="gateRoomLabel">Not selected</strong> to upload or delete slides.
       </div>
-      <form id="adminGateForm" style="display:flex; flex-direction:column; gap:12px;">
+      <form id="adminGateForm" method="post" autocomplete="on" onsubmit="return false" style="display:flex; flex-direction:column; gap:12px;">
         <div class="field">
           <label for="gateRoomInput">Slideshow Room Code</label>
-          <input type="text" id="gateRoomInput" required autocomplete="off" style="text-transform:uppercase;">
+          <input type="text" id="gateRoomInput" required name="username" autocomplete="username" style="text-transform:uppercase;">
         </div>
         <div class="field">
           <label for="gatePassInput">Admin Password</label>
-          <div style="display:flex;gap:6px;"><input type="password" id="gatePassInput" placeholder="Enter admin password" autocomplete="current-password" required><button type="button" id="gateTogglePass">Show</button></div>
+          <div style="display:flex;gap:6px;"><input type="password" id="gatePassInput" placeholder="Enter admin password" name="password" autocomplete="current-password" required><button type="button" id="gateTogglePass">Show</button></div>
         </div>
         <label class="toggle-chip" style="align-self:flex-start;">
           <input type="checkbox" id="gateRememberCheck">
@@ -936,7 +939,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.23";
+    const APP_VERSION = "1.2.25";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -977,6 +980,29 @@ function roomClient(remember){
   }
   return roomClients.get(remember);
 }
+
+// Move the current Firebase user between the two persistence modes.
+// This keeps the existing room session and its original server expiry.
+async function changeRememberMode(room,remember){
+  const old=rememberedLogin();
+  if(old===remember)return;
+  const source=roomClient(old), target=roomClient(remember);
+  await Promise.all([source.auth.authStateReady(),target.auth.authStateReady()]);
+  const user=source.auth.currentUser;
+  if(!user)throw new Error("Sign in again.");
+  const check=await httpsCallable(getFunctions(source.app),"checkRoomStatus")({roomCode:room});
+  if(!check.data?.unlocked || source.auth.currentUser!==user || rememberedLogin()!==old)
+    throw new Error("Room session changed.");
+  await target.auth.updateCurrentUser(user);
+  try {
+    commitLogin(room,remember);
+    await source.auth.signOut();
+  } catch(error) {
+    await target.auth.signOut();
+    commitLogin(room,old);
+    throw error;
+  }
+}
 async function signIntoRoom(room,password,remember){
   const {app,auth}=roomClient(remember);
   await auth.authStateReady();
@@ -989,6 +1015,13 @@ async function signIntoRoom(room,password,remember){
     if(previous.currentUser) await previous.signOut();
   }
   commitLogin(room,remember);
+  // The browser controls whether to offer saving or updating this login.
+  try {
+    if(window.isSecureContext && window.PasswordCredential && navigator.credentials?.store){
+      const credential=new PasswordCredential({id:room,password});
+      navigator.credentials.store(credential).catch(()=>{});
+    }
+  } catch {}
   return res;
 }
     const _initParams = new URLSearchParams(location.search);
@@ -1384,6 +1417,7 @@ async function signIntoRoom(room,password,remember){
       try {
         if (authChannel) authChannel.postMessage(payload);
         localStorage.setItem("opdslide_auth_sync", JSON.stringify(payload));
+        localStorage.removeItem("opdslide_auth_sync");
       } catch {}
     }
 
@@ -1407,6 +1441,8 @@ async function signIntoRoom(room,password,remember){
       if(!unlocked && !$("roomTools").hidden)closeModal("roomTools");
       $("uploadOpenBtn").hidden = !unlocked;
       $("lockAdminBtn").hidden = !unlocked;
+      $("activeRememberLabel").hidden=!unlocked;
+      if(!$("activeRemember").disabled)$("activeRemember").checked=rememberedLogin();
 
       const btn = $("adminStateBtn");
       if (unlocked) {
@@ -2628,6 +2664,19 @@ async function signIntoRoom(room,password,remember){
         }
       });
 
+      $("activeRemember").addEventListener("change",async e=>{
+        const box=e.target;
+        if(!isAdminUnlocked()){box.checked=rememberedLogin();return;}
+        box.disabled=$("lockAdminBtn").disabled=true;
+        try{
+          await changeRememberMode(ROOM_CODE,box.checked);
+          location.reload();
+        }catch{
+          box.checked=rememberedLogin();
+          box.disabled=$("lockAdminBtn").disabled=false;
+          showToast("Could not change Remember me. Check your connection and retry.","err");
+        }
+      });
       $("lockAdminBtn").addEventListener("click", async () => {
         if(await clearAdminSession()===false)return;
         closeModal("adminQrModal");
@@ -2664,6 +2713,7 @@ async function signIntoRoom(room,password,remember){
         submitBtn.textContent = "Connecting...";
         try {
           if (!functions || !state.uid) throw new Error("Still connecting to Firebase. Try again.");
+          $("gateRememberCheck").disabled=true;
           const remember=$("gateRememberCheck").checked;
           const res=await signIntoRoom(room,pass,remember);
           if (!res.data?.ok) throw new Error("Could not connect. Check your Room Code and Admin Password.");
@@ -2685,6 +2735,7 @@ async function signIntoRoom(room,password,remember){
             code ? `Connection error (${code}).` : raw || "Could not connect.";
           errEl.hidden = false;
         } finally {
+          $("gateRememberCheck").disabled=false;
           submitBtn.disabled = false;
           submitBtn.textContent = "Connect";
         }

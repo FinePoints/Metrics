@@ -804,16 +804,16 @@ details[open] summary::after { transform: rotate(180deg); }
           <span id="slideshowPill" class="slideshow-pill disconnected" role="status">Disconnected</span>
         </span>
       </summary>
-      <div class="slideshow-body">
+      <form id="slideshowLoginForm" class="slideshow-body" method="post" autocomplete="on" onsubmit="return false">
         <div class="slideshow-grid">
           <div class="control-group">
             <label for="slideshowRoomInput">Room Code</label>
-            <input type="text" id="slideshowRoomInput" placeholder="Enter room code" maxlength="24" autocomplete="off" style="text-transform:uppercase; font-weight:bold;">
+            <input type="text" id="slideshowRoomInput" placeholder="Enter room code" maxlength="24" name="username" autocomplete="username" style="text-transform:uppercase; font-weight:bold;">
           </div>
           <div class="control-group">
             <label for="slideshowPassInput">Admin Password</label>
             <div class="slideshow-pass-wrap">
-              <input type="password" id="slideshowPassInput" placeholder="Enter room admin password" autocomplete="off">
+              <input type="password" id="slideshowPassInput" placeholder="Enter room admin password" name="password" autocomplete="current-password">
               <button type="button" id="togglePassBtn" class="toggle-pass-btn" aria-label="Show password">Show</button>
             </div>
           </div>
@@ -824,7 +824,7 @@ details[open] summary::after { transform: rotate(180deg); }
             Remember me for 30 days on this device
           </label>
           <div class="slideshow-links">
-            <button type="button" id="connectSlideshowBtn" class="connect-btn">Connect</button>
+            <button type="submit" id="connectSlideshowBtn" class="connect-btn">Connect</button>
             <button type="button" id="disconnectSlideshowBtn" class="disconnect-btn" hidden>Disconnect</button>
             <a id="openDisplayLink" href="display.html" target="_blank" rel="noopener" class="link-btn">Open Display</a>
             <a id="openKioskLink" href="display.html?kiosk=1" target="_blank" rel="noopener" class="link-btn">Open Kiosk</a>
@@ -832,7 +832,7 @@ details[open] summary::after { transform: rotate(180deg); }
         </div>
         <div id="slideshowStatus" class="slideshow-status">Enter your Slideshow Room Code and Admin Password to push slides live.</div>
         <div id="slideshowLastPush" class="slideshow-status" style="font-weight: bold;"></div>
-      </div>
+      </form>
     </details>
 
     <div id="controls-fulfillment" data-view-controls>
@@ -904,7 +904,7 @@ details[open] summary::after { transform: rotate(180deg); }
   <script>
 "use strict";
 
-const APP_VERSION = "1.3.10";
+const APP_VERSION = "1.3.12";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -2144,6 +2144,29 @@ function roomClient(remember){
   }
   return roomClients.get(remember);
 }
+
+// Move the current Firebase user between the two persistence modes.
+// This keeps the existing room session and its original server expiry.
+async function changeRememberMode(room,remember){
+  const old=rememberedLogin();
+  if(old===remember)return;
+  const source=roomClient(old), target=roomClient(remember);
+  await Promise.all([source.auth.authStateReady(),target.auth.authStateReady()]);
+  const user=source.auth.currentUser;
+  if(!user)throw new Error("Sign in again.");
+  const check=await fnMod.httpsCallable(fnMod.getFunctions(source.app),"checkRoomStatus")({roomCode:room});
+  if(!check.data?.unlocked || source.auth.currentUser!==user || rememberedLogin()!==old)
+    throw new Error("Room session changed.");
+  await target.auth.updateCurrentUser(user);
+  try {
+    commitLogin(room,remember);
+    await source.auth.signOut();
+  } catch(error) {
+    await target.auth.signOut();
+    commitLogin(room,old);
+    throw error;
+  }
+}
 async function signIntoRoom(room,password,remember){
   const {app,auth}=roomClient(remember);
   await auth.authStateReady();
@@ -2156,14 +2179,25 @@ async function signIntoRoom(room,password,remember){
     if(previous.currentUser) await previous.signOut();
   }
   commitLogin(room,remember);
+  // The browser controls whether to offer saving or updating this login.
+  try {
+    if(window.isSecureContext && window.PasswordCredential && navigator.credentials?.store){
+      const credential=new PasswordCredential({id:room,password});
+      navigator.credentials.store(credential).catch(()=>{});
+    }
+  } catch {}
   return res;
 }
 
 let appMod,authMod,fsMod,stMod,fnMod,modulesReady;
 async function loginRoom(room,password){
-  const remember=$("slideshowRemember").checked;
-  await loadRoomModules();
-  return signIntoRoom(room,password,remember);
+  const box=$("slideshowRemember");
+  if(box.disabled)throw new Error("A sign-in change is already in progress.");
+  box.disabled=true;
+  try {
+    await loadRoomModules();
+    return await signIntoRoom(room,password,box.checked);
+  }finally{ box.disabled=false; }
 }
 
 
@@ -2223,6 +2257,7 @@ function broadcastRoomAuth(roomCode, unlocked) {
   try {
     if (authChannel) authChannel.postMessage(payload);
     localStorage.setItem("opdslide_auth_sync", JSON.stringify(payload));
+        localStorage.removeItem("opdslide_auth_sync");
   } catch {}
 }
 
@@ -2307,6 +2342,7 @@ async function watchSharedRoomSession(roomCode){
         return;
       }
       const changed=!verifiedConnection.unlocked;
+      $("slideshowRemember").checked=rememberedLogin();
       connectionState("ready",room,expiresAt);
       if(changed){
         setSlideshowStatus("Connected to Room "+room+".","ok");
@@ -2445,6 +2481,24 @@ function initSlideshowControls() {
     roomInput.value = tabRoom() || DEFAULT_ROOM_CODE;
   }
 
+  rememberBox.addEventListener("change",async()=>{
+    const room=normalizeRoomCode(roomInput.value);
+    if(!verifiedConnection.unlocked || verifiedConnection.room!==room)return;
+    const remember=rememberBox.checked;
+    rememberBox.disabled=connectBtn.disabled=disconnectBtn.disabled=roomInput.disabled=true;
+    stopSessionWatch();
+    connectionState("checking");
+    try {
+      await changeRememberMode(room,remember);
+      showToast(remember?"Sign-in saved until this session expires.":"Sign-in limited to this tab session.");
+    }catch{
+      rememberBox.checked=rememberedLogin();
+      showToast("Could not change Remember me. Check your connection and retry.");
+    }finally{
+      rememberBox.disabled=connectBtn.disabled=disconnectBtn.disabled=roomInput.disabled=false;
+      watchSharedRoomSession(room);
+    }
+  });
   roomInput.addEventListener("input", () => {
     const pos = roomInput.selectionStart;
     roomInput.value = roomInput.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "");
@@ -2467,16 +2521,10 @@ function initSlideshowControls() {
     }
   });
 
-  [roomInput, passInput].forEach(inp => {
-    inp.addEventListener("keydown", e => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        verifySlideshowConnection();
-      }
-    });
+  $("slideshowLoginForm").addEventListener("submit", e => {
+    e.preventDefault();
+    if(!connectBtn.disabled) verifySlideshowConnection();
   });
-
-  connectBtn.addEventListener("click", verifySlideshowConnection);
   disconnectBtn.addEventListener("click", disconnectSlideshowRoom);
   toggleBtn.addEventListener("click", () => {
     const showing = passInput.type === "text";
