@@ -771,6 +771,7 @@ details[open] summary::after { transform: rotate(180deg); }
         <select id="globalBackground" style="min-width:0;max-width:60%"></select>
       </div>
       <small id="backgroundHint" role="status" ></small>
+      <button type="button" id="retryBackground" class="secondary-btn" hidden>Retry background</button>
       <button type="button" id="browseLibrary" class="secondary-btn" hidden>Retry loading shared themes</button>
       <div class="panel-row" id="titleStoreRow" hidden>
         <label for="title-store-input">Store Number:</label>
@@ -901,7 +902,7 @@ details[open] summary::after { transform: rotate(180deg); }
   <script>
 "use strict";
 
-const APP_VERSION = "1.3.7";
+const APP_VERSION = "1.3.8";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -1162,7 +1163,7 @@ function refreshBackgrounds(){
     select.replaceChildren(...legacy[active].map(f=>new Option(f.label,f.value)));
     select.value=VIEWS[view].img;
   }
-  $("backgroundHint").textContent=shared&&jobs.has($(VIEWS[view].bg))?"Loading background…":"";
+  showBackgroundStatus(view);
 }
 function pickLegacy(view,theme,path){
   localFiles.delete(view);
@@ -1213,29 +1214,83 @@ function libraryUnavailable(){
   // Legacy choices remain usable offline.
 }
 function restoreLegacy(view){
+  cancelDownload($(VIEWS[view].bg));backgroundErrors.delete(view);
   choices.delete(view);
   const v=VIEWS[view];
   loadImage($(v.bg),v.img+"?v="+APP_VERSION);
   if(view==="title")renderTitle();
 }
+const backgroundErrors=new Map();
+function cancelDownload(img){
+  jobs.get(img)?.cancel?.();
+}
+function showBackgroundStatus(view){
+  const message=backgroundErrors.get(view);
+  $("backgroundHint").textContent=message||(choices.has(view)&&jobs.has($(VIEWS[view].bg))?"Loading background…":"");
+  $("retryBackground").hidden=!message;
+}
+$("retryBackground").onclick=()=>{
+  const key=choices.get(currentView());
+  if(key)chooseBackground(key);
+};
 async function chooseBackground(key){
   const view=currentView(),img=$(VIEWS[view].bg);
   localFiles.delete(view);
   state.dirty=true;
   if(!key){restoreLegacy(view);refreshBackgrounds();return}
-  const job={};jobs.set(img,job);choices.set(view,key);
+  cancelDownload(img);
+  backgroundErrors.delete(view);
+  const controller=new AbortController();
+  const job={};
+  jobs.set(img,job);choices.set(view,key);
   refreshBackgrounds();
-  try{
+  let timeout,delay;
+  const deadline=new Promise((_,reject)=>{
+    job.cancel=()=>{controller.abort();reject(new Error("cancelled"))};
+    timeout=setTimeout(()=>reject(new Error("timeout")),20000);
+  });
+  async function decode(blob){
+    if(blob.size>15*1024*1024)throw Error("size");
+    const data=await blobToDataUrl(blob);
+    const test=new Image();test.src=data;await test.decode();
+    return data;
+  }
+  async function read(){
     const {storage,stMod}=await getFirebaseClients();
     const ref=stMod.ref(storage,"artifacts/"+SLIDESHOW_APP_ID+"/public/backgrounds/"+key);
-    const data=await blobToDataUrl(await stMod.getBlob(ref,15*1024*1024));
-    const test=new Image();test.src=data;await test.decode();
+    // Try the same Firebase download URL used for the admin thumbnails if the SDK stalls.
+    const direct=async()=>{
+      if(controller.signal.aborted)throw Error("cancelled");
+      const url=await stMod.getDownloadURL(ref);
+      const response=await fetch(url,{signal:controller.signal});
+      if(!response.ok)throw Error("HTTP "+response.status);
+      return decode(await response.blob());
+    };
+    let start;
+    const backup=new Promise(resolve=>{
+      start=resolve; delay=setTimeout(resolve,4000);
+    }).then(direct);
+    const primary=Promise.resolve().then(()=>stMod.getBlob(ref,15*1024*1024)).then(decode)
+      .catch(e=>{start();throw e});
+    return Promise.any([primary,backup]);
+  }
+  try{
+    const data=await Promise.race([read(),deadline]);
     if(jobs.get(img)!==job)return;
-    img.onerror=null;img.src=data;await img.decode();
-    if(view==="title")renderTitle();
-  }catch{
-    if(jobs.get(img)===job){restoreLegacy(view);showToast("Could not load this background. Legacy selection restored.")}
+    img.onerror=null;img.src=data;
+    await Promise.race([img.decode(),deadline]);
+    if(jobs.get(img)===job&&view==="title")renderTitle();
+  }catch(error){
+    if(jobs.get(img)!==job)return;
+    const errors=error.errors||[error];
+    let reason="Could not download the background. Check your connection and Storage CORS settings.";
+    if(!navigator.onLine)reason="You’re offline. Reconnect to load this background.";
+    else if(errors.some(e=>e.code==="storage/object-not-found"||e.message==="HTTP 404"))reason="File missing. Check the background in Master Admin.";
+    else if(errors.some(e=>e.code==="storage/unauthorized"||e.message==="HTTP 403"))reason="Access denied. Check Firebase Storage permissions.";
+    else if(error.message==="timeout")reason="Background download timed out after 20 seconds.";
+    backgroundErrors.set(view,reason+" Retry or choose another background.");
   }finally{
+    clearTimeout(timeout);clearTimeout(delay);controller.abort();
     if(jobs.get(img)===job)jobs.delete(img);
     if(view===currentView())refreshBackgrounds();
   }
@@ -1903,6 +1958,7 @@ function toggleView() {
 
 /** Returns an error message, or "" if the active view is ready to export. */
 function validateExport(view) {
+  if(backgroundErrors.has(view))return "Retry the background or select another before exporting.";
   if(jobs.has($(VIEWS[view].bg)))return "Wait for the background to finish loading.";
   if (view !== "title" && view !== "shoutouts" && $("weekInput").value.trim() === "") return "Please enter a Week Number before exporting.";
 
@@ -2721,6 +2777,7 @@ async function handleImageUpload(event) {
   try {
     const view=currentView(),img=$(VIEWS[view].bg);
     const dataUrl = await renderFileTo16x9DataUrl(file);
+    cancelDownload(img);backgroundErrors.delete(view);
     jobs.delete(img);choices.delete(view);localFiles.set(view,file.name);img.src=dataUrl;
     if(view==="title")renderTitle();
     refreshBackgrounds();
