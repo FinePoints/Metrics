@@ -822,7 +822,7 @@
       <form id="adminGateForm" method="post" autocomplete="on" onsubmit="return false" style="display:flex; flex-direction:column; gap:12px;">
         <div class="field">
           <label for="gateRoomInput">Slideshow Room Code</label>
-          <input type="text" id="gateRoomInput" required name="username" autocomplete="username" style="text-transform:uppercase;">
+          <input type="text" id="gateRoomInput" required name="username" autocomplete="username" autocorrect="off" spellcheck="false" autocapitalize="characters" style="text-transform:uppercase;">
         </div>
         <div class="field">
           <label for="gatePassInput">Admin Password</label>
@@ -939,7 +939,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.25";
+    const APP_VERSION = "1.2.26";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1019,9 +1019,9 @@ async function signIntoRoom(room,password,remember){
   try {
     if(window.isSecureContext && window.PasswordCredential && navigator.credentials?.store){
       const credential=new PasswordCredential({id:room,password});
-      navigator.credentials.store(credential).catch(()=>{});
+      await navigator.credentials.store(credential);
     }
-  } catch {}
+  } catch (error) { console.info("Browser password saving unavailable",error.name); }
   return res;
 }
     const _initParams = new URLSearchParams(location.search);
