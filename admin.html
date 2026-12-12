@@ -602,7 +602,7 @@
         <div class="divider"></div>
 
         <section id="controlDeck">
-          <div class="tools"><h3>Live displays</h3><small>Check-in every 40 seconds · Offline after 100 seconds</small></div>
+          <div class="tools"><h3>Live displays</h3><small>Check-in every 40 seconds · Offline after 100 seconds · Removed after 30 minutes offline</small></div>
           <div id="devices" class="helper-text"></div>
           <div class="tools" id="remote">
             <select id="target" aria-label="Target display"><option value="*">All displays</option></select>
@@ -719,7 +719,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.1.8";
+    const APP_VERSION = "1.1.9";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -1208,8 +1208,10 @@ const SHOUTOUT_THEMES = {
         const selected=$("target").value;
         $("target").replaceChildren(new Option("All displays","*"));
         $("devices").replaceChildren();
-        for(const tv of screens){
-          const age=Math.max(0,Math.floor((Date.now()-tv.seen.toMillis())/1000));
+        const now=Date.now();
+        const visible=screens.filter(tv=>now-tv.seen.toMillis() < 100000 + 30*60000);
+        for(const tv of visible){
+          const age=Math.max(0,Math.floor((now-tv.seen.toMillis())/1000));
           const online=age<100;
           const name="TV "+tv.id.slice(-6);
           const line=document.createElement("div");
@@ -1221,8 +1223,14 @@ const SHOUTOUT_THEMES = {
           $("devices").append(line);
           $("target").add(new Option(name,tv.id));
         }
-        if(!screens.length) $("devices").textContent="Waiting for a display to check in…";
-        $("target").value=selected;
+        if(!visible.length) $("devices").textContent="Waiting for a display to check in…";
+        // A missing target must never silently turn a single-TV command into a broadcast.
+        if(selected!=="*"&&!visible.some(tv=>tv.id===selected)){
+          const placeholder=new Option("Select a display","");
+          placeholder.disabled=true;
+          $("target").add(placeholder);
+          $("target").value="";
+        }else $("target").value=selected;
       }
       const error=e=>showToast("Display controls unavailable. Check Firestore rules. "+e.code,"err");
       monitors.push(onSnapshot(collection(db,...roomPath(code),"screens"),s=>{
