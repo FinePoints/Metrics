@@ -650,6 +650,16 @@
     body.kiosk-mode #alertStop{display:none}
     #alertStop{justify-self:center}
   
+    body:not(.kiosk-mode) #stage,body:not(.kiosk-mode) #alertScreen,
+    body.kiosk-mode #roomTools,#adminStateBtn {display:none!important}
+    .room-panel{overflow:auto;flex:1;min-height:0}
+    .room-content{max-width:980px;margin:auto;padding:24px 18px 72px}
+    .room-content .controlbar{border:1px solid var(--border);border-radius:12px;height:auto;padding:12px;margin:10px 0 24px}
+    .room-content .ctrl-group{flex-wrap:wrap}
+    .room-content .modal-head h2{font-size:21px;margin:0}
+    .topbar{height:auto;flex-wrap:wrap;padding:12px 16px}
+    .topbar-actions,.brand{flex-wrap:wrap}
+    @media(max-width:600px){.room-content{padding:16px 12px 56px}.room-content #controlDeck{padding:12px}.room-content .tools button{font-size:13px;padding:9px}}
     body.trusted #adminGateForm, body.trusted #adminGateModal .modal-head,
     body.trusted #adminGateModal .helper-text, body.trusted #exitKioskBtn,
     body.trusted #welcomeQrBox,body.trusted #cornerQr,body.trusted .welcome-actions,
@@ -671,8 +681,8 @@
     <header class="topbar">
       <div class="brand">
         <span class="brand-dot"></span>
-        <span class="brand-title">OPD Live Slideshow</span>
-        <button id="roomSwitchBtn" type="button" class="pill locked" title="Click to switch room" style="cursor:pointer;">Room: <span id="activeRoomLabel">Not selected</span> ▾</button>
+        <span class="brand-title">Room Admin</span>
+        <span class="pill locked">Room <span id="activeRoomLabel">Not selected</span></span>
         <span id="tvLabel" class="pill" hidden></span>
         <span id="connPill" class="pill warn"><span class="pill-dot"></span><span id="connText">Connecting…</span></span>
       </div>
@@ -683,7 +693,7 @@
         <button id="uploadOpenBtn" type="button" class="btn-primary" hidden>+ Upload</button>
         <button id="adminStateBtn" type="button">Admin Unlock</button>
         <button id="adminQrBtn" type="button">Admin QR</button>
-        <button id="kioskBtn" type="button" class="btn-yellow">Kiosk</button>
+        <button id="kioskBtn" type="button" class="btn-yellow">Launch Kiosk</button>
       </div>
     </header>
 
@@ -716,9 +726,36 @@
       <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
     </main>
 
-    <!-- Bottom Playback Bar -->
+  <div id="roomTools" class="room-panel" hidden>
+    <section class="room-content" aria-labelledby="toolsTitle">
+      <div class="modal-head">
+        <h2 id="toolsTitle">Room controls · <span id="toolsRoom"></span></h2>
+        <button id="roomSettings">Settings &amp; lock</button>
+
+      </div>
+        <section id="controlDeck">
+          <div class="tools"><h3>Live displays</h3><small>Check-in every 40 seconds · Offline after 100 seconds · Removed after 30 minutes offline</small></div>
+          <div id="devices" class="helper-text"></div>
+          <div class="tools" id="remote">
+            <select id="target" aria-label="Target display"><option value="*">All TVs in this room</option></select>
+            <button data-action="previous">Previous</button><button data-action="pause">Pause</button>
+            <button data-action="play" class="btn-primary">Resume</button><button data-action="next">Next</button>
+            <button data-action="reload">Reload</button>
+          </div>
+          <details><summary>Emergency announcement</summary>
+            <p id="noticeState" aria-live="polite"></p>
+            <div class="tools">
+              <input type="text" id="noticeText" maxlength="240" placeholder="Message for every screen in this room" aria-label="Announcement">
+              <select id="minutes" aria-label="Announcement duration"><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select>
+              <button id="announce" class="btn-danger">Broadcast</button><button id="clearNotice">End now</button>
+            </div>
+            <small>Online displays only. Use established safety channels for urgent alerts.</small>
+          </details>
+          <details><summary>History &amp; recycle bin · <span id="recoveryCount">0</span></summary><div id="recovery"></div></details>
+        </section>
+    <h3>Kiosk settings</h3><small id="settingsStatus" role="status">Changes save automatically for this room on this device.</small>
     <footer class="controlbar">
-      <div class="ctrl-group">
+      <div class="ctrl-group" hidden>
         <button id="prevBtn" type="button">◀ Prev</button>
         <button id="playPauseBtn" type="button" class="btn-primary">Pause</button>
         <button id="nextBtn" type="button">Next ▶</button>
@@ -751,6 +788,11 @@
 
       </div>
     </footer>
+      <h3>Slide schedules</h3>
+      <small>Slides run until a scheduled end time. Expired slides stay here for recovery.</small>
+      <div id="roomSchedules"></div>
+    </section>
+  </div>
   </div>
 
   <!-- Gallery Drawer -->
@@ -767,19 +809,9 @@
   <div id="adminQrModal" class="modal-overlay" hidden>
     <div class="modal">
       <div class="modal-head">
-        <h2>Room &amp; Admin Settings (<span id="modalRoomLabel">Not selected</span>)</h2>
+        <h2>Room settings · <span id="modalRoomLabel">Not selected</span></h2>
         <button type="button" data-close-modal="adminQrModal">Close</button>
       </div>
-
-      <div class="field">
-        <label for="switchRoomInput">Switch Slideshow Room</label>
-        <div style="display:flex; gap:8px;">
-          <input type="text" id="switchRoomInput" placeholder="Enter room code" maxlength="24" style="text-transform:uppercase; font-weight:700;">
-          <button id="switchRoomSubmitBtn" type="button" class="btn-primary">Load Room</button>
-        </div>
-      </div>
-
-      <div class="divider"></div>
 
       <div class="qr-center">
         <div id="modalQrBox" class="qr-box-lg"></div>
@@ -787,7 +819,7 @@
           Scan with your phone to open the Admin Password Gate for room <strong id="qrRoomLabel">Not selected</strong>.
         </div>
         <div class="modal-row" style="width:100%;">
-          <button id="copyAdminLinkBtn" type="button">Copy Admin Link</button>
+          <button id="copyAdminLinkBtn" type="button">Copy Room Admin Link</button>
           <button id="copyKioskLinkBtn" type="button">Copy Kiosk Link</button>
         </div>
       </div>
@@ -812,7 +844,7 @@
         </label>
         <div class="modal-row" style="margin-top:12px;">
           <button id="savePassBtn" type="button" class="btn-primary">Save Admin Password</button>
-          <button id="lockAdminBtn" type="button" class="btn-danger" hidden>Lock Display</button>
+          <button id="lockAdminBtn" type="button" class="btn-danger" hidden>Lock Room</button>
         </div>
       </div>
     </div>
@@ -825,7 +857,7 @@
         <h2>Connect to Slideshow Room</h2>
       </div>
       <div class="helper-text">
-        Enter your room code and admin password to view the slideshow. An internet connection is required to sign in.
+        Enter your room code and admin password to access this room. An internet connection is required to sign in.
       </div>
       <form id="pairTV" hidden autocomplete="off" onsubmit="return false">
         <h2>Trusted kiosk</h2>
@@ -858,38 +890,6 @@
   </div>
 
   <!-- Admin Upload Modal -->
-  <div id="roomTools" class="modal-overlay" hidden>
-    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="toolsTitle">
-      <div class="modal-head">
-        <h2 id="toolsTitle">Room controls · <span id="toolsRoom"></span></h2>
-        <button id="roomSettings">Settings &amp; lock</button>
-        <button data-close-modal="roomTools">Close</button>
-      </div>
-        <section id="controlDeck">
-          <div class="tools"><h3>Live displays</h3><small>Check-in every 40 seconds · Offline after 100 seconds · Removed after 30 minutes offline</small></div>
-          <div id="devices" class="helper-text"></div>
-          <div class="tools" id="remote">
-            <select id="target" aria-label="Target display"><option value="*">All displays</option></select>
-            <button data-action="previous">Previous</button><button data-action="pause">Pause</button>
-            <button data-action="play" class="btn-primary">Resume</button><button data-action="next">Next</button>
-            <button data-action="reload">Reload</button>
-          </div>
-          <details><summary>Emergency announcement</summary>
-            <p id="noticeState" aria-live="polite"></p>
-            <div class="tools">
-              <input type="text" id="noticeText" maxlength="240" placeholder="Message for every screen in this room" aria-label="Announcement">
-              <select id="minutes" aria-label="Announcement duration"><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select>
-              <button id="announce" class="btn-danger">Broadcast</button><button id="clearNotice">End now</button>
-            </div>
-            <small>Online displays only. Use established safety channels for urgent alerts.</small>
-          </details>
-          <details><summary>History &amp; recycle bin · <span id="recoveryCount">0</span></summary><div id="recovery"></div></details>
-        </section>
-      <h3>Slide schedules</h3>
-      <small>Slides run until a scheduled end time. Expired slides stay here for recovery.</small>
-      <div id="roomSchedules"></div>
-    </section>
-  </div>
   <div id="uploadModal" class="modal-overlay" hidden>
     <div class="modal">
       <div class="modal-head">
@@ -955,7 +955,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.28";
+    const APP_VERSION = "1.2.31";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1289,11 +1289,12 @@ async function signIntoRoom(room,password,remember){
     /* ---------------- State ---------------- */
     const $ = id => document.getElementById(id);
 
+    const DEFAULT_DURATION_MS = 30000;
     const state = {
       photos: [],
       currentIndex: 0,
       playing: true,
-      durationMs: 30000,
+      durationMs: DEFAULT_DURATION_MS,
       autoJump: true,
       showCaptions: false,
       showCornerQr: false,
@@ -1444,7 +1445,14 @@ async function signIntoRoom(room,password,remember){
         await httpsCallable(functions,"lockRoom")({roomCode:ROOM_CODE});
       }catch{showToast("Could not confirm lock. Please retry.","err");return false;}
       document.body.classList.add("room-locked");
-      try{commitLogin("",false);}catch{}
+      try{
+        if(normalizeRoomCode(localStorage.getItem("sm_slideshow_room"))===ROOM_CODE){
+          localStorage.removeItem("sm_slideshow_room");
+          localStorage.removeItem("sm_slideshow_remember");
+          localStorage.removeItem("sm_room_login_v3");
+        }
+        if(tabRoom()===ROOM_CODE)sessionStorage.removeItem("sm_tab_room_v3");
+      }catch{}
       broadcastRoomAuth(ROOM_CODE,false);
       lockDisplay();
     }
@@ -1457,7 +1465,8 @@ async function signIntoRoom(room,password,remember){
       if(!unlocked && !$("roomTools").hidden)closeModal("roomTools");
       $("uploadOpenBtn").hidden = !unlocked;
       $("lockAdminBtn").hidden = !unlocked;
-      $("activeRememberLabel").hidden=!unlocked;
+      const preferredRoom=rememberedLogin()?_storedRoom:tabRoom();
+      $("activeRememberLabel").hidden=!unlocked || Boolean(preferredRoom && preferredRoom!==ROOM_CODE);
       if(!$("activeRemember").disabled)$("activeRemember").checked=rememberedLogin();
 
       const btn = $("adminStateBtn");
@@ -1490,6 +1499,11 @@ async function signIntoRoom(room,password,remember){
 
     /* ---------------- Slideshow Engine ---------------- */
     function renderStage(animate = false) {
+      if(!state.kiosk){
+        $("galleryCount").textContent=$("drawerCount").textContent=String(state.photos.length);
+        renderGallery();
+        return;
+      }
       const generation = ++imageGeneration;
       clearTimeout(imageRetryTimer);
       lastRenderAt = Date.now();
@@ -1580,6 +1594,7 @@ async function signIntoRoom(room,password,remember){
 
     function resetPlaybackTimers() {
       stopPlaybackTimers();
+      if(!state.kiosk)return;
       $("playPauseBtn").textContent = state.playing ? "Pause" : "Play";
 
       if (!$("alertScreen").hidden || !state.playing || state.photos.length <= 1) {
@@ -1925,19 +1940,37 @@ async function signIntoRoom(room,password,remember){
       goFullscreen();
     }
 
+    const settingsKey="sm-device-settings:"+ROOM_CODE;
+    let unsavedSettings=null;
+    function applyKioskSettings(prefs){
+      const select=$("durationSelect");
+      const ms=Number(prefs.durationMs);
+      state.durationMs=[...select.options].some(o=>Number(o.value)===ms)?ms:DEFAULT_DURATION_MS;
+      select.value=String(state.durationMs);
+      for(const [id,key,initial] of [["autoJumpToggle","autoJump",true],["captionToggle","showCaptions",false],["cornerQrToggle","showCornerQr",false]]){
+        $(id).checked=state[key]=typeof prefs[key]==="boolean"?prefs[key]:initial;
+      }
+    }
+    function restoreKioskSettings(){
+      if(!state.kiosk)applyKioskSettings(unsavedSettings||readLocal(settingsKey)||{});
+    }
+
     function enterKiosk(tryFullscreen = true) {
       if (!ROOM_CODE) { openModal("adminGateModal"); return; }
+      restoreKioskSettings();
       state.kiosk = true;
+      document.title=ROOM_CODE+" Live Slideshow";
       persistKiosk(true);
       state.playing = true;
-      state.autoJump = true;
-      $("autoJumpToggle").checked = true;
+      $("roomTools").hidden=true;
       document.body.classList.add("kiosk-mode");
       $("exitKioskBtn").hidden = false;
       closeAllModals();
       closeDrawer();
       requestWakeLock();
       bumpKioskActivity();
+      startPlayback();
+      startSignals();
       resetPlaybackTimers();
       preloadSlides();
       updateFullscreenUI();
@@ -1947,6 +1980,20 @@ async function signIntoRoom(room,password,remember){
     function exitKiosk() {
       if(trusted)return;
       state.kiosk = false;
+      restoreKioskSettings();
+      stopPlaybackTimers();
+      clearTimeout(imageRetryTimer);
+      ++imageGeneration;
+      ++downloadGeneration;
+      signalStops.splice(0).forEach(stop=>stop());
+      started=false;
+      $("tvLabel").hidden=true;
+      slideCache.clear();
+      $("alertScreen").hidden=true;
+      $("slideImg").hidden=true;
+      $("slideImg").removeAttribute("src");
+      lastGoodUrl="";
+      notice=null;
       persistKiosk(false);
       document.body.classList.remove("kiosk-mode", "kiosk-idle");
       $("exitKioskBtn").hidden = true;
@@ -1954,6 +2001,7 @@ async function signIntoRoom(room,password,remember){
       releaseWakeLock();
       updateFullscreenUI();
       leaveFullscreen();
+      openRoomTools();
       checkForUpdates();
     }
 
@@ -1961,9 +2009,10 @@ async function signIntoRoom(room,password,remember){
     function openModal(id) {
       if (id === "adminGateModal") {
         $("gateRoomInput").value = ROOM_CODE;
+        $("gateRoomInput").readOnly = Boolean(_paramRoom);
         try {
           $("gateRememberCheck").checked = localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_login_v3") === "1";
-          if (!ROOM_CODE && $("gateRememberCheck").checked) $("gateRoomInput").value = normalizeRoomCode(localStorage.getItem("sm_slideshow_room") || "");
+
         } catch {}
         $("gatePassInput").value = "";
         $("gateError").hidden = true;
@@ -1971,6 +2020,7 @@ async function signIntoRoom(room,password,remember){
       $(id).hidden = false;
     }
     function closeModal(id) {
+      if(id==="roomTools" && !state.kiosk && displayAuthorized)return;
       if(id==="adminGateModal" && !displayAuthorized)return;
       $(id).hidden = true;
       if(id==="roomTools"){
@@ -1983,6 +2033,7 @@ async function signIntoRoom(room,password,remember){
       ["adminQrModal", "adminGateModal", "uploadModal", "roomTools"].forEach(closeModal);
     }
     function openDrawer() {
+      updatePlayback(true);renderGallery();
       $("drawerBackdrop").hidden = false;
       $("galleryDrawer").hidden = false;
     }
@@ -2085,7 +2136,7 @@ async function signIntoRoom(room,password,remember){
     function updatePlayback(force=false){
       const now=Date.now();
       const banner=$("alertScreen");
-      const active=Boolean(notice?.message && notice.until>now);
+      const active=Boolean(state.kiosk && notice?.message && notice.until>now);
       if(banner.hidden===active){
         banner.hidden=!active;
         if(!active)resetPlaybackTimers();
@@ -2139,13 +2190,16 @@ async function signIntoRoom(room,password,remember){
         readyText=!missing&&urls.size===items.length&&navigator.serviceWorker?.controller?"Offline copy ready":"Offline copy incomplete";
       }catch{readyText="Offline copy incomplete"}
     }
+    const signalStops=[];
     function startPlayback(){
       if(!ROOM_CODE)return;
       notice=readLocal(noticeKey);
-      playlist=readLocal(playlistKey)||[];
+      if(!state.initialSnapshotDone)playlist=readLocal(playlistKey)||[];
+      else if(saveLocal(playlistKey,playlist))downloadSlides(playlist);
       updatePlayback(true);
       renderStage(false);
-      setInterval(updatePlayback,1000);
+      const tick=setInterval(updatePlayback,1000);
+      signalStops.push(()=>clearInterval(tick));
     }
     function startSignals(){
       if(started)return;
@@ -2157,7 +2211,7 @@ async function signIntoRoom(room,password,remember){
       const marker="sm-command:"+ROOM_CODE+":"+screenId;
       lastCommand=readLocal(marker);
       function report(){
-        if(!navigator.onLine||pending||!state.uid)return;
+        if(!state.kiosk||!navigator.onLine||pending||!state.uid)return;
         const photo=state.photos[state.currentIndex];
         pending=true;
         setDoc(doc(db,...path,"screens",screenId),{
@@ -2166,18 +2220,19 @@ async function signIntoRoom(room,password,remember){
           slide:String(photo?.caption||photo?.fileName||"No active slides").slice(0,100)
         }).catch(e=>console.warn("TV check-in failed",e.code)).finally(()=>pending=false);
       }
-      report();setInterval(report,40000);
-      setInterval(()=>{
+      report();const heartbeat=setInterval(report,40000);
+      const retry=setInterval(()=>{
         if(navigator.onLine && readyText==="Offline copy incomplete")downloadSlides(playlist);
       },120000);
-      onSnapshot(doc(db,...path,"broadcast","notice"),snap=>{
+      signalStops.push(()=>clearInterval(heartbeat),()=>clearInterval(retry));
+      const stopNotice=onSnapshot(doc(db,...path,"broadcast","notice"),snap=>{
         if(snap.metadata.fromCache&&!snap.exists())return;
         notice=snap.data()||null;
         saveLocal(noticeKey,notice);
         updatePlayback();
         report();
       },console.warn);
-      onSnapshot(doc(db,...path,"broadcast","command"),{includeMetadataChanges:true},snap=>{
+      const stopCommand=onSnapshot(doc(db,...path,"broadcast","command"),{includeMetadataChanges:true},snap=>{
         if(snap.metadata.fromCache||!snap.exists())return;
         const cmd=snap.data();
         if(cmd.token===lastCommand||!["*",screenId].includes(cmd.target)||Math.abs(Date.now()-cmd.issued)>30000)return;
@@ -2192,6 +2247,7 @@ async function signIntoRoom(room,password,remember){
         }
         report();
       },console.warn);
+      signalStops.push(stopNotice,stopCommand);
     }
     function revise(ref,patch,uid){
       return runTransaction(db,async tx=>{
@@ -2203,7 +2259,7 @@ async function signIntoRoom(room,password,remember){
       });
     }
     let monitors = [], screens = [], screenTimer;
-    function roomPath(code) { return ["artifacts",APP_ID,"public","data","rooms",code]; }
+    function roomPath() { return ["artifacts",APP_ID,"public","data","rooms",ROOM_CODE]; }
     function stopMonitoring(){
       monitors.splice(0).forEach(fn=>fn());
       clearInterval(screenTimer);
@@ -2211,13 +2267,13 @@ async function signIntoRoom(room,password,remember){
       $("devices").replaceChildren();
       $("noticeState").textContent="";
       $("noticeText").value="";
-      $("target").replaceChildren(new Option("All displays","*"));
+      $("target").replaceChildren(new Option("All TVs in this room","*"));
     }
-    function monitor(code){
+    function monitor(){
       stopMonitoring();
       function draw(){
         const selected=$("target").value;
-        $("target").replaceChildren(new Option("All displays","*"));
+        $("target").replaceChildren(new Option("All TVs in this room","*"));
         $("devices").replaceChildren();
         const now=Date.now();
         const visible=screens.filter(tv=>now-tv.seen.toMillis() < 100000 + 30*60000);
@@ -2244,7 +2300,7 @@ async function signIntoRoom(room,password,remember){
         }else $("target").value=selected;
       }
       const error=e=>showToast("Display controls unavailable. Check Firestore rules. "+e.code,"err");
-      monitors.push(onSnapshot(collection(db,...roomPath(code),"screens"),s=>{
+      monitors.push(onSnapshot(collection(db,...roomPath(),"screens"),s=>{
         screens=s.docs.map(d=>({...d.data(),id:d.id})).filter(x=>x.seen?.toMillis).sort((a,b)=>b.seen-a.seen);
         draw();
       },error));
@@ -2253,7 +2309,7 @@ async function signIntoRoom(room,password,remember){
       function showNotice(){
         $("noticeState").textContent=notice?.until>Date.now()?"Active until "+new Date(notice.until).toLocaleTimeString()+" · "+notice.message:"No active announcement";
       }
-      monitors.push(onSnapshot(doc(db,...roomPath(code),"broadcast","notice"),s=>{notice=s.data();showNotice()},error));
+      monitors.push(onSnapshot(doc(db,...roomPath(),"broadcast","notice"),s=>{notice=s.data();showNotice()},error));
       const ticker=setInterval(showNotice,1000);
       monitors.push(()=>clearInterval(ticker));
     }
@@ -2261,7 +2317,7 @@ async function signIntoRoom(room,password,remember){
       const room=ROOM_CODE;
       if(!room || !navigator.onLine || !isAdminUnlocked()) return showToast("Connect and unlock a room first.","err");
       try{
-        await setDoc(doc(db,...roomPath(room),"broadcast",kind),{...fields,sent:serverTimestamp()});
+        await setDoc(doc(db,...roomPath(),"broadcast",kind),{...fields,sent:serverTimestamp()});
         showToast("Sent to "+room,"ok");
       }catch(e){showToast("Send failed · "+e.code,"err")}
     }
@@ -2303,7 +2359,7 @@ async function signIntoRoom(room,password,remember){
       return box;
     }
     function editSlide(slide,patch){
-      const ref=doc(db,...roomPath(ROOM_CODE),"photos",slide.id);
+      const ref=doc(db,...roomPath(),"photos",slide.id);
       return revise(ref,patch,state.uid).then(()=>showToast("Slide updated","ok")).catch(e=>showToast(e.message,"err"));
     }
     function drawHistory(items){
@@ -2358,9 +2414,10 @@ async function signIntoRoom(room,password,remember){
     }
     function openRoomTools(){
       if(!isAdminUnlocked())return;
+      document.title=ROOM_CODE+" Room Admin";
       $("toolsRoom").textContent=ROOM_CODE;
       openModal("roomTools");
-      monitor(ROOM_CODE);
+      monitor();
       drawRoomSlides();
     }
     $("alertStop").onclick=()=>sendSignal("notice",{until:0,message:""});
@@ -2420,9 +2477,8 @@ async function signIntoRoom(room,password,remember){
         updateAdminUI();
         document.body.classList.remove("room-locked");
         if(first){
-          startPlayback();
-          startSignals();
-          if(trusted || new URLSearchParams(location.search).get("kiosk")==="1") enterKiosk(false);
+          if(trusted || new URLSearchParams(location.search).get("kiosk")==="1")enterKiosk(false);
+          else openRoomTools();
         }
         if(trusted)renewTV();
         if(first || photoGeneration!==generation)startPhotos(generation);
@@ -2485,7 +2541,7 @@ async function signIntoRoom(room,password,remember){
         roomSlides=items;
         drawRoomSlides();
         playlist=items.filter(x=>!x.trashed).map(({history,...x})=>x);
-        if(!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites){
+        if(state.kiosk&&!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites){
           if(saveLocal(playlistKey,playlist))downloadSlides(playlist);
           else readyText="Local storage full";
         }
@@ -2563,7 +2619,7 @@ async function signIntoRoom(room,password,remember){
     }
 
     /* ---------------- Wire UI Events ---------------- */
-    function switchToRoom(targetRoom) {
+    function finishRoomLogin(targetRoom) {
       const clean = normalizeRoomCode(targetRoom);
       if (!clean || clean.length < 2) {
         return showToast("Room code must be at least 2 characters.", "err");
@@ -2596,12 +2652,31 @@ async function signIntoRoom(room,password,remember){
           }finally{$("pairTVBtn").disabled=false}
         };
       }
+      restoreKioskSettings();
+      window.addEventListener("pageshow",restoreKioskSettings);
+      window.addEventListener("storage",event=>{
+        if(event.key===settingsKey && !state.kiosk)restoreKioskSettings();
+      });
+      document.querySelector(".controlbar").addEventListener("change",()=>{
+        if(!ROOM_CODE || state.kiosk)return;
+        const prefs={
+          durationMs:Number($("durationSelect").value),
+          autoJump:$("autoJumpToggle").checked,
+          showCaptions:$("captionToggle").checked,
+          showCornerQr:$("cornerQrToggle").checked
+        };
+        applyKioskSettings(prefs);
+        unsavedSettings=saveLocal(settingsKey,prefs)?null:prefs;
+        $("settingsStatus").textContent=unsavedSettings
+          ?"Browser storage unavailable. Changes apply only in this tab."
+          :"Saved for this room on this device.";
+      });
       document.title = ROOM_CODE ? `${ROOM_CODE} Live Slideshow` : "OPD Live Slideshow";
       ["activeRoomLabel", "welcomeRoomLabel", "drawerRoomLabel", "modalRoomLabel", "qrRoomLabel", "gateRoomLabel", "uploadRoomLabel"].forEach(id => {
         const el = $(id);
         if (el) el.textContent = ROOM_CODE || "Not selected";
       });
-      if ($("switchRoomInput")) $("switchRoomInput").value = ROOM_CODE;
+
 
       // Normalize URL to active room and remove one-time ?auth= token
       const params = new URLSearchParams(location.search);
@@ -2610,18 +2685,6 @@ async function signIntoRoom(room,password,remember){
         params.set("room", ROOM_CODE);
         history.replaceState(null, "", `${location.pathname}?${params.toString()}`);
       }
-
-      $("roomSwitchBtn").addEventListener("click", () => {
-        openModal("adminQrModal");
-        setTimeout(() => { $("switchRoomInput")?.focus(); $("switchRoomInput")?.select(); }, 50);
-      });
-      $("switchRoomSubmitBtn").addEventListener("click", () => switchToRoom($("switchRoomInput").value));
-      $("switchRoomInput").addEventListener("keydown", e => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          switchToRoom($("switchRoomInput").value);
-        }
-      });
 
       renderAllQrCodes();
 
@@ -2639,19 +2702,6 @@ async function signIntoRoom(room,password,remember){
       $("playPauseBtn").addEventListener("click", () => {
         state.playing = !state.playing;
         resetPlaybackTimers();
-      });
-      $("durationSelect").addEventListener("change", e => {
-        state.durationMs = Number(e.target.value) || 8000;
-        resetPlaybackTimers();
-      });
-      $("autoJumpToggle").addEventListener("change", e => { state.autoJump = e.target.checked; });
-      $("captionToggle").addEventListener("change", e => {
-        state.showCaptions = e.target.checked;
-        renderStage(false);
-      });
-      $("cornerQrToggle").addEventListener("change", e => {
-        state.showCornerQr = e.target.checked;
-        renderStage(false);
       });
       $("cornerQr").addEventListener("click", () => openModal("adminQrModal"));
 
@@ -2784,7 +2834,8 @@ async function signIntoRoom(room,password,remember){
         if(trusted)return;
         const errEl = $("gateError");
         errEl.hidden = true;
-        const room = normalizeRoomCode($("gateRoomInput").value);
+        const room = _paramRoom || normalizeRoomCode($("gateRoomInput").value);
+        $("gateRoomInput").value=room;
         const pass = $("gatePassInput").value.trim();
         const submitBtn = $("gateSubmitBtn");
         if (!room || !pass) { errEl.textContent = "Enter your Room Code and Admin Password."; errEl.hidden = false; return; }
@@ -2799,7 +2850,7 @@ async function signIntoRoom(room,password,remember){
           if (!res.data?.ok) throw new Error("Could not connect. Check your Room Code and Admin Password.");
           $("gatePassInput").value = "";
           broadcastRoomAuth(room, true);
-          if(room!==ROOM_CODE || auth!==roomClient(remember).auth){switchToRoom(room);return;}
+          if(room!==ROOM_CODE || auth!==roomClient(remember).auth){finishRoomLogin(room);return;}
           if(!displayAuthorized)attachRoomListeners();
         } catch (err) {
           const code = err.code || "";
