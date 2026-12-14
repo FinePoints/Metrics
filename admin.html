@@ -477,7 +477,24 @@
 #libItems .revision,#libStatus{overflow-wrap:anywhere}
 #bgLibrary button:disabled{opacity:.45}
 .main-stack{min-width:0}
-</style>
+
+    .upload-plan{display:grid;gap:12px;min-width:0;margin:12px 0;font-size:14px}
+    .upload-plan{grid-template-columns:minmax(0,1fr)}
+    #imagePlans,.image-plan{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+    .image-plan{min-width:0;margin:0;padding:12px;border:1px solid var(--border);border-radius:12px;background:#0a182a;color:white}
+    .image-plan legend{font-weight:bold;overflow-wrap:anywhere;max-width:100%;padding:0 5px}
+    .image-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+    .image-head img{width:50%;height:80px;object-fit:contain;background:#050d18;border-radius:6px}
+    .image-plan .image-title,.image-plan textarea,.edit-description{display:block;width:100%;box-sizing:border-box;min-width:0;color:white;background:#101e32;border:1px solid var(--border);padding:9px;font:inherit;border-radius:8px;margin-top:6px;resize:vertical}
+    .image-plan .copy-times{justify-self:start;font-size:13px}
+    #pendingNames{overflow-wrap:anywhere;max-height:80px;overflow:auto}
+    .upload-times,.upload-actions{display:flex;gap:10px;flex-wrap:wrap}
+    .upload-times label{flex:1 1 195px;min-width:0;font-weight:600}
+    .upload-times input{display:block;width:100%;box-sizing:border-box;min-width:0;margin-top:6px;padding:10px 6px;border:1px solid var(--border);border-radius:8px;color:white;background:#101e32;color-scheme:dark;font:inherit}
+    #scheduleError{color:#ffadad}
+    #startUpload{flex:1}
+    #startUpload:disabled{opacity:.55;cursor:default}
+  </style>
 </head>
 <body>
   <div id="toast" role="alert"></div>
@@ -657,16 +674,22 @@
           <span class="pill">JPG · PNG · WebP</span>
         </div>
 
-        <div class="field">
-          <label for="mediaCaptionInput">Slide Caption / Title (Optional)</label>
-          <input type="text" id="mediaCaptionInput" placeholder="e.g. Weekend Team Recognition">
-        </div>
-
         <div id="mediaDropzone" class="dropzone">
           <div style="font-size:15px; font-weight:800; margin-bottom:4px;">Click to Select Images, or Drag &amp; Drop Here</div>
           <div class="helper-text">Supports images (JPG, PNG, WebP · up to 15 MB per photo)</div>
           <input type="file" id="mediaFileInput" accept="image/*" multiple hidden>
         </div>
+
+        <section class="upload-plan" aria-label="Upload schedule">
+          <div id="pendingNames" class="helper-text" aria-live="polite">No images selected</div>
+          <div class="helper-text">Set each image’s title, description and local playback times. Blank times mean an immediate start and no expiration.</div>
+          <div id="imagePlans"></div>
+          <div id="scheduleError" role="alert" hidden></div>
+          <div class="upload-actions">
+            <button type="button" id="startUpload" class="btn-primary" disabled>Upload</button>
+            <button type="button" id="clearUpload">Clear</button>
+          </div>
+        </section>
 
         <div id="uploadProgressWrap" hidden>
           <div id="uploadStatusText" class="helper-text" style="margin-bottom:6px;">Uploading…</div>
@@ -727,7 +750,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.1.10";
+    const APP_VERSION = "1.1.12";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -1015,6 +1038,7 @@ const SHOUTOUT_THEMES = {
         return;
       }
 
+      clearUploadDraft();
       stopLibrary();
       stopMonitoring();
       if(slidesUnsub){slidesUnsub();slidesUnsub=null;}
@@ -1074,6 +1098,7 @@ const SHOUTOUT_THEMES = {
 
     async function selectRoom(roomCode) {
       if(state.selectedRoom!==roomCode){
+        if(!uploadBusy)clearUploadDraft();
         state.slides=[];
         drawHistory([]);
         $("slideEditorList").replaceChildren();
@@ -1319,15 +1344,17 @@ const SHOUTOUT_THEMES = {
       const box=document.createElement("details");
       const start=slide.starts||0,end=slide.ends||0;
       const label=end&&end<=Date.now()?"Expired":start>Date.now()?"Scheduled":end?"Ends "+new Date(end).toLocaleString():"Always on";
-      box.innerHTML='<summary>Schedule · </summary><div class="tools"><label>Start <input type="datetime-local"></label><label>End <input type="datetime-local"></label><button type="button">Save times</button></div><small>Local time · Leave blank for no limit</small>';
+      box.innerHTML='<summary>Description &amp; schedule · </summary><label>Description<textarea class="edit-description" rows="2" maxlength="500"></textarea></label><div class="tools"><label>Start <input type="datetime-local"></label><label>End <input type="datetime-local"></label><button type="button">Save details</button></div><small>Local time · Leave blank for no limit</small>';
       box.firstChild.append(label);
+      const description=box.querySelector("textarea");
+      description.value=slide.description||"";
       const [a,b]=box.querySelectorAll("input");
       function local(t){return t?new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16):""}
       a.value=local(start); b.value=local(end);
       box.querySelector("button").onclick=()=>{
         const starts=a.value?Date.parse(a.value):0, ends=b.value?Date.parse(b.value):0;
         if(!a.validity.valid||!b.validity.valid||(ends&&starts>=ends))return showToast("Check the start and end times.","err");
-        editSlide(slide,{starts,ends});
+        editSlide(slide,{starts,ends,description:description.value.trim()});
       };
       if(end && end<=Date.now()){
         const resume=document.createElement("button");
@@ -1597,92 +1624,189 @@ const SHOUTOUT_THEMES = {
     }
 
 
+    let pendingImages=[],uploadBusy=false;
+    function updateQueue(){
+      const n=pendingImages.length;
+      $("pendingNames").textContent=n?n+" image"+(n===1?"":"s")+" selected":"No images selected";
+      $("startUpload").disabled=!n;
+      $("startUpload").textContent=n>1?"Upload "+n+" images":"Upload";
+      $("scheduleError").hidden=true;
+      pendingImages.forEach((item,i)=>{
+        item.heading.textContent=(i+1)+". "+item.file.name;
+        item.copy.hidden=n<2;
+      });
+    }
+    function discardDraft(item){
+      URL.revokeObjectURL(item.preview);
+      item.card.remove();
+      pendingImages=pendingImages.filter(other=>other!==item);
+    }
+    function stageImages(list){
+      if(uploadBusy)return;
+      for(const file of Array.from(list)){
+        const card=document.createElement("fieldset");
+        card.className="image-plan";
+        card.innerHTML='<legend></legend><div class="image-head"><img alt=""><button type="button">Remove</button></div><label>Title<input type="text" class="image-title"></label><label>Description<textarea rows="2" maxlength="500" placeholder="Optional slide description"></textarea></label><div class="upload-times"><label>Start<input type="datetime-local"></label><label>End<input type="datetime-local"></label></div><button type="button" class="copy-times">Apply these times to all</button>';
+        const [title,start,end]=card.querySelectorAll("input");
+        const item={file,card,title,start,end,description:card.querySelector("textarea"),heading:card.querySelector("legend"),copy:card.querySelector(".copy-times"),preview:URL.createObjectURL(file)};
+        title.placeholder=file.name.replace(/\.[^.]+$/,"");
+        const img=card.querySelector("img");
+        img.loading="lazy";
+        img.src=item.preview;
+        card.querySelector("button").onclick=()=>{discardDraft(item);updateQueue()};
+        item.copy.onclick=()=>{
+          if(!readPlan(item))return;
+          if(pendingImages.some(x=>x!==item&&(x.start.value||x.end.value))&&!confirm("Replace the other images’ start and end times?"))return;
+          for(const x of pendingImages){x.start.value=start.value;x.end.value=end.value}
+          $("scheduleError").hidden=true;
+          showToast("Times applied to all selected images.","ok");
+        };
+        pendingImages.push(item);
+        $("imagePlans").append(card);
+      }
+      $("mediaFileInput").value="";
+      updateQueue();
+    }
+    function clearUploadDraft(){
+      if(uploadBusy)return;
+      pendingImages.forEach(discardDraft);
+      updateQueue();
+    }
+    $("clearUpload").onclick=clearUploadDraft;
+    $("startUpload").onclick=()=>uploadMediaFiles(pendingImages.map(x=>x.file));
+    function readPlan(item){
+      const {start:a,end:b}=item;
+      const starts=a.value?Date.parse(a.value):0,ends=b.value?Date.parse(b.value):0;
+      let error="";
+      if(!a.validity.valid||!b.validity.valid||!Number.isFinite(starts)||!Number.isFinite(ends))error="Enter valid dates and times.";
+      else if(ends && ends<=starts)error="End must be later than Start.";
+      else if(ends && ends<=Date.now())error="Choose an end time in the future.";
+      if(error){
+        $("scheduleError").textContent=item.heading.textContent+" — "+error;
+        $("scheduleError").hidden=false;
+        const field=a.validity.valid?b:a;
+        field.focus();
+        field.setCustomValidity(error);
+        field.reportValidity();
+        field.setCustomValidity("");
+        return null;
+      }
+      return {starts,ends,caption:item.title.value.trim()||item.title.placeholder,description:item.description.value.trim()};
+    }
     async function uploadMediaFiles(fileList, replaceTarget = null) {
+      if(!isMasterUnlocked())return showToast("Unlock Master Admin first.","err");
       const roomCode = state.selectedRoom;
       if (!roomCode) return showToast("Select a room first.", "err");
       const files = Array.from(fileList || []);
       if (!files.length) return;
 
-      const captionOverride = $("mediaCaptionInput").value.trim();
-
+      if(uploadBusy)return showToast("An upload is already in progress.","err");
+      $("scheduleError").hidden=true;
+      const plans=replaceTarget?[]:pendingImages.map(readPlan);
+      if(plans.some(x=>!x))return;
+      const uploaded=new Set();
+      uploadBusy=true;
+      const controls=["mediaFileInput","clearUpload","startUpload"];
+      for(const id of controls)$(id).disabled=true;
+      pendingImages.forEach(x=>x.card.disabled=true);
       $("uploadProgressWrap").hidden = false;
+      try {
 
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        if (!file.type.startsWith("image/")) {
-          showToast(`Skipped "${file.name}" (images only).`, "err");
-          continue;
-        }
-        if (file.size > MAX_IMAGE_BYTES) {
-          showToast(`Skipped "${file.name}" (image exceeds 15 MB).`, "err");
-          continue;
-        }
-
-        const safeName = `${crypto.randomUUID()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-        const storagePath = `artifacts/${APP_ID}/public/rooms/${roomCode}/${safeName}`;
-        const sRef = storageRef(storage, storagePath);
-
-        $("uploadStatusText").textContent = `Uploading ${i + 1}/${files.length}: ${file.name}…`;
-        $("uploadProgressBar").style.width = "0%";
-
-        try {
-          await new Promise((resolve, reject) => {
-            const task = uploadBytesResumable(sRef, file, {
-              contentType: file.type,
-              cacheControl: "no-cache, max-age=0",
-              customMetadata: {
-                uid: state.uid,
-                source: "master-admin"
-              }
-            });
-            task.on("state_changed",
-              snap => {
-                const pct = Math.round((snap.bytesTransferred / snap.totalBytes) * 100);
-                $("uploadProgressBar").style.width = `${pct}%`;
-              },
-              reject,
-              resolve
-            );
-          });
-
-          const url = await getDownloadURL(sRef);
-
-          if (replaceTarget) {
-            const docRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos", replaceTarget.id);
-            await revise(docRef, {
-              url,
-              storagePath,
-              fileName: file.name,
-              uid: state.uid,
-              timestamp: Date.now(),
-              updatedAt: serverTimestamp()
-            }, state.uid);
-            break;
-          } else {
-            await addDoc(collection(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos"), {
-              url,
-              storagePath,
-              fileName: file.name,
-              caption: captionOverride || file.name.replace(/\.[^.]+$/, ""),
-              uid: state.uid,
-              source: "master-admin",
-              order: state.slides.length + i,
-              timestamp: Date.now(),
-              createdAt: serverTimestamp()
-            });
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          if (!file.type.startsWith("image/")) {
+            showToast(`Skipped "${file.name}" (images only).`, "err");
+            continue;
           }
-        } catch (err) {
-          console.error("Media upload error:", err);
-          showToast(`Upload failed (${err.code || "error"}).`, "err");
+          if (file.size >= MAX_IMAGE_BYTES) {
+            showToast(`Skipped "${file.name}" (image exceeds 15 MB).`, "err");
+            continue;
+          }
+  
+          const safeName = `${crypto.randomUUID()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+          const storagePath = `artifacts/${APP_ID}/public/rooms/${roomCode}/${safeName}`;
+          const sRef = storageRef(storage, storagePath);
+  
+          $("uploadStatusText").textContent = `Uploading ${i + 1}/${files.length}: ${file.name}…`;
+          $("uploadProgressBar").style.width = "0%";
+  
+          try {
+            await new Promise((resolve, reject) => {
+              const task = uploadBytesResumable(sRef, file, {
+                contentType: file.type,
+                cacheControl: "no-cache, max-age=0",
+                customMetadata: {
+                  uid: state.uid,
+                  source: "master-admin"
+                }
+              });
+              task.on("state_changed",
+                snap => {
+                  const pct = Math.round((snap.bytesTransferred / snap.totalBytes) * 100);
+                  $("uploadProgressBar").style.width = `${pct}%`;
+                },
+                reject,
+                resolve
+              );
+            });
+  
+            const url = await getDownloadURL(sRef);
+  
+            if (replaceTarget) {
+              const docRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos", replaceTarget.id);
+              await revise(docRef, {
+                url,
+                storagePath,
+                fileName: file.name,
+                uid: state.uid,
+                timestamp: Date.now(),
+                updatedAt: serverTimestamp()
+              }, state.uid);
+              uploaded.add(i);
+              break;
+            } else {
+              await addDoc(collection(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos"), {
+                url,
+                storagePath,
+                fileName: file.name,
+                uid: state.uid,
+                source: "master-admin",
+                order: state.slides.length + i,
+                timestamp: Date.now(),
+                ...plans[i],
+                createdAt: serverTimestamp()
+              });
+            }
+            uploaded.add(i);
+          } catch (err) {
+            console.error("Media upload error:", err);
+            showToast(`Upload failed (${err.code || "error"}).`, "err");
+          }
         }
+  
+      } finally {
+        uploadBusy=false;
+        pendingImages.forEach(x=>x.card.disabled=false);
+        for(const id of controls)$(id).disabled=false;
+        $("uploadProgressWrap").hidden=true;
+        $("startUpload").disabled=!pendingImages.length;
       }
-
-      $("uploadProgressWrap").hidden = true;
-      $("mediaFileInput").value = "";
-      $("replaceFileInput").value = "";
-      if (!replaceTarget) $("mediaCaptionInput").value = "";
-      state.replacingSlide = null;
-      showToast(replaceTarget ? "Slide replaced!" : "Upload complete!", "ok");
+      $("replaceFileInput").value="";
+      state.replacingSlide=null;
+      if(replaceTarget){
+        if(uploaded.size)showToast("Slide replaced!","ok");
+        return;
+      }
+      if(roomCode!==state.selectedRoom){clearUploadDraft();return;}
+      if(uploaded.size!==files.length){
+        pendingImages.forEach((item,i)=>{if(uploaded.has(i))discardDraft(item)});
+        updateQueue();
+        $("scheduleError").textContent="Uploaded "+uploaded.size+" of "+files.length+". Check the remaining images and try again.";
+        $("scheduleError").hidden=false;
+        return;
+      }
+      clearUploadDraft();
+      showToast(plans.every(x=>x.starts>Date.now())?"Upload complete. Playback scheduled.":"Upload complete!", "ok");
     }
 
     async function forceRefreshDisplays() {
@@ -1823,13 +1947,13 @@ const SHOUTOUT_THEMES = {
       // Media Dropzone & Replace
       const dz = $("mediaDropzone");
       dz.addEventListener("click", () => $("mediaFileInput").click());
-      $("mediaFileInput").addEventListener("change", e => uploadMediaFiles(e.target.files, null));
+      $("mediaFileInput").addEventListener("change", e => stageImages(e.target.files));
       dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dragover"); });
       dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
       dz.addEventListener("drop", e => {
         e.preventDefault();
         dz.classList.remove("dragover");
-        uploadMediaFiles(e.dataTransfer.files, null);
+        stageImages(e.dataTransfer.files);
       });
 
       $("replaceFileInput").addEventListener("change", e => {

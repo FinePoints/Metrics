@@ -187,6 +187,7 @@
       color: #fff;
     }
     .caption-sub {
+      overflow-wrap:anywhere;white-space:pre-line;
       font-size: 12px;
       color: var(--muted);
       margin-top: 2px;
@@ -374,7 +375,7 @@
       top: 0;
       right: 0;
       bottom: 0;
-      width: min(380px, 92vw);
+      width: min(480px, 96vw);
       background: var(--surface);
       border-left: 1px solid var(--border);
       z-index: 65;
@@ -391,25 +392,28 @@
       gap: 10px;
     }
     .drawer-head h2 { margin: 0; font-size: 17px; }
-    .drawer-list {
-      flex: 1;
-      overflow-y: auto;
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .gallery-item {
-      display: flex;
-      gap: 10px;
-      padding: 10px;
-      border-radius: 10px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      align-items: center;
-      transition: transform 0.12s ease, opacity 0.15s ease, border-color 0.15s ease;
-    }
-    .gallery-item.active { border-color: var(--wm-yellow); }
+    .drawer-list {flex:1;overflow-y:auto;overscroll-behavior:contain;padding:10px;display:flex;flex-direction:column;gap:6px}
+    .gallery-item {position:relative;flex:none;border:1px solid var(--border);border-radius:9px;background:var(--surface-2)}
+    .gallery-item .drag-handle {position:absolute;top:3px;left:0;width:42px;height:48px;display:grid;place-items:center;padding:0;font-size:20px;letter-spacing:-4px}
+    .gallery-item summary {display:flex;gap:9px;align-items:center;min-height:54px;padding:5px 10px 5px 43px;list-style:none;color:white}
+    .gallery-item summary::-webkit-details-marker {display:none}
+    .gallery-item summary::after {content:"";border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);width:7px;height:7px;transform:rotate(45deg);margin:0 4px}
+    .gallery-item details[open] summary::after {transform:rotate(225deg)}
+    .gallery-item .gallery-thumb {width:62px;height:36px;object-fit:contain}
+    .gallery-item .gallery-caption {font-size:13px;line-height:18px}
+    .gallery-status {display:inline-block;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:750;margin-top:2px}
+    .gallery-status[data-status="Active"] {background:#094234;color:#82f2c2}
+    .gallery-status[data-status="Scheduled"] {background:#493516;color:#ffdc7a}
+    .gallery-status[data-status="Expired"] {background:#522232;color:#ffb7bc}
+    .gallery-dates {font-size:12px;line-height:1.6;color:var(--muted);white-space:pre-line;margin:8px 0}
+    .gallery-item details {min-width:0;font-size:13px}
+    .gallery-item details[open] {padding:0 10px 12px}
+    .gallery-item details[open] summary {margin:0 -10px;border-bottom:1px solid var(--border)}
+    .gallery-item details label {display:block;width:100%;margin-bottom:6px}
+    .gallery-item details input {box-sizing:border-box;width:100%;margin-top:4px}
+    .gallery-item .gallery-actions {gap:8px;margin-top:10px}
+    .gallery-item .gallery-actions button {min-width:40px;min-height:36px}
+    .gallery-item .btn-danger {margin-left:auto}
     .gallery-item.dragging {
       opacity: 0.45;
       border-style: dashed;
@@ -667,6 +671,23 @@
     body.room-locked > :not(#adminGateModal){display:none!important}
     body.room-locked #adminGateModal{background:#001e3c}
     body.room-locked #adminGateModal .modal{overflow:auto}
+  
+    .upload-plan{display:grid;gap:12px;min-width:0;margin:12px 0;font-size:14px}
+    .upload-plan{grid-template-columns:minmax(0,1fr)}
+    #imagePlans,.image-plan{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+    .image-plan{min-width:0;margin:0;padding:12px;border:1px solid var(--border);border-radius:12px;background:#0a182a;color:white}
+    .image-plan legend{font-weight:bold;overflow-wrap:anywhere;max-width:100%;padding:0 5px}
+    .image-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+    .image-head img{width:50%;height:80px;object-fit:contain;background:#050d18;border-radius:6px}
+    .image-plan .image-title,.image-plan textarea,.edit-description{display:block;width:100%;box-sizing:border-box;min-width:0;color:white;background:#101e32;border:1px solid var(--border);padding:9px;font:inherit;border-radius:8px;margin-top:6px;resize:vertical}
+    .image-plan .copy-times{justify-self:start;font-size:13px}
+    #pendingNames{overflow-wrap:anywhere;max-height:80px;overflow:auto}
+    .upload-times,.upload-actions{display:flex;gap:10px;flex-wrap:wrap}
+    .upload-times label{flex:1 1 195px;min-width:0;font-weight:600}
+    .upload-times input{display:block;width:100%;box-sizing:border-box;min-width:0;margin-top:6px;padding:10px 6px;border:1px solid var(--border);border-radius:8px;color:white;background:#101e32;color-scheme:dark;font:inherit}
+    #scheduleError{color:#ffadad}
+    #startUpload{flex:1}
+    #startUpload:disabled{opacity:.55;cursor:default}
   </style>
 </head>
 <body class="room-locked">
@@ -897,18 +918,24 @@
         <button type="button" data-close-modal="uploadModal">Close</button>
       </div>
 
-      <div class="field">
-        <label for="uploadCaptionInput">Caption (Optional)</label>
-        <input type="text" id="uploadCaptionInput" placeholder="e.g. Weekend Team Recognition">
-      </div>
-
       <div id="dropzone" class="dropzone">
         <div style="font-size:15px; font-weight:800; margin-bottom:6px;">Tap to Select Photos or Drop Here</div>
         <div class="helper-text">Images only (JPG, PNG, WebP) · Max 15 MB per photo</div>
         <input type="file" id="fileInput" accept="image/*" multiple hidden>
       </div>
 
-      <div id="uploadProgressWrap" hidden>
+      <section class="upload-plan" aria-label="Upload schedule">
+          <div id="pendingNames" class="helper-text" aria-live="polite">No images selected</div>
+          <div class="helper-text">Set each image’s title, description and local playback times. Blank times mean an immediate start and no expiration.</div>
+          <div id="imagePlans"></div>
+          <div id="scheduleError" role="alert" hidden></div>
+          <div class="upload-actions">
+            <button type="button" id="startUpload" class="btn-primary" disabled>Upload</button>
+            <button type="button" id="clearUpload">Clear</button>
+          </div>
+        </section>
+
+        <div id="uploadProgressWrap" hidden>
         <div id="uploadStatusText" class="helper-text" style="margin-bottom:6px;">Uploading…</div>
         <div class="upload-progress"><div id="uploadProgressBar" class="upload-progress-bar"></div></div>
       </div>
@@ -955,7 +982,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.31";
+    const APP_VERSION = "1.2.35";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1500,7 +1527,7 @@ async function signIntoRoom(room,password,remember){
     /* ---------------- Slideshow Engine ---------------- */
     function renderStage(animate = false) {
       if(!state.kiosk){
-        $("galleryCount").textContent=$("drawerCount").textContent=String(state.photos.length);
+
         renderGallery();
         return;
       }
@@ -1508,8 +1535,7 @@ async function signIntoRoom(room,password,remember){
       clearTimeout(imageRetryTimer);
       lastRenderAt = Date.now();
       const count = state.photos.length;
-      $("galleryCount").textContent = String(count);
-      $("drawerCount").textContent = String(count);
+
 
       if (count === 0) {
         $("welcomeCard").hidden = false;
@@ -1576,7 +1602,7 @@ async function signIntoRoom(room,password,remember){
       if (state.showCaptions && (photo.caption || photo.fileName)) {
         $("captionTitle").textContent = photo.caption || photo.fileName;
         const ts = photo.timestamp ? new Date(photo.timestamp).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
-        $("captionSub").textContent = [photo.fileName, ts].filter(Boolean).join(" · ");
+        $("captionSub").textContent = photo.description || [photo.fileName, ts].filter(Boolean).join(" · ");
         $("captionBar").hidden = false;
       } else {
         $("captionBar").hidden = true;
@@ -1636,163 +1662,140 @@ async function signIntoRoom(room,password,remember){
       }
     }
 
-    async function moveSlideOrder(fromIdx, toIdx) {
-      if (!isAdminUnlocked()) return showToast("Unlock Admin first to reorder slides.", "err");
-      if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= state.photos.length || toIdx >= state.photos.length) return;
-
-      const activeId = state.photos[state.currentIndex]?.id;
-      const reordered = [...state.photos];
-      const [moved] = reordered.splice(fromIdx, 1);
-      reordered.splice(toIdx, 0, moved);
-      reordered.forEach((p, i) => { p.order = i; });
-
-      state.photos = reordered;
-      if (activeId) {
-        const newActive = state.photos.findIndex(p => p.id === activeId);
-        if (newActive !== -1) state.currentIndex = newActive;
-      }
-
-      renderStage(false);
-      await persistSlideOrder(reordered);
+    async function moveSlideOrder(fromIdx,toIdx){
+      if(!isAdminUnlocked()||state.kiosk)return;
+      if(fromIdx===toIdx||fromIdx<0||toIdx<0||fromIdx>=playlist.length||toIdx>=playlist.length)return;
+      const ordered=playlist.slice();
+      ordered.splice(toIdx,0,ordered.splice(fromIdx,1)[0]);
+      // The room snapshot updates both the gallery and the active-only playback list.
+      await persistSlideOrder(ordered);
     }
 
-    let dragFromIdx = null;
+    let galleryTimer;
+    function refreshGalleryStatuses(){
+      const now=Date.now();
+      for(const badge of $("drawerList").querySelectorAll(".gallery-status")){
+        const end=Number(badge.dataset.end);
+        const status=end && end<=now?"Expired":Number(badge.dataset.start)>now?"Scheduled":"Active";
+        if(status===badge.dataset.status)continue;
+        badge.dataset.status=badge.textContent=status;
+        const resume=badge.closest(".gallery-item").querySelector(".resume-slide");
+        if(resume)resume.hidden=status!=="Expired";
+      }
+    }
+    const galleryDate=new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short"});
+    function bindGalleryDrag(handle,item,list,from){
+      let drag;
+      function mark(){
+        const {cards,y}=drag;
+        let slot=cards.findIndex(row=>{
+          const rect=row.getBoundingClientRect();
+          return y<rect.top+rect.height/2;
+        });
+        if(slot<0)slot=cards.length;
+        drag.to=slot>from?slot-1:slot;
+        if(drag.slot===slot)return;
+        drag.slot=slot;
+        drag.marked?.classList.remove("drop-above","drop-below");
+        drag.marked=cards[slot]||cards[cards.length-1];
+        if(drag.to!==from)drag.marked.classList.add(cards[slot]?"drop-above":"drop-below");
+      }
+      function scroll(){
+        if(!drag)return;
+        if(!item.isConnected || $("galleryDrawer").hidden){finish(false);return}
+        const rect=list.getBoundingClientRect();
+        const dy=drag.y<rect.top+52?drag.y-rect.top-52:Math.max(0,drag.y-rect.bottom+52);
+        if(dy){
+          list.scrollTop+=Math.max(-14,Math.min(14,Math.sign(dy)*Math.ceil(Math.abs(dy)/4)));
+          mark();
+        }
+        drag.frame=requestAnimationFrame(scroll);
+      }
+      function finish(save){
+        if(!drag)return;
+        const d=drag;
+        drag=null;
+        cancelAnimationFrame(d.frame);
+        d.marked?.classList.remove("drop-above","drop-below");
+        item.classList.remove("dragging");
+        if(handle.hasPointerCapture(d.id))handle.releasePointerCapture(d.id);
+        if(save && d.moved && item.isConnected && d.items===playlist)moveSlideOrder(from,d.to);
+      }
+      handle.onpointerdown=e=>{
+        if(!e.isPrimary||e.button!==0||drag)return;
+        e.preventDefault();
+        handle.setPointerCapture(e.pointerId);
+        drag={id:e.pointerId,start:e.clientY,y:e.clientY,to:from,items:playlist,cards:Array.from(list.querySelectorAll(".gallery-item"))};
+      };
+      handle.onpointermove=e=>{
+        if(!drag||drag.id!==e.pointerId)return;
+        drag.y=e.clientY;
+        if(!drag.moved){
+          if(Math.abs(drag.start-drag.y)<5)return;
+          drag.moved=true;
+          item.classList.add("dragging");
+          drag.frame=requestAnimationFrame(scroll);
+        }
+        mark();
+      };
+      handle.onpointerup=e=>{if(drag?.id===e.pointerId)finish(true)};
+      handle.onpointercancel=handle.onlostpointercapture=e=>{if(drag?.id===e.pointerId)finish(false)};
+    }
+
 
     function renderGallery() {
+      $("galleryCount").textContent=$("drawerCount").textContent=String(playlist.length);
+      if(state.kiosk||$("galleryDrawer").hidden)return;
       const list = $("drawerList");
       list.innerHTML = "";
-      if (state.photos.length === 0) {
+      if (playlist.length === 0) {
         list.innerHTML = `<div class="helper-text" style="text-align:center; padding:24px 8px;">No slides in ${escapeHtml(ROOM_CODE)} yet.</div>`;
         return;
       }
 
       const canManage = isAdminUnlocked();
-      if (canManage && state.photos.length > 1) {
+      if (canManage && playlist.length > 1) {
         const hint = document.createElement("div");
         hint.className = "helper-text";
         hint.style.marginBottom = "2px";
-        hint.textContent = "Drag handles (⋮⋮) or use ▲/▼ to reorder slides.";
+        hint.textContent = "Drag ⋮⋮ to reorder. Tap a slide to edit or move it.";
         list.append(hint);
       }
 
-      state.photos.forEach((p, idx) => {
+      playlist.forEach((p, idx) => {
         const item = document.createElement("div");
-        item.className = "gallery-item" + (idx === state.currentIndex ? " active" : "");
+        item.className = "gallery-item";
         item.dataset.idx = String(idx);
 
         if (canManage) {
-          item.draggable = true;
+          
 
           const handle = document.createElement("span");
           handle.className = "drag-handle";
+          handle.draggable=false;
           handle.textContent = "⋮⋮";
           handle.title = "Drag to reorder";
           item.append(handle);
 
-          // Desktop HTML5 Drag-and-Drop
-          item.addEventListener("dragstart", e => {
-            dragFromIdx = idx;
-            item.classList.add("dragging");
-            if (e.dataTransfer) {
-              e.dataTransfer.effectAllowed = "move";
-              e.dataTransfer.setData("text/plain", String(idx));
-            }
-          });
-
-          item.addEventListener("dragover", e => {
-            e.preventDefault();
-            if (dragFromIdx === null || dragFromIdx === idx) return;
-            const rect = item.getBoundingClientRect();
-            const above = (e.clientY - rect.top) < rect.height / 2;
-            item.classList.toggle("drop-above", above);
-            item.classList.toggle("drop-below", !above);
-          });
-
-          item.addEventListener("dragleave", () => {
-            item.classList.remove("drop-above", "drop-below");
-          });
-
-          item.addEventListener("drop", async e => {
-            e.preventDefault();
-            const isAbove = item.classList.contains("drop-above");
-            item.classList.remove("drop-above", "drop-below");
-            const from = dragFromIdx;
-            dragFromIdx = null;
-            if (from === null || from === idx) return;
-            let target = isAbove ? idx : idx + 1;
-            if (from < target) target -= 1;
-            await moveSlideOrder(from, target);
-          });
-
-          item.addEventListener("dragend", () => {
-            dragFromIdx = null;
-            list.querySelectorAll(".gallery-item").forEach(el => {
-              el.classList.remove("dragging", "drop-above", "drop-below");
-            });
-          });
-
-          // Mobile Touch Drag on the handle
-          let touchStartIdx = null;
-          let touchTargetIdx = null;
-          handle.addEventListener("touchstart", e => {
-            touchStartIdx = idx;
-            touchTargetIdx = idx;
-            item.classList.add("dragging");
-          }, { passive: true });
-
-          handle.addEventListener("touchmove", e => {
-            if (touchStartIdx === null) return;
-            e.preventDefault();
-            const touch = e.touches[0];
-            const cards = Array.from(list.querySelectorAll(".gallery-item"));
-            cards.forEach(c => c.classList.remove("drop-above", "drop-below"));
-            const hovered = cards.find(c => {
-              const r = c.getBoundingClientRect();
-              return touch.clientY >= r.top && touch.clientY <= r.bottom;
-            });
-            if (hovered) {
-              const hIdx = Number(hovered.dataset.idx);
-              const r = hovered.getBoundingClientRect();
-              const above = (touch.clientY - r.top) < r.height / 2;
-              hovered.classList.add(above ? "drop-above" : "drop-below");
-              let dest = above ? hIdx : hIdx + 1;
-              if (touchStartIdx < dest) dest -= 1;
-              touchTargetIdx = dest;
-            }
-          }, { passive: false });
-
-          handle.addEventListener("touchend", async () => {
-            const from = touchStartIdx;
-            const to = touchTargetIdx;
-            touchStartIdx = null;
-            touchTargetIdx = null;
-            list.querySelectorAll(".gallery-item").forEach(el => {
-              el.classList.remove("dragging", "drop-above", "drop-below");
-            });
-            if (from !== null && to !== null && from !== to) {
-              await moveSlideOrder(from, to);
-            }
-          });
+          bindGalleryDrag(handle,item,list,idx);
         }
 
         const img = document.createElement("img");
         img.className = "gallery-thumb";
         img.src = p.timestamp ? `${p.url}${p.url.includes("?") ? "&" : "?"}ts=${p.timestamp}` : p.url;
         img.alt = p.caption || p.fileName || "Slide";
-        img.addEventListener("click", () => {
-          state.currentIndex = idx;
-          renderStage(true);
-          closeDrawer();
-        });
+        img.loading="lazy";
+        img.draggable=false;
+        const info=document.createElement("div");
+        info.className="gallery-info";
+        const badge=document.createElement("span");
+        badge.className="gallery-status";
+        badge.dataset.start=String(p.starts||0);
+        badge.dataset.end=String(p.ends||0);
 
-        const info = document.createElement("div");
-        info.className = "gallery-info";
-        info.addEventListener("click", () => {
-          state.currentIndex = idx;
-          renderStage(true);
-          closeDrawer();
-        });
-
+        const dates=document.createElement("div");
+        dates.className="gallery-dates";
+        dates.textContent="Start · "+(p.starts?galleryDate.format(p.starts):"Immediate")+"\nEnd · "+(p.ends?galleryDate.format(p.ends):"No expiration");
         const cap = document.createElement("div");
         cap.className = "gallery-caption";
         cap.textContent = `${idx + 1}. ${p.caption || p.fileName || "Untitled Slide"}`;
@@ -1801,8 +1804,8 @@ async function signIntoRoom(room,password,remember){
         meta.className = "gallery-meta";
         meta.textContent = p.fileName || p.id;
 
-        info.append(cap, meta);
-        item.append(img, info);
+        info.append(cap,badge);
+        if(!canManage)item.append(img,info);
 
         if (canManage) {
           const actions = document.createElement("div");
@@ -1821,23 +1824,29 @@ async function signIntoRoom(room,password,remember){
           downBtn.className = "move-btn";
           downBtn.textContent = "▼";
           downBtn.title = "Move down";
-          downBtn.disabled = idx === state.photos.length - 1;
+          downBtn.disabled = idx === playlist.length - 1;
           downBtn.addEventListener("click", () => moveSlideOrder(idx, idx + 1));
 
           const del = document.createElement("button");
           del.type = "button";
           del.className = "btn-danger";
-          del.textContent = "✕";
+          del.textContent = "Move to bin";
           del.title = "Move to recycle bin";
           del.style.padding = "5px 8px";
           del.addEventListener("click", () => deletePhoto(p));
 
           actions.append(upBtn, downBtn, del);
-          item.append(actions);
+          const editor=scheduleEditor(p,true);
+          const summary=editor.querySelector("summary");
+          summary.replaceChildren(img,info);
+          summary.title="Edit slide & schedule";
+          summary.after(meta,dates,actions);
+          item.append(editor);
         }
 
         list.append(item);
       });
+      refreshGalleryStatuses();
     }
 
     async function deletePhoto(photo) {
@@ -2020,6 +2029,7 @@ async function signIntoRoom(room,password,remember){
       $(id).hidden = false;
     }
     function closeModal(id) {
+      if(id==="uploadModal" && !uploadBusy)clearUploadDraft();
       if(id==="roomTools" && !state.kiosk && displayAuthorized)return;
       if(id==="adminGateModal" && !displayAuthorized)return;
       $(id).hidden = true;
@@ -2033,84 +2043,180 @@ async function signIntoRoom(room,password,remember){
       ["adminQrModal", "adminGateModal", "uploadModal", "roomTools"].forEach(closeModal);
     }
     function openDrawer() {
-      updatePlayback(true);renderGallery();
+      if(!isAdminUnlocked()||state.kiosk)return;
       $("drawerBackdrop").hidden = false;
       $("galleryDrawer").hidden = false;
+      renderGallery();
+      clearInterval(galleryTimer);
+      galleryTimer=setInterval(refreshGalleryStatuses,1000);
     }
     function closeDrawer() {
       $("drawerBackdrop").hidden = true;
       $("galleryDrawer").hidden = true;
+      clearInterval(galleryTimer);
+      $("drawerList").replaceChildren();
     }
 
     /* ---------------- Direct Admin Upload ---------------- */
+    let pendingImages=[],uploadBusy=false;
+    function updateQueue(){
+      const n=pendingImages.length;
+      $("pendingNames").textContent=n?n+" image"+(n===1?"":"s")+" selected":"No images selected";
+      $("startUpload").disabled=!n;
+      $("startUpload").textContent=n>1?"Upload "+n+" images":"Upload";
+      $("scheduleError").hidden=true;
+      pendingImages.forEach((item,i)=>{
+        item.heading.textContent=(i+1)+". "+item.file.name;
+        item.copy.hidden=n<2;
+      });
+    }
+    function discardDraft(item){
+      URL.revokeObjectURL(item.preview);
+      item.card.remove();
+      pendingImages=pendingImages.filter(other=>other!==item);
+    }
+    function stageImages(list){
+      if(uploadBusy)return;
+      for(const file of Array.from(list)){
+        const card=document.createElement("fieldset");
+        card.className="image-plan";
+        card.innerHTML='<legend></legend><div class="image-head"><img alt=""><button type="button">Remove</button></div><label>Title<input type="text" class="image-title"></label><label>Description<textarea rows="2" maxlength="500" placeholder="Optional slide description"></textarea></label><div class="upload-times"><label>Start<input type="datetime-local"></label><label>End<input type="datetime-local"></label></div><button type="button" class="copy-times">Apply these times to all</button>';
+        const [title,start,end]=card.querySelectorAll("input");
+        const item={file,card,title,start,end,description:card.querySelector("textarea"),heading:card.querySelector("legend"),copy:card.querySelector(".copy-times"),preview:URL.createObjectURL(file)};
+        title.placeholder=file.name.replace(/\.[^.]+$/,"");
+        const img=card.querySelector("img");
+        img.loading="lazy";
+        img.src=item.preview;
+        card.querySelector("button").onclick=()=>{discardDraft(item);updateQueue()};
+        item.copy.onclick=()=>{
+          if(!readPlan(item))return;
+          if(pendingImages.some(x=>x!==item&&(x.start.value||x.end.value))&&!confirm("Replace the other images’ start and end times?"))return;
+          for(const x of pendingImages){x.start.value=start.value;x.end.value=end.value}
+          $("scheduleError").hidden=true;
+          showToast("Times applied to all selected images.","ok");
+        };
+        pendingImages.push(item);
+        $("imagePlans").append(card);
+      }
+      $("fileInput").value="";
+      updateQueue();
+    }
+    function clearUploadDraft(){
+      if(uploadBusy)return;
+      pendingImages.forEach(discardDraft);
+      updateQueue();
+    }
+    $("clearUpload").onclick=clearUploadDraft;
+    $("startUpload").onclick=()=>handleDirectFiles(pendingImages.map(x=>x.file));
+    function readPlan(item){
+      const {start:a,end:b}=item;
+      const starts=a.value?Date.parse(a.value):0,ends=b.value?Date.parse(b.value):0;
+      let error="";
+      if(!a.validity.valid||!b.validity.valid||!Number.isFinite(starts)||!Number.isFinite(ends))error="Enter valid dates and times.";
+      else if(ends && ends<=starts)error="End must be later than Start.";
+      else if(ends && ends<=Date.now())error="Choose an end time in the future.";
+      if(error){
+        $("scheduleError").textContent=item.heading.textContent+" — "+error;
+        $("scheduleError").hidden=false;
+        const field=a.validity.valid?b:a;
+        field.focus();
+        field.setCustomValidity(error);
+        field.reportValidity();
+        field.setCustomValidity("");
+        return null;
+      }
+      return {starts,ends,caption:item.title.value.trim()||item.title.placeholder,description:item.description.value.trim()};
+    }
     async function handleDirectFiles(fileList) {
       if (!isAdminUnlocked()) return showToast("Unlock Admin first.", "err");
       const files = Array.from(fileList || []);
       if (!files.length) return;
 
-      const captionInput = $("uploadCaptionInput").value.trim();
+      if(uploadBusy)return showToast("An upload is already in progress.","err");
+      $("scheduleError").hidden=true;
+      const plans=pendingImages.map(readPlan);
+      if(plans.some(x=>!x))return;
+      const uploaded=new Set();
+      uploadBusy=true;
+      const controls=["fileInput","clearUpload","startUpload"];
+      for(const id of controls)$(id).disabled=true;
+      pendingImages.forEach(x=>x.card.disabled=true);
       $("uploadProgressWrap").hidden = false;
+      try {
 
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        if (!file.type.startsWith("image/")) {
-          showToast(`Skipped "${file.name}" (not an image).`, "err");
-          continue;
-        }
-        if (file.size >= MAX_FILE_BYTES) {
-          showToast(`Skipped "${file.name}" (over 15 MB).`, "err");
-          continue;
-        }
-
-        const safeName = `${crypto.randomUUID()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-        const path = `artifacts/${APP_ID}/public/rooms/${ROOM_CODE}/${safeName}`;
-        const sRef = storageRef(storage, path);
-
-        $("uploadStatusText").textContent = `Uploading ${i + 1}/${files.length}: ${file.name}…`;
-        $("uploadProgressBar").style.width = "0%";
-
-        try {
-          await new Promise((resolve, reject) => {
-            const task = uploadBytesResumable(sRef, file, {
-              contentType: file.type,
-              customMetadata: {
-                uid: state.uid,
-                source: "admin-upload"
-              }
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          if (!file.type.startsWith("image/")) {
+            showToast(`Skipped "${file.name}" (not an image).`, "err");
+            continue;
+          }
+          if (file.size >= MAX_FILE_BYTES) {
+            showToast(`Skipped "${file.name}" (over 15 MB).`, "err");
+            continue;
+          }
+  
+          const safeName = `${crypto.randomUUID()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+          const path = `artifacts/${APP_ID}/public/rooms/${ROOM_CODE}/${safeName}`;
+          const sRef = storageRef(storage, path);
+  
+          $("uploadStatusText").textContent = `Uploading ${i + 1}/${files.length}: ${file.name}…`;
+          $("uploadProgressBar").style.width = "0%";
+  
+          try {
+            await new Promise((resolve, reject) => {
+              const task = uploadBytesResumable(sRef, file, {
+                contentType: file.type,
+                customMetadata: {
+                  uid: state.uid,
+                  source: "admin-upload"
+                }
+              });
+              task.on("state_changed",
+                snap => {
+                  const pct = Math.round((snap.bytesTransferred / snap.totalBytes) * 100);
+                  $("uploadProgressBar").style.width = `${pct}%`;
+                },
+                reject,
+                resolve
+              );
             });
-            task.on("state_changed",
-              snap => {
-                const pct = Math.round((snap.bytesTransferred / snap.totalBytes) * 100);
-                $("uploadProgressBar").style.width = `${pct}%`;
-              },
-              reject,
-              resolve
-            );
-          });
-
-          const url = await getDownloadURL(sRef);
-          await addDoc(collection(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "photos"), {
-            url,
-            storagePath: path,
-            fileName: file.name,
-            caption: captionInput || file.name.replace(/\.[^.]+$/, ""),
-            uid: state.uid,
-            source: "admin-upload",
-            order: state.photos.length,
-            timestamp: Date.now(),
-            createdAt: serverTimestamp()
-          });
-        } catch (err) {
-          console.error("Upload failed:", err);
-          showToast(`Upload failed (${err.code || "error"}).`, "err");
+  
+            const url = await getDownloadURL(sRef);
+            await addDoc(collection(db, "artifacts", APP_ID, "public", "data", "rooms", ROOM_CODE, "photos"), {
+              url,
+              storagePath: path,
+              fileName: file.name,
+              uid: state.uid,
+              source: "admin-upload",
+              order: playlist.length,
+              timestamp: Date.now(),
+              ...plans[i],
+              createdAt: serverTimestamp()
+            });
+            uploaded.add(i);
+          } catch (err) {
+            console.error("Upload failed:", err);
+            showToast(`Upload failed (${err.code || "error"}).`, "err");
+          }
         }
+  
+      } finally {
+        uploadBusy=false;
+        pendingImages.forEach(x=>x.card.disabled=false);
+        for(const id of controls)$(id).disabled=false;
+        $("uploadProgressWrap").hidden=true;
+        $("startUpload").disabled=!pendingImages.length;
       }
-
-      $("uploadProgressWrap").hidden = true;
-      $("uploadCaptionInput").value = "";
-      $("fileInput").value = "";
+      if(uploaded.size!==files.length){
+        pendingImages.forEach((item,i)=>{if(uploaded.has(i))discardDraft(item)});
+        updateQueue();
+        $("scheduleError").textContent="Uploaded "+uploaded.size+" of "+files.length+". Check the remaining images and try again.";
+        $("scheduleError").hidden=false;
+        return;
+      }
+      clearUploadDraft();
       closeModal("uploadModal");
-      showToast("Upload complete!", "ok");
+      showToast(plans.every(x=>x.starts>Date.now())?"Upload complete. Playback scheduled.":"Upload complete!", "ok");
     }
 
     /* ---------------- Firebase Live Init & Auto-Reconnect ---------------- */
@@ -2335,23 +2441,34 @@ async function signIntoRoom(room,password,remember){
     };
     $("clearNotice").onclick=()=>sendSignal("notice",{message:"",until:0});
 
-    function scheduleEditor(slide){
+    function scheduleEditor(slide,inGallery=false){
       const box=document.createElement("details");
       const start=slide.starts||0,end=slide.ends||0;
       const label=end&&end<=Date.now()?"Expired":start>Date.now()?"Scheduled":end?"Ends "+new Date(end).toLocaleString():"Always on";
-      box.innerHTML='<summary>Schedule · </summary><div class="tools"><label>Start <input type="datetime-local"></label><label>End <input type="datetime-local"></label><button type="button">Save times</button></div><small>Local time · Leave blank for no limit</small>';
-      box.firstChild.append(label);
-      const [a,b]=box.querySelectorAll("input");
+      box.innerHTML='<summary>Description &amp; schedule · </summary><label>Description<textarea class="edit-description" rows="2" maxlength="500"></textarea></label><div class="tools"><label>Start <input type="datetime-local"></label><label>End <input type="datetime-local"></label><button type="button">Save details</button></div><small>Local time · Leave blank for no limit</small>';
+      if(!inGallery)box.firstChild.append(label);
+      const title=document.createElement("input");
+      if(inGallery){
+        const field=document.createElement("label");
+        title.className="edit-description";
+        title.value=slide.caption||"";
+        field.append("Title",title);
+        box.firstChild.after(field);
+      }
+      const description=box.querySelector("textarea");
+      description.value=slide.description||"";
+      const [a,b]=box.querySelectorAll("input[type=datetime-local]");
       function local(t){return t?new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16):""}
       a.value=local(start); b.value=local(end);
       box.querySelector("button").onclick=()=>{
         const starts=a.value?Date.parse(a.value):0, ends=b.value?Date.parse(b.value):0;
         if(!a.validity.valid||!b.validity.valid||(ends&&starts>=ends))return showToast("Check the start and end times.","err");
-        editSlide(slide,{starts,ends});
+        editSlide(slide,{starts,ends,description:description.value.trim(),...(inGallery?{caption:title.value.trim()}: {})});
       };
-      if(end && end<=Date.now()){
+      if(inGallery || (end && end<=Date.now())){
         const resume=document.createElement("button");
         resume.type="button";
+        resume.className="resume-slide";
         resume.textContent="Show again";
         resume.onclick=()=>editSlide(slide,{starts:0,ends:0});
         box.querySelector(".tools").append(resume);
@@ -2870,13 +2987,13 @@ async function signIntoRoom(room,password,remember){
       // Dropzone / file upload
       const dz = $("dropzone");
       dz.addEventListener("click", () => $("fileInput").click());
-      $("fileInput").addEventListener("change", e => handleDirectFiles(e.target.files));
+      $("fileInput").addEventListener("change", e => stageImages(e.target.files));
       dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dragover"); });
       dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
       dz.addEventListener("drop", e => {
         e.preventDefault();
         dz.classList.remove("dragover");
-        handleDirectFiles(e.dataTransfer.files);
+        stageImages(e.dataTransfer.files);
       });
 
       if (!ROOM_CODE) {
