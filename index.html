@@ -638,6 +638,7 @@ details[open] summary::after { transform: rotate(180deg); }
   color: #fff;
 }
 .slideshow-pill.ready { background: #16a34a; color: #fff; }
+.slideshow-pill.disconnected { background: #dc2626; color: #fff; }
 .slideshow-body {
   padding: 15px;
   background: #fafafa;
@@ -813,7 +814,7 @@ details[open] summary::after { transform: rotate(180deg); }
       <summary>
         <span class="slideshow-summary-title">
           Live Slideshow Connection
-          <span id="slideshowPill" class="slideshow-pill">Enter Room Details</span>
+          <span id="slideshowPill" class="slideshow-pill disconnected">Disconnected</span>
         </span>
       </summary>
       <div class="slideshow-body">
@@ -916,7 +917,7 @@ details[open] summary::after { transform: rotate(180deg); }
   <script>
 "use strict";
 
-const APP_VERSION = "1.3.3";
+const APP_VERSION = "1.3.4";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -2104,10 +2105,12 @@ function updateSlideshowUI() {
   if (isConnected) {
     pill.textContent = `Connected to Room: ${rawRoom}`;
     pill.classList.add("ready");
+    pill.classList.remove("disconnected");
     if (discBtn) discBtn.hidden = false;
   } else {
-    pill.textContent = "Enter Room Details";
+    pill.textContent = "Disconnected";
     pill.classList.remove("ready");
+    pill.classList.add("disconnected");
     if (discBtn) discBtn.hidden = true;
   }
 }
