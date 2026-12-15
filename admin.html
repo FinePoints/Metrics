@@ -558,6 +558,7 @@
       .metrics-bar .toolbar-logo,.toolbar .toolbar-logo{max-width:52vw}
     }
   </style>
+  <script defer src="updates.js?v=1.2.42" data-version="1.2.42"></script>
 </head>
 <body>
   <div id="toast" role="alert"></div>
@@ -814,7 +815,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.41";
+    const APP_VERSION = "1.2.42";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -2029,28 +2030,9 @@ const SHOUTOUT_THEMES = {
       $("bumpAllTimestampsBtn").addEventListener("click", forceRefreshDisplays);
     }
 
-    async function checkForUpdates() {
-      try {
-        const baseUrl = location.href.split("?")[0];
-        const res = await fetch(`${baseUrl}?nocache=${Date.now()}`, { cache: "no-store" });
-        const text = await res.text();
-        const match = /const APP_VERSION\s*=\s*["']([^"']+)["']/.exec(text);
-        if (match && match[1] !== APP_VERSION) {
-          const params = new URLSearchParams(location.search);
-          params.set("v", match[1]);
-          params.set("t", String(Date.now()));
-          location.replace(`${baseUrl}?${params.toString()}`);
-        }
-      } catch {
-        console.warn("Could not check for updates (offline or network issue).");
-      }
-    }
-
     function bootAdmin() {
       initEvents();
       initFirebase();
-      checkForUpdates();
-      setInterval(checkForUpdates, 2 * 60 * 1000);
     }
 
     if (document.readyState === "loading") {

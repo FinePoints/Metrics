@@ -673,7 +673,7 @@
     body.trusted #adminGateModal .helper-text, body.trusted #exitKioskBtn,
     body.trusted #welcomeQrBox,body.trusted #cornerQr,body.trusted .welcome-actions,
     body.trusted #welcomeCard p,body.trusted .topbar,body.trusted .controlbar {display:none!important}
-    body.room-locked > :not(#adminGateModal){display:none!important}
+    body.room-locked > :not(#adminGateModal,#ncAbout,#ncNotice){display:none!important}
     body.room-locked #adminGateModal{background:#001e3c}
     body.room-locked #adminGateModal .modal{overflow:auto}
   
@@ -796,6 +796,7 @@
       .metrics-bar .toolbar-logo,.toolbar .toolbar-logo{max-width:52vw}
     }
   </style>
+  <script defer src="updates.js?v=1.2.42" data-version="1.2.42"></script>
 </head>
 <body class="room-locked">
   <script>if(new URLSearchParams(location.search).get("trusted")==="1")document.body.classList.add("trusted");</script>
@@ -1090,7 +1091,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.41";
+    const APP_VERSION = "1.2.42";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1464,7 +1465,6 @@ async function signIntoRoom(room,password,remember){
     const MAX_CACHE_BYTES = 128 * 1024 * 1024;
     const MAX_CACHE_SLIDES = 32;
     let preloadRunning = false;
-    let updateCheckRunning = false;
 
     function slideUrl(photo) {
       return photo.timestamp ? `${photo.url}${photo.url.includes("?") ? "&" : "?"}ts=${photo.timestamp}` : photo.url;
@@ -2107,7 +2107,6 @@ async function signIntoRoom(room,password,remember){
       updateFullscreenUI();
       leaveFullscreen();
       openRoomTools();
-      checkForUpdates();
     }
 
     /* ---------------- Modals & Drawer ---------------- */
@@ -3095,27 +3094,6 @@ async function signIntoRoom(room,password,remember){
       openModal("adminGateModal");
     }
 
-    async function checkForUpdates() {
-      if (state.kiosk || updateCheckRunning || !navigator.onLine) return;
-      updateCheckRunning = true;
-      try {
-        const baseUrl = location.href.split("?")[0];
-        const res = await fetch(`${baseUrl}?nocache=${Date.now()}`, { cache: "no-store" });
-        if (!res.ok) return;
-        const text = await res.text();
-        if (!text.includes("<!DOCTYPE html>")) return;
-        const match = /const APP_VERSION\s*=\s*["']([^"']+)["']/.exec(text);
-        if (match && match[1] !== APP_VERSION && !state.kiosk && navigator.onLine) {
-          const params = new URLSearchParams(location.search);
-          params.set("v", match[1]);
-          params.set("t", String(Date.now()));
-          location.replace(`${baseUrl}?${params.toString()}`);
-        }
-      } catch {
-        console.warn("Could not check for updates (offline or network issue).");
-      } finally { updateCheckRunning = false; }
-    }
-
     function syncRoomSessionFromPeer(msg){
       if(!trusted && msg && normalizeRoomCode(msg.roomCode)===ROOM_CODE)attachRoomListeners();
     }
@@ -3162,8 +3140,6 @@ async function signIntoRoom(room,password,remember){
       window.addEventListener("pagehide",()=>document.body.classList.add("room-locked"));
       window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
       initFirebase();
-      checkForUpdates();
-      setInterval(checkForUpdates, 2 * 60 * 1000);
       setInterval(kioskWatchdog, 30000);
       if(trusted)setInterval(renewTV,60000);
       window.addEventListener("offline", () => setConn("Offline (Cached)", "warn"));

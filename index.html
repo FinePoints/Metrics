@@ -746,6 +746,7 @@ details[open] summary::after { transform: rotate(180deg); }
       .metrics-bar .toolbar-logo,.toolbar .toolbar-logo{max-width:52vw}
     }
   </style>
+  <script defer src="updates.js?v=1.2.42" data-version="1.2.42"></script>
 </head>
 <body>
   <div id="toast" role="alert"></div>
@@ -912,7 +913,7 @@ details[open] summary::after { transform: rotate(180deg); }
   <script>
 "use strict";
 
-const APP_VERSION = "1.2.41";
+const APP_VERSION = "1.2.42";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -2942,24 +2943,6 @@ async function handleImageUpload(event) {
   }
 }
 
-async function checkForUpdates() {
-  try {
-    const url = location.href.split("?")[0];
-    const res = await fetch(`${url}?nocache=${Date.now()}`, { cache: "no-store" });
-    const text = await res.text();
-    const match = /const APP_VERSION\s*=\s*["']([^"']+)["']/.exec(text);
-    if (match && match[1] !== APP_VERSION) {
-      if (state.dirty) {
-        showToast("A new version is available. Reload when you're done editing.");
-      } else {
-        location.replace(`${url}?v=${match[1]}`);
-      }
-    }
-  } catch {
-    console.warn("Could not check for updates (offline or network issue).");
-  }
-}
-
 function initPWA() {
   const banner = $("installBanner");
   if (deferredPrompt) banner.hidden = false;
@@ -3033,8 +3016,6 @@ function init() {
   browseLibrary();
   initPWA();
   initCalendar();
-  checkForUpdates();
-  setInterval(checkForUpdates, 60 * 60 * 1000);
   window.addEventListener("resize", updateContainerFonts);
 }
 

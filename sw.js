@@ -1,4 +1,4 @@
-const CACHE_NAME = "slide-metrics-v1.2.31";
+const CACHE_NAME = "slide-metrics-v1.2.32";
 const scope = self.registration.scope;
 
 const sdk = ["app","auth","storage","functions","firestore"].map(name =>
@@ -7,6 +7,7 @@ self.addEventListener("install", event => {
   event.waitUntil((async()=>{
     const cache=await caches.open(CACHE_NAME);
     await cache.addAll([...sdk,new URL("display.html",scope).href]);
+    await cache.add(new URL("updates.js",scope).href).catch(()=>{});
     await self.skipWaiting();
   })());
 });
@@ -45,11 +46,11 @@ self.addEventListener("fetch", event => {
   const url = new URL(request.url);
   const path = url.pathname.slice(new URL(scope).pathname.length);
   const display = path === "display.html";
-  const asset = /^(favicon\.svg|novixcast\.svg|555\.jpg|facts\.json|images\/[\w/-]+\.jpg)$/.test(path);
+  const asset = /^(updates\.js|favicon\.svg|novixcast\.svg|555\.jpg|facts\.json|images\/[\w/-]+\.jpg)$/.test(path);
   if (!display && !asset && path !== "" && path !== "index.html") return;
 
   // Only static files use a shared key. Room and timestamp values stay out of storage.
-  const allowed = display ? ["room", "kiosk", "mode"] : asset ? ["v", "t"] : [];
+  const allowed = display ? ["room", "kiosk", "mode", "v"] : asset ? ["v", "t"] : ["v"];
   for (const key of url.searchParams.keys()) if (!allowed.includes(key)) return;
   url.search = "";
   const key = url.href;
