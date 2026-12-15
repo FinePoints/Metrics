@@ -557,8 +557,18 @@
       .nc-section{font-size:12px;margin-left:3px;padding-left:7px}
       .metrics-bar .toolbar-logo,.toolbar .toolbar-logo{max-width:52vw}
     }
+  
+    #versionList,#recovery{overflow-wrap:anywhere;font-size:14px}
+    #versionList summary{cursor:pointer;line-height:1.4}
+    .recover-row{display:grid;grid-template-columns:74px minmax(0,1fr);align-items:center;gap:8px 12px;padding:10px 0;border-bottom:1px solid #d1d5db}
+    .recover-row:last-child{border:0}
+    .recover-row img{width:74px;height:44px;object-fit:contain;border-radius:6px;background:#f1f4f7}
+    .recover-row small{display:block;color:#50647a;margin-top:4px}
+    .recover-actions{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+    .recover-actions button{font-size:13px;padding:8px;min-height:40px}
+    @media(min-width:760px){.recover-row{grid-template-columns:84px minmax(0,1fr) auto}.recover-actions{grid-column:3}}
   </style>
-  <script defer src="updates.js?v=1.2.42" data-version="1.2.42"></script>
+  <script defer src="updates.js?v=1.2.43" data-version="1.2.43"></script>
 </head>
 <body>
   <div id="toast" role="alert"></div>
@@ -709,7 +719,8 @@
             </div>
             <small>Online displays only. Use established safety channels for urgent alerts.</small>
           </details>
-          <details><summary>History &amp; recycle bin · <span id="recoveryCount">0</span></summary><div id="recovery"></div></details>
+          <details><summary>Version History · <span id="versionCount">0</span></summary><div id="versionList"></div></details>
+          <details><summary>Recycle Bin · <span id="recoveryCount">0</span></summary><div id="recovery"></div></details>
         </section>
         <div class="grid-2" style="align-items:end;">
           <div class="field">
@@ -804,7 +815,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import {
-      getFirestore, deleteField, runTransaction, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
+      getFirestore, deleteField, runTransaction, doc, getDoc, getDocs, getDocsFromServer, setDoc, addDoc, updateDoc, deleteDoc,
       collection, onSnapshot, serverTimestamp, writeBatch
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
@@ -815,7 +826,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.42";
+    const APP_VERSION = "1.2.43";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -1434,29 +1445,138 @@ const SHOUTOUT_THEMES = {
       const ref=doc(db,...roomPath(state.selectedRoom),"photos",slide.id);
       return revise(ref,patch,state.uid).then(()=>showToast("Slide updated","ok")).catch(e=>showToast(e.message,"err"));
     }
-    function drawHistory(items){
-      const bin=$("recovery");
-      bin.replaceChildren();
-      let count=0;
-      for(const slide of items){
-        const versions=Array.isArray(slide.history)?slide.history:[];
-        for(const version of [slide.trashed?slide:null,...versions]){
-          if(!version)continue;
-          count++;
-          const line=document.createElement("div"),img=document.createElement("img"),name=document.createElement("span"),btn=document.createElement("button");
-          line.className="tools revision";img.src=version.url;img.loading="lazy";img.alt="";img.width=84;
-          name.textContent=(version===slide?"In bin":"Previous version")+" · "+(version.caption||version.fileName)+" · "+new Date(version.trashed||version.saved||version.timestamp).toLocaleString();
-          btn.textContent="Restore";
-          btn.onclick=()=>{
-            if(!confirm("Restore this slide and its saved schedule?"))return;
-            const {history,id,saved,...fields}=version;
-            editSlide(slide,{starts:0,ends:0,...fields,trashed:0,timestamp:Date.now()});
-          };
-          line.append(img,name,btn);bin.append(line);
+    const recoveryRoom = () => state.selectedRoom;
+    const revisionsOf = item => Array.isArray(item.history) ? item.history : [];
+    const slideLabel = item => item.caption || item.fileName || "Untitled slide";
+
+    async function cleanSlideFiles(room, removed) {
+      // A renamed room may reference its former path. Never follow it across rooms.
+      const prefix = "artifacts/"+APP_ID+"/public/rooms/"+room+"/";
+      const paths = new Set();
+      let retained = false;
+      for (const item of [removed,...revisionsOf(removed)]) {
+        const path = item.storagePath;
+        if (typeof path !== "string" || !path.startsWith(prefix) ||
+            !/^[^/\\]+$/.test(path.slice(prefix.length)) || /(^|\/)\.{1,2}$/.test(path)) {
+          retained = true;
+          continue;
         }
+        paths.add(path);
       }
-      $("recoveryCount").textContent=count;
-      if(!count)bin.textContent="No saved versions or deleted slides yet.";
+      if (!paths.size) return retained;
+      const remaining = await getDocsFromServer(collection(db,...roomPath(room),"photos"));
+      remaining.forEach(snap=>{
+        const slide = snap.data();
+        for (const item of [slide,...revisionsOf(slide)]) {
+          paths.delete(item.storagePath);
+          let url = item.url || "";
+          try { url = decodeURIComponent(url); } catch {}
+          for (const path of paths) if (url.includes(path)) paths.delete(path);
+        }
+      });
+      const results = await Promise.allSettled([...paths].map(path=>deleteObject(storageRef(storage,path))));
+      return retained || results.some(r=>r.status==="rejected" && r.reason?.code!=="storage/object-not-found");
+    }
+
+    async function recoveryAction(room, slide, index, purge, button) {
+      if (room !== recoveryRoom() || button.disabled) return;
+      const name = slideLabel(slide);
+      const message = purge
+        ? "Permanently delete “"+name+"” from room "+room+"? This removes the slide, all its saved versions and unused room image files. This cannot be undone."
+        : "Restore “"+name+"” and its saved schedule in room "+room+"?";
+      if (!confirm(message)) return;
+      button.disabled = true;
+      const ref = doc(db,...roomPath(room),"photos",slide.id);
+      try {
+        const removed = await runTransaction(db,async tx=>{
+          const snap = await tx.get(ref);
+          const data = snap.data();
+          if (!snap.exists() || room !== recoveryRoom() || (data.trashed||0)!==(slide.trashed||0) ||
+              data.url!==slide.url || data.timestamp!==slide.timestamp || (purge && !data.trashed)) {
+            throw Error("Slide changed. Review the latest list and try again.");
+          }
+          if (purge) {
+            tx.delete(ref);
+            return data;
+          }
+          const patch = {trashed:0,uid:state.uid,timestamp:Date.now(),updatedAt:serverTimestamp()};
+          if (index !== null) {
+            const history = revisionsOf(data);
+            const selected = history[index];
+            const expected = revisionsOf(slide)[index];
+            if (!selected || selected.saved!==expected.saved || selected.url!==expected.url)
+              throw Error("Version history changed. Select the version again.");
+            const {history:ignored,updatedAt,...current} = data;
+            const {history:nested,id,saved,order,...fields} = selected;
+            patch.history = [{...current,trashed:0,saved:Date.now()},...history].slice(0,10);
+            tx.update(ref,{starts:0,ends:0,description:"",caption:"",...fields,...patch});
+          } else tx.update(ref,patch);
+        });
+        if (!purge) return showToast("Slide restored with its saved schedule.","ok");
+        const incomplete = await cleanSlideFiles(room,removed).catch(()=>true);
+        showToast(incomplete ? "Slide deleted. Some image files could not be removed." : "Slide permanently deleted.",incomplete?"warn":"ok");
+      } catch(e) { showToast(e.message || "Could not update slide.","err"); }
+      finally { button.disabled=false; }
+    }
+
+    function drawHistory(items) {
+      const room = recoveryRoom();
+      const history = $("versionList"), bin = $("recovery");
+      const expanded = new Set([...history.querySelectorAll("details[open]")].map(el=>el.dataset.slide));
+      history.replaceChildren();
+      bin.replaceChildren();
+      let saved=0, deleted=0;
+      function row(parent,slide,item,index) {
+        const inBin = index===null;
+        const line = document.createElement("div");
+        line.className="recover-row";
+        const image = document.createElement("img");
+        image.alt="";
+        image.loading="lazy";
+        image.src=item.url;
+        const info=document.createElement("div");
+        const title=document.createElement("strong");
+        title.textContent=slideLabel(item);
+        const time=document.createElement("small");
+        time.textContent=(inBin?"Deleted ":"Saved ")+new Date((inBin?item.trashed:item.saved)||item.timestamp).toLocaleString();
+        info.append(title,time);
+        if(item.description){
+          const desc=document.createElement("small");
+          desc.textContent=item.description;
+          info.append(desc);
+        }
+        const actions=document.createElement("div");
+        actions.className="recover-actions";
+        function action(purge){
+          const button=document.createElement("button");
+          button.type="button";
+          button.textContent=purge?"Permanently Delete":"Restore";
+          if(purge)button.className="btn-danger";
+          button.onclick=()=>recoveryAction(room,slide,index,purge,button);
+          actions.append(button);
+        }
+        action(false);
+        if(inBin)action(true);
+        line.append(image,info,actions);
+        parent.append(line);
+      }
+      for(const slide of items){
+        if(slide.trashed){ deleted++; row(bin,slide,slide,null); }
+        const versions=revisionsOf(slide);
+        if(!versions.length)continue;
+        saved+=versions.length;
+        const group=document.createElement("details"), label=document.createElement("summary");
+        group.dataset.slide=slide.id;
+        group.open=expanded.has(slide.id);
+        label.textContent=slideLabel(slide)+" ("+versions.length+")"+(slide.trashed?" · In Recycle Bin":"");
+        group.append(label);
+        versions.forEach((version,index)=>row(group,slide,version,index));
+        history.append(group);
+      }
+      $("versionCount").textContent=saved;
+      $("recoveryCount").textContent=deleted;
+      if(!saved)history.textContent="No previous versions yet.";
+      if(!deleted)bin.textContent="Recycle Bin is empty.";
     }
     function subscribeToRoomSlides(roomCode) {
       if (slidesUnsub) {
@@ -1465,6 +1585,7 @@ const SHOUTOUT_THEMES = {
       }
       const photosCol = collection(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos");
       slidesUnsub = onSnapshot(photosCol, snap => {
+        if (roomCode !== state.selectedRoom) return;
         const items = [];
         snap.forEach(d => {
           const data = d.data();
