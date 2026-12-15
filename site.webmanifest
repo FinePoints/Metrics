@@ -1,14 +1,14 @@
 {
-  "name": "NovixCast Studio",
-  "short_name": "NovixCast Studio",
+  "name": "WaltonCast Studio",
+  "short_name": "WaltonCast Studio",
   "icons": [
     {
-      "src": "/android-chrome-192x192.png?v=1.2.41",
+      "src": "/android-chrome-192x192.png?v=1.2.44",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "/android-chrome-512x512.png?v=1.2.41",
+      "src": "/android-chrome-512x512.png?v=1.2.44",
       "sizes": "512x512",
       "type": "image/png"
     }

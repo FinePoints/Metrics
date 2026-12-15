@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NovixCast Studio</title>
-  <link rel="icon" href="favicon.ico?v=1.2.41" sizes="16x16 32x32 48x48">
-  <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png?v=1.2.41">
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png?v=1.2.41">
-  <link rel="icon" type="image/svg+xml" sizes="any" href="favicon.svg?v=1.2.41">
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=1.2.41">
+  <title>WaltonCast Studio</title>
+  <link rel="icon" href="favicon.ico?v=1.2.44" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png?v=1.2.44">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png?v=1.2.44">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="favicon.svg?v=1.2.44">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=1.2.44">
 
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="NovixCast Studio">
+  <meta name="apple-mobile-web-app-title" content="WaltonCast Studio">
 
   <link rel="manifest" href="site.webmanifest">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://cdnjs.cloudflare.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://*.firebasestorage.app; connect-src 'self' https://www.gstatic.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.cloudfunctions.net https://*.run.app https://firebasestorage.googleapis.com https://*.firebasestorage.app; font-src 'self' data:; object-src 'none'; base-uri 'self';">
@@ -746,7 +746,7 @@ details[open] summary::after { transform: rotate(180deg); }
       .metrics-bar .toolbar-logo,.toolbar .toolbar-logo{max-width:52vw}
     }
   </style>
-  <script defer src="updates.js?v=1.2.43" data-version="1.2.43"></script>
+  <script defer src="updates.js?v=1.2.44" data-version="1.2.44"></script>
 </head>
 <body>
   <div id="toast" role="alert"></div>
@@ -757,7 +757,7 @@ details[open] summary::after { transform: rotate(180deg); }
   </button>
 
   <div class="toolbar">
-    <img id="toolbar-logo" src="novixcast.svg" class="toolbar-logo" alt="NovixCast"><span class="nc-section">Studio</span>
+    <img id="toolbar-logo" src="waltoncast.svg" class="toolbar-logo" alt="WaltonCast"><span class="nc-section">Studio</span>
   </div>
 
   <div class="controls-container">
@@ -913,12 +913,12 @@ details[open] summary::after { transform: rotate(180deg); }
   <script>
 "use strict";
 
-const APP_VERSION = "1.2.43";
+const APP_VERSION = "1.2.44";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
 const LOGO_PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="45" viewBox="0 0 150 45"><rect width="100%" height="100%" fill="#0071ce"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="bold" fill="#ffffff">NovixCast</text></svg>'
+  '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="45" viewBox="0 0 150 45"><rect width="100%" height="100%" fill="#0071ce"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="bold" fill="#ffffff">WaltonCast</text></svg>'
 );
 const EXPORT_SIZE = { width: 1920, height: 1080 };
 const EXPORT_SCALE = 2; // 3840x2160 (4K UHD) crisp raster output
@@ -1337,7 +1337,7 @@ async function loadImage(img, src, fallback = PLACEHOLDER_IMG) {
 function loadStaticImages() {
   const t = Date.now();
   const bust = src => `${src}?v=${APP_VERSION}&t=${t}`;
-  loadImage($("toolbar-logo"), bust("novixcast.svg"), LOGO_PLACEHOLDER_IMG);
+  loadImage($("toolbar-logo"), bust("waltoncast.svg"), LOGO_PLACEHOLDER_IMG);
   Object.entries(VIEWS).forEach(([key, v]) => {
     const imgPath = key === "title" ? state.title.bg : (key === "shoutouts" ? state.shoutoutsBg : v.img);
     loadImage($(v.bg), bust(imgPath), PLACEHOLDER_IMG);
@@ -2731,7 +2731,7 @@ function buildSlideCaption(view) {
     shoutouts: "Customer Shoutouts",
     title: "Title Slide"
   };
-  const base = labelMap[view] || "NovixCast Studio";
+  const base = labelMap[view] || "WaltonCast Studio";
   if (view === "title") {
     const parts = [state.title.store.trim() ? `Store ${state.title.store.trim()}` : "", state.title.date.trim()].filter(Boolean);
     return parts.length ? `${base} — ${parts.join(" | ")}` : base;

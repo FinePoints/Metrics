@@ -30,7 +30,7 @@
   const dialog = document.createElement('dialog');
   dialog.id = 'ncAbout';
   dialog.setAttribute('aria-labelledby','ncTitle');
-  dialog.innerHTML = `<h2 id="ncTitle">About NovixCast</h2><section>
+  dialog.innerHTML = `<h2 id="ncTitle">About WaltonCast</h2><section>
     <p><strong></strong><br>Running version <b></b></p>
     <output role="status">Waiting to check for updates.</output>
     <button type="button" id="ncCheck">Check for Updates</button>
@@ -38,7 +38,7 @@
     <small>Checks automatically on opening and hourly while active. Android manages installed app icons separately.</small>
     <button type="button" id="ncClose">Close</button>
   </section>`;
-  dialog.querySelector('strong').textContent = 'NovixCast ' + document.querySelector('.nc-section').textContent;
+  dialog.querySelector('strong').textContent = 'WaltonCast ' + document.querySelector('.nc-section').textContent;
   dialog.querySelector('b').textContent = 'v' + current;
   const status = dialog.querySelector('output');
   const manual = dialog.querySelector('#ncCheck');
@@ -62,7 +62,7 @@
     const info = document.createElement('button');
     info.type = 'button';
     info.className = 'nc-info btn-primary';
-    info.title = 'About NovixCast';
+    info.title = 'About WaltonCast';
     info.setAttribute('aria-label',info.title);
     info.setAttribute('aria-haspopup','dialog');
     info.innerHTML = '<span aria-hidden="true">i</span>';
@@ -120,7 +120,7 @@
   apply.onclick = () => {
     if (!pending || kiosk()) return;
     if (!navigator.onLine) return check(true);
-    if (!confirm('Reload NovixCast now? Unsaved changes and uploads in progress may be lost.')) return;
+    if (!confirm('Reload WaltonCast now? Unsaved changes and uploads in progress may be lost.')) return;
     const url = new URL(location.href);
     url.searchParams.set('v',pending);
     location.replace(url.href);
