@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>OPD Live Slideshow</title>
+  <title>NovixCast Display</title>
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="OPD Slideshow">
+  <meta name="apple-mobile-web-app-title" content="NovixCast Display">
   <meta name="theme-color" content="#000000">
   <link rel="manifest" href="display.webmanifest">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://*.firebasestorage.app; connect-src 'self' https://www.gstatic.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.cloudfunctions.net https://*.run.app https://firebasestorage.googleapis.com https://*.firebasestorage.app; font-src 'self' data:; object-src 'none'; base-uri 'self';">
@@ -784,6 +784,12 @@
       .room-content .revision .slide-fields{flex-basis:55%!important}
       .panel-body input:not([type=checkbox]),.modal input:not([type=checkbox]){font-size:16px}
     }
+  
+    .nc-section{font:600 14px/1.2 Arial,sans-serif;color:white;border-left:1px solid #ffffff80;padding:6px 0 6px 13px;margin-left:9px;white-space:nowrap}
+    @media(max-width:360px){
+      .nc-section{font-size:12px;margin-left:3px;padding-left:7px}
+      .metrics-bar .toolbar-logo,.toolbar .toolbar-logo{max-width:52vw}
+    }
   </style>
 </head>
 <body class="room-locked">
@@ -794,7 +800,7 @@
   <button id="exitKioskBtn" class="exit-kiosk-btn" hidden>Exit Kiosk (ESC)</button>
 
   <div class="app-shell">
-    <header class="metrics-bar"><a href="index.html" aria-label="Back to Slide Metrics"><img class="toolbar-logo" src="555.jpg?v=1.2.38" alt="Slide Metrics"></a></header>
+    <header class="metrics-bar"><a href="index.html" aria-label="Back to NovixCast Studio"><img class="toolbar-logo" src="novixcast.svg" alt="NovixCast"><span class="nc-section">Display</span></a></header>
     <!-- Main Stage -->
     <main class="stage" id="stage">
       <img id="slideImg" class="slide-img" alt="Slideshow display" hidden>
@@ -812,12 +818,12 @@
       <div id="welcomeCard" class="welcome-card">
         <span class="pill locked">Room: <strong id="welcomeRoomLabel">Not selected</strong></span>
         <h1>Ready for Live Slides</h1>
-        <p>Send slides directly from <strong>Slide Metrics</strong> or scan the Admin QR code below to upload photos from your phone. New and updated slides appear automatically.</p>
+        <p>Send slides directly from <strong>NovixCast Studio</strong> or scan the Admin QR code below to upload photos from your phone. New and updated slides appear automatically.</p>
         <div id="welcomeQrBox" class="welcome-qr-wrap"></div>
         <div class="welcome-actions">
           <button id="welcomeKioskBtn" type="button" class="btn-yellow">Launch Kiosk Mode</button>
           <button id="welcomeAdminBtn" type="button" class="btn-primary">Admin Password &amp; Upload</button>
-          <a href="index.html" class="btn-link">Open Slide Metrics</a>
+          <a href="index.html" class="btn-link">Open NovixCast Studio</a>
         </div>
       </div>
 
@@ -969,7 +975,7 @@
 
   <!-- Admin Password Gate Modal -->
   <div id="adminGateModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Sign in to slideshow">
-    <header class="metrics-bar"><a href="index.html" aria-label="Back to Slide Metrics"><img class="toolbar-logo" src="555.jpg?v=1.2.38" alt="Slide Metrics"></a></header>
+    <header class="metrics-bar"><a href="index.html" aria-label="Back to NovixCast Studio"><img class="toolbar-logo" src="novixcast.svg" alt="NovixCast"><span class="nc-section">Display</span></a></header>
     <div class="modal">
       <div class="modal-head">
         <h2>Sign in to your room</h2>
@@ -980,7 +986,7 @@
       <form id="pairTV" hidden autocomplete="off" onsubmit="return false">
         <h2>Trusted kiosk</h2>
         <p>Display only · Room <strong id="pairRoom"></strong></p>
-        <div class="field"><label for="tvCode">One-time code from Master Admin</label>
+        <div class="field"><label for="tvCode">One-time code from Control Center</label>
           <input id="tvCode" required maxlength="24" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false">
         </div>
         <p id="tvMessage" role="status">Checking device access…</p>
@@ -1079,7 +1085,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.36";
+    const APP_VERSION = "1.2.39";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1593,7 +1599,7 @@ async function signIntoRoom(room,password,remember){
       $("activeRememberLabel").hidden=!unlocked || Boolean(preferredRoom && preferredRoom!==ROOM_CODE);
       if(!$("activeRemember").disabled)$("activeRemember").checked=rememberedLogin();
 
-      // Password modal state (new rooms can only be created in Master Admin)
+      // Password modal state (new rooms can only be created in Control Center)
       if (hasPass) {
         $("passwordStatusText").textContent = `An Admin Password is active for room ${ROOM_CODE}. Enter the current password to change it.`;
         $("currentPassField").hidden = false;
@@ -2053,7 +2059,7 @@ async function signIntoRoom(room,password,remember){
       if (!ROOM_CODE) { openModal("adminGateModal"); return; }
       restoreKioskSettings();
       state.kiosk = true;
-      document.title=ROOM_CODE+" Live Slideshow";
+      document.title=ROOM_CODE+" — NovixCast Display";
       persistKiosk(true);
       state.playing = true;
       $("roomTools").hidden=true;
@@ -2616,7 +2622,7 @@ async function signIntoRoom(room,password,remember){
     }
     function openRoomTools(){
       if(!isAdminUnlocked())return;
-      document.title=ROOM_CODE+" Room Admin";
+      document.title=ROOM_CODE+" — NovixCast Display";
       $("toolsRoom").textContent=ROOM_CODE;
       openModal("roomTools");
       monitor();
@@ -2804,7 +2810,7 @@ async function signIntoRoom(room,password,remember){
 
         if(trusted){
           $("pairTVBtn").disabled=!ROOM_CODE;
-          $("tvMessage").textContent=ROOM_CODE?"Checking device access…":"Open the TV link from Master Admin.";
+          $("tvMessage").textContent=ROOM_CODE?"Checking device access…":"Open the TV link from Control Center.";
         }
         if (!ROOM_CODE) { setConn("Enter Room Code", "warn"); return; }
         attachRoomListeners();
@@ -2873,7 +2879,7 @@ async function signIntoRoom(room,password,remember){
           ?"Browser storage unavailable. Changes apply only in this tab."
           :"Saved for this room on this device.";
       });
-      document.title = ROOM_CODE ? `${ROOM_CODE} Live Slideshow` : "OPD Live Slideshow";
+      document.title = ROOM_CODE ? `${ROOM_CODE} — NovixCast Display` : "NovixCast Display";
       ["welcomeRoomLabel", "drawerRoomLabel", "modalRoomLabel", "qrRoomLabel", "gateRoomLabel", "uploadRoomLabel"].forEach(id => {
         const el = $(id);
         if (el) el.textContent = ROOM_CODE || "Not selected";
@@ -3009,7 +3015,7 @@ async function signIntoRoom(room,password,remember){
         showToast("Display locked.");
       });
 
-      // Same room credentials and server-side unlock flow as Slide Metrics.
+      // Same room credentials and server-side unlock flow as NovixCast Studio.
       try { $("gateRememberCheck").checked = localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_login_v3") === "1"; } catch {}
       $("gateTogglePass").addEventListener("click", () => {
         const input = $("gatePassInput");

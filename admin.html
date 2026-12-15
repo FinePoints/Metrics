@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Slide Metrics — Master Admin</title>
+  <title>NovixCast Control Center</title>
   <meta name="theme-color" content="#0071ce">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://*.firebasestorage.app; connect-src 'self' https://www.gstatic.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.cloudfunctions.net https://*.run.app https://firebasestorage.googleapis.com https://*.firebasestorage.app; font-src 'self' data:; object-src 'none'; base-uri 'self';">
   <style>
@@ -495,7 +495,7 @@
     #startUpload{flex:1}
     #startUpload:disabled{opacity:.55;cursor:default}
       .metrics-bar{display:flex;align-items:center;justify-content:center;height:65px;background:var(--wm-blue);box-shadow:0 4px 8px #0002}
-    .metrics-bar a{display:flex;text-decoration:none;color:white;font-size:24px;font-weight:bold}
+    .metrics-bar a{display:flex;align-items:center;text-decoration:none;color:white;font-size:24px;font-weight:bold}
     .metrics-bar .toolbar-logo{height:45px;width:auto;max-width:85vw;object-fit:contain}
     .topbar,.workspace{max-width:1200px;padding-inline:16px;margin:18px auto}
     .topbar{position:static;background:none;border:none;padding-block:0;min-height:0}
@@ -546,6 +546,12 @@
       .grid-2{grid-template-columns:minmax(0,1fr)}
     }
     .card-head .pill{background:white;color:var(--wm-navy)}
+  
+    .nc-section{font:600 14px/1.2 Arial,sans-serif;color:white;border-left:1px solid #ffffff80;padding:6px 0 6px 13px;margin-left:9px;white-space:nowrap}
+    @media(max-width:360px){
+      .nc-section{font-size:12px;margin-left:3px;padding-left:7px}
+      .metrics-bar .toolbar-logo,.toolbar .toolbar-logo{max-width:52vw}
+    }
   </style>
 </head>
 <body>
@@ -553,11 +559,11 @@
 
   <!-- Master Admin Gate Modal -->
   <div id="masterGateModal" class="modal-overlay">
-<header class="metrics-bar"><a href="index.html" aria-label="Back to Slide Metrics"><img class="toolbar-logo" src="555.jpg?v=1.2.38" alt="Slide Metrics"></a></header>
+<header class="metrics-bar"><a href="index.html" aria-label="Back to NovixCast Studio"><img class="toolbar-logo" src="novixcast.svg" alt="NovixCast"><span class="nc-section">Control Center</span></a></header>
     <div class="modal">
       <div style="display:flex; align-items:center; gap:10px;">
         
-        <h2 id="gateTitle">Master Admin Access</h2>
+        <h2 id="gateTitle">Control Center sign-in</h2>
       </div>
       <div id="gateSubtitle" class="helper-text">
         Checking Master Admin configuration…
@@ -576,13 +582,13 @@
           Stay signed in on this device
         </label>
         <div id="gateErr" class="helper-text" style="color:#b42329;" hidden></div>
-        <button type="submit" id="masterSubmitBtn" class="btn-primary">Unlock Master Admin</button>
+        <button type="submit" id="masterSubmitBtn" class="btn-primary">Unlock Control Center</button>
       </form>
     </div>
   </div>
 
   <!-- Top Bar -->
-<header class="metrics-bar"><a href="index.html" aria-label="Back to Slide Metrics"><img class="toolbar-logo" src="555.jpg?v=1.2.38" alt="Slide Metrics"></a></header>
+<header class="metrics-bar"><a href="index.html" aria-label="Back to NovixCast Studio"><img class="toolbar-logo" src="novixcast.svg" alt="NovixCast"><span class="nc-section">Control Center</span></a></header>
   <header class="topbar">
     <div class="brand">
       
@@ -591,7 +597,7 @@
     </div>
 
     <div class="nav-links">
-      <a href="index.html" class="btn-link">Slide Generator</a>
+      <a href="index.html" class="btn-link">Studio</a>
       <a id="topDisplayLink" href="display.html?room=OPD1241" target="_blank" rel="noopener" class="btn-link">Open Display</a>
       <a id="topKioskLink" href="display.html?room=OPD1241&kiosk=1" target="_blank" rel="noopener" class="btn-yellow">Open Kiosk</a>
       <button id="lockMasterBtn" type="button" class="btn-danger">Lock Admin</button>
@@ -628,7 +634,7 @@
     <section class="main-stack" id="roomDetailPanel">
       <details class="card" id="bgLibrary">
         <summary>Background library · All rooms</summary>
-        <p class="helper-text">Create themes for the slide generator. Legacy files stay in place. Use 16:9 artwork for the fixed text positions. Images within 2% of 16:9 are resized to fit without cropping.</p>
+        <p class="helper-text">Create themes for NovixCast Studio. Legacy files stay in place. Use 16:9 artwork for the fixed text positions. Images within 2% of 16:9 are resized to fit without cropping.</p>
         <form class="tools" id="themeCreate">
           <div class="field"><label for="themeName">New theme</label><input id="themeName" required maxlength="60" type="text" placeholder="e.g. Spring"></div>
           <button class="btn-primary">Create theme</button>
@@ -803,7 +809,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.1.12";
+    const APP_VERSION = "1.2.40";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -1105,11 +1111,11 @@ const SHOUTOUT_THEMES = {
         $("masterConfirmWrap").hidden = false;
         $("masterSubmitBtn").textContent = "Create & Unlock";
       } else {
-        $("gateTitle").textContent = "Master Admin Access";
+        $("gateTitle").textContent = "Control Center sign-in";
         $("gateSubtitle").textContent = "Enter the Master Admin Password to manage rooms and slideshows.";
         $("masterPassLabel").textContent = "Master Password";
         $("masterConfirmWrap").hidden = true;
-        $("masterSubmitBtn").textContent = "Unlock Master Admin";
+        $("masterSubmitBtn").textContent = "Unlock Control Center";
       }
     }
 
@@ -1538,7 +1544,7 @@ const SHOUTOUT_THEMES = {
       list.innerHTML = "";
 
       if (state.slides.length === 0) {
-        list.innerHTML = `<div class="helper-text" style="text-align:center; padding:24px 8px;">No slides in <strong>${state.selectedRoom}</strong> yet. Upload an image above, or send slides from Slide Metrics.</div>`;
+        list.innerHTML = `<div class="helper-text" style="text-align:center; padding:24px 8px;">No slides in <strong>${state.selectedRoom}</strong> yet. Upload an image above, or send slides from NovixCast Studio.</div>`;
         return;
       }
 
@@ -1747,7 +1753,7 @@ const SHOUTOUT_THEMES = {
       return {starts,ends,caption:item.title.value.trim()||item.title.placeholder,description:item.description.value.trim()};
     }
     async function uploadMediaFiles(fileList, replaceTarget = null) {
-      if(!isMasterUnlocked())return showToast("Unlock Master Admin first.","err");
+      if(!isMasterUnlocked())return showToast("Unlock Control Center first.","err");
       const roomCode = state.selectedRoom;
       if (!roomCode) return showToast("Select a room first.", "err");
       const files = Array.from(fileList || []);
@@ -1949,7 +1955,7 @@ const SHOUTOUT_THEMES = {
           updateGateUI();
           await refreshRoomListFromServer();
           await selectRoom(state.selectedRoom || DEFAULT_ROOM);
-          showToast(wasInit ? "Master Admin unlocked!" : "Master Admin password created!", "ok");
+          showToast(wasInit ? "Control Center unlocked!" : "Master Admin password created!", "ok");
         } catch (err) {
           console.error(err);
           errEl.textContent = err.message || "Incorrect Master Admin password.";
@@ -1965,7 +1971,7 @@ const SHOUTOUT_THEMES = {
         try {
           await httpsCallable(functions, "lockMasterAdmin")({});
         } catch {}
-        showToast("Master Admin locked.");
+        showToast("Control Center locked.");
       });
 
       // Change Master Password (Server-Side Verification)

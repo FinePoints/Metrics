@@ -1,4 +1,4 @@
-const CACHE_NAME = "slide-metrics-v1.2.29";
+const CACHE_NAME = "slide-metrics-v1.2.30";
 const scope = self.registration.scope;
 
 const sdk = ["app","auth","storage","functions","firestore"].map(name =>
@@ -45,7 +45,7 @@ self.addEventListener("fetch", event => {
   const url = new URL(request.url);
   const path = url.pathname.slice(new URL(scope).pathname.length);
   const display = path === "display.html";
-  const asset = /^(555\.jpg|facts\.json|images\/[\w/-]+\.jpg)$/.test(path);
+  const asset = /^(novixcast\.svg|555\.jpg|facts\.json|images\/[\w/-]+\.jpg)$/.test(path);
   if (!display && !asset && path !== "" && path !== "index.html") return;
 
   // Only static files use a shared key. Room and timestamp values stay out of storage.
@@ -68,7 +68,7 @@ self.addEventListener("fetch", event => {
       const saved = await cache.match(key);
       if (saved) return saved;
     } catch {}
-    return new Response("Offline. Reconnect and reload Slide Metrics.", {
+    return new Response("Offline. Reconnect and reload NovixCast.", {
       status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" }
     });
   }));
