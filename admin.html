@@ -4,22 +4,22 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Slide Metrics — Master Admin</title>
-  <meta name="theme-color" content="#002244">
+  <meta name="theme-color" content="#0071ce">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://*.firebasestorage.app; connect-src 'self' https://www.gstatic.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.cloudfunctions.net https://*.run.app https://firebasestorage.googleapis.com https://*.firebasestorage.app; font-src 'self' data:; object-src 'none'; base-uri 'self';">
   <style>
     :root {
-      --bg: #081220;
-      --surface: #0f1d32;
-      --surface-2: #162844;
-      --surface-3: #1e355a;
-      --border: rgba(255, 255, 255, 0.12);
-      --text: #f3f7fc;
-      --muted: #9bb0cb;
+      --bg: #f4f6f8;
+      --surface: #ffffff;
+      --surface-2: #f5f8fb;
+      --surface-3: #e6f2ff;
+      --border: #d1d5db;
+      --text: #002244;
+      --muted: #50647a;
       --wm-blue: #0071ce;
       --wm-blue-hover: #005aa6;
       --wm-yellow: #ffc220;
       --wm-navy: #002244;
-      --green: #16a34a;
+      --green: #08783c;
       --red: #dc2626;
     }
 
@@ -81,9 +81,9 @@
       border: 1px solid var(--border);
       color: var(--text);
     }
-    .pill.live { background: rgba(22, 163, 74, 0.2); border-color: rgba(22, 163, 74, 0.5); color: #86efac; }
-    .pill.warn { background: rgba(255, 194, 32, 0.18); border-color: rgba(255, 194, 32, 0.5); color: #fde68a; }
-    .pill.err { background: rgba(220, 38, 38, 0.22); border-color: rgba(220, 38, 38, 0.55); color: #fca5a5; }
+    .pill.live { background: rgba(22, 163, 74, 0.2); border-color: rgba(22, 163, 74, 0.5); color: #08783c; }
+    .pill.warn { background: rgba(255, 194, 32, 0.18); border-color: rgba(255, 194, 32, 0.5); color: #794500; }
+    .pill.err { background: rgba(220, 38, 38, 0.22); border-color: rgba(220, 38, 38, 0.55); color: #b42329; }
     .pill-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 
     .nav-links {
@@ -140,7 +140,7 @@
     }
     .btn-green { background: var(--green); border-color: var(--green); color: #fff; }
     .btn-green:hover { background: #15803d; }
-    .btn-danger { background: rgba(220, 38, 38, 0.18); border-color: rgba(220, 38, 38, 0.5); color: #fca5a5; }
+    .btn-danger { background: rgba(220, 38, 38, 0.18); border-color: rgba(220, 38, 38, 0.5); color: #b42329; }
     .btn-danger:hover { background: rgba(220, 38, 38, 0.34); }
 
     /* Main Workspace Layout */
@@ -200,8 +200,8 @@
       padding: 10px 12px;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background: #091322;
-      color: #fff;
+      background: #f8fafc;
+      color: var(--text);
       font-size: 14px;
       outline: none;
     }
@@ -291,7 +291,7 @@
     .upload-progress {
       height: 8px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.12);
+      background: #d1d5db;
       overflow: hidden;
     }
     .upload-progress-bar {
@@ -336,7 +336,7 @@
       touch-action: none;
       flex-shrink: 0;
     }
-    .drag-handle:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+    .drag-handle:hover { color: var(--wm-blue); background: rgba(255, 255, 255, 0.08); }
     .drag-handle:active { cursor: grabbing; }
 
     .media-thumb {
@@ -366,8 +366,8 @@
       padding: 7px 10px;
       border-radius: 7px;
       border: 1px solid var(--border);
-      background: #091322;
-      color: #fff;
+      background: #f8fafc;
+      color: var(--text);
       font-size: 13px;
       font-weight: 700;
     }
@@ -382,7 +382,7 @@
     }
     .badge-img {
       background: rgba(0, 113, 206, 0.24);
-      color: #9ad1ff;
+      color: #004579;
       border: 1px solid rgba(0, 113, 206, 0.5);
       padding: 1px 6px;
       border-radius: 4px;
@@ -457,15 +457,15 @@
     #toast.show { opacity: 1; }
     #toast.ok { background: var(--green); }
     #toast.err { background: var(--red); }
-      #controlDeck{background:#091322;border:1px solid var(--border);border-radius:14px;padding:16px;margin:18px 0;overflow-wrap:anywhere}
+      #controlDeck{background:#fff;border:1px solid var(--border);border-radius:14px;padding:16px;margin:18px 0;overflow-wrap:anywhere}
     #controlDeck h3{margin:0 auto 0 0;font-size:16px}
     #controlDeck small,.slide-fields small{color:var(--muted)}
     .tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0}
-    .tools input,.tools select{background:#101e32;border:1px solid var(--border);color:white;color-scheme:dark;border-radius:8px;padding:9px;max-width:100%;min-width:0}
+    .tools input,.tools select{background:#f8fafc;border:1px solid var(--border);color:var(--text);color-scheme:light;border-radius:8px;padding:9px;max-width:100%;min-width:0}
     #noticeText,.revision span{flex:1 1 210px}
     .device,.revision{padding:9px 0;border-bottom:1px solid var(--border)}
     .device strong{display:inline-block;min-width:82px}
-    summary{cursor:pointer;color:#8fcbff;font-weight:650;padding:8px 0;font-size:13px}
+    summary{cursor:pointer;color:#005fae;font-weight:650;padding:8px 0;font-size:13px}
     #controlDeck details{margin-top:12px;border-top:1px solid var(--border);padding-top:5px}
     .tools label{font-size:12px;max-width:100%}
     .revision img{max-height:74px;object-fit:contain}
@@ -481,19 +481,71 @@
     .upload-plan{display:grid;gap:12px;min-width:0;margin:12px 0;font-size:14px}
     .upload-plan{grid-template-columns:minmax(0,1fr)}
     #imagePlans,.image-plan{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
-    .image-plan{min-width:0;margin:0;padding:12px;border:1px solid var(--border);border-radius:12px;background:#0a182a;color:white}
+    .image-plan{min-width:0;margin:0;padding:12px;border:1px solid var(--border);border-radius:12px;background:#f5f8fb;color:var(--text)}
     .image-plan legend{font-weight:bold;overflow-wrap:anywhere;max-width:100%;padding:0 5px}
     .image-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
     .image-head img{width:50%;height:80px;object-fit:contain;background:#050d18;border-radius:6px}
-    .image-plan .image-title,.image-plan textarea,.edit-description{display:block;width:100%;box-sizing:border-box;min-width:0;color:white;background:#101e32;border:1px solid var(--border);padding:9px;font:inherit;border-radius:8px;margin-top:6px;resize:vertical}
+    .image-plan .image-title,.image-plan textarea,.edit-description{display:block;width:100%;box-sizing:border-box;min-width:0;color:var(--text);background:#f8fafc;border:1px solid var(--border);padding:9px;font:inherit;border-radius:8px;margin-top:6px;resize:vertical}
     .image-plan .copy-times{justify-self:start;font-size:13px}
     #pendingNames{overflow-wrap:anywhere;max-height:80px;overflow:auto}
     .upload-times,.upload-actions{display:flex;gap:10px;flex-wrap:wrap}
     .upload-times label{flex:1 1 195px;min-width:0;font-weight:600}
-    .upload-times input{display:block;width:100%;box-sizing:border-box;min-width:0;margin-top:6px;padding:10px 6px;border:1px solid var(--border);border-radius:8px;color:white;background:#101e32;color-scheme:dark;font:inherit}
-    #scheduleError{color:#ffadad}
+    .upload-times input{display:block;width:100%;box-sizing:border-box;min-width:0;margin-top:6px;padding:10px 6px;border:1px solid var(--border);border-radius:8px;color:var(--text);background:#f8fafc;color-scheme:light;font:inherit}
+    #scheduleError{color:#b42329}
     #startUpload{flex:1}
     #startUpload:disabled{opacity:.55;cursor:default}
+      .metrics-bar{display:flex;align-items:center;justify-content:center;height:65px;background:var(--wm-blue);box-shadow:0 4px 8px #0002}
+    .metrics-bar a{display:flex;text-decoration:none;color:white;font-size:24px;font-weight:bold}
+    .metrics-bar .toolbar-logo{height:45px;width:auto;max-width:85vw;object-fit:contain}
+    .topbar,.workspace{max-width:1200px;padding-inline:16px;margin:18px auto}
+    .topbar{position:static;background:none;border:none;padding-block:0;min-height:0}
+    .brand-title{font-size:22px}
+    .nav-links a,.nav-links .btn-yellow{display:none}
+    button,.btn-link,.btn-yellow{min-height:40px;box-shadow:none}
+    button:not([class*="btn-"]),.btn-link{color:#005fae;background:white;border-color:#a9c9e9}
+    button:not([class*="btn-"]):hover,.btn-link:hover{background:#edf6ff}
+    .btn-danger{background:#fff5f5;border-color:#f6baba}
+    .pill.live{background:#08783c;color:white}
+    .card,.modal{--pad:16px;padding:var(--pad);border-radius:11px;box-shadow:0 3px 8px #00224412;min-width:0}
+    aside.card>.card-head,#bgLibrary>summary,.main-stack>.card:nth-child(n+3)>.card-head{
+      margin:calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0;padding:14px var(--pad);
+      background:var(--wm-blue);color:white;border-radius:10px 10px 0 0;font-size:17px}
+    aside.card>.card-head{background:var(--wm-navy)}
+    #bgLibrary:not([open]){padding-bottom:0}
+    #bgLibrary:not([open])>summary{border-radius:10px}
+    #bgLibrary[open]>summary{margin-bottom:14px}
+    .field label{text-transform:none;letter-spacing:0;color:var(--text);font-size:14px}
+    input,select,textarea{min-width:0;max-width:100%;font:inherit}
+    .room-list{max-height:260px;overflow:auto}
+    .room-item.selected{background:#eaf5ff;border-color:#0071ce;box-shadow:inset 4px 0 #0071ce}
+    .room-item-title,.card-head,.tools>*{overflow-wrap:anywhere;min-width:0}
+    #selectedRoomHeading{font-size:20px}
+    #controlDeck{margin:0;padding:12px;background:white;border-radius:10px}
+    #controlDeck>.tools:first-child{margin:-12px -12px 12px;padding:14px;background:var(--wm-navy);border-radius:9px 9px 0 0}
+    #controlDeck h3,#controlDeck>.tools:first-child small{color:white}
+    #remote{display:grid;grid-template-columns:1.6fr repeat(5,1fr)}
+    #remote>*{width:100%;min-width:0;padding-inline:3px}
+    summary{font-size:15px;padding:10px 0}
+    #masterGateModal{background:var(--bg);display:block;overflow:auto;padding:0}
+    .modal{margin:8vh auto;width:min(440px,94%);padding:22px}
+    #masterSubmitBtn{background:var(--wm-yellow);color:var(--text);border-color:transparent;min-height:46px}
+    #rememberMasterCheck{accent-color:var(--wm-blue)!important}
+    body:has(#masterGateModal:not([hidden])){overflow:hidden}
+    @media(max-width:720px){
+      .workspace,.topbar{padding-inline:10px;margin:14px auto;gap:12px}
+      .card{--pad:12px;gap:12px}
+      .brand-title{font-size:18px}
+      .brand{gap:6px}
+      .topbar button,.row-actions>*{padding-inline:7px}
+      .card-head .row-actions{width:100%;display:grid;grid-auto-flow:column}
+      #remote{grid-template-columns:repeat(6,1fr)}
+      #remote>*{grid-column:span 3}
+      #remote select{grid-column:span 4}
+      #remote [data-action=reload]{grid-area:1/5/2/7}
+      .room-list{max-height:166px}
+      .grid-2{grid-template-columns:minmax(0,1fr)}
+    }
+    .card-head .pill{background:white;color:var(--wm-navy)}
   </style>
 </head>
 <body>
@@ -501,9 +553,10 @@
 
   <!-- Master Admin Gate Modal -->
   <div id="masterGateModal" class="modal-overlay">
+<header class="metrics-bar"><a href="index.html" aria-label="Back to Slide Metrics"><img class="toolbar-logo" src="555.jpg?v=1.2.38" alt="Slide Metrics"></a></header>
     <div class="modal">
       <div style="display:flex; align-items:center; gap:10px;">
-        <span class="brand-dot"></span>
+        
         <h2 id="gateTitle">Master Admin Access</h2>
       </div>
       <div id="gateSubtitle" class="helper-text">
@@ -522,17 +575,18 @@
           <input type="checkbox" id="rememberMasterCheck" checked style="accent-color:var(--wm-yellow);">
           Stay signed in on this device
         </label>
-        <div id="gateErr" class="helper-text" style="color:#fca5a5;" hidden></div>
+        <div id="gateErr" class="helper-text" style="color:#b42329;" hidden></div>
         <button type="submit" id="masterSubmitBtn" class="btn-primary">Unlock Master Admin</button>
       </form>
     </div>
   </div>
 
   <!-- Top Bar -->
+<header class="metrics-bar"><a href="index.html" aria-label="Back to Slide Metrics"><img class="toolbar-logo" src="555.jpg?v=1.2.38" alt="Slide Metrics"></a></header>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-dot"></span>
-      <span class="brand-title">Slide Metrics — Master Admin</span>
+      
+      <span class="brand-title">Master Admin</span>
       <span id="connPill" class="pill warn"><span class="pill-dot"></span><span id="connText">Connecting…</span></span>
     </div>
 
@@ -552,6 +606,7 @@
         <h2>Slideshow Rooms (<span id="roomCount">0</span>)</h2>
       </div>
 
+      <details><summary>Create a room</summary>
       <form id="createRoomForm" style="display:flex; flex-direction:column; gap:10px;">
         <div class="field">
           <label for="newRoomCodeInput">New Room Code</label>
@@ -562,9 +617,7 @@
           <input type="password" id="newRoomPassInput" placeholder="Min 4 characters" autocomplete="new-password" required>
         </div>
         <button type="submit" class="btn-primary">+ Create Room</button>
-      </form>
-
-      <div class="divider"></div>
+      </form></details>
 
       <div id="roomList" class="room-list">
         <div class="helper-text">Loading rooms…</div>
@@ -619,10 +672,10 @@
         <div class="divider"></div>
 
         <section id="controlDeck">
-          <div class="tools"><h3>Live displays</h3><small>Check-in every 40 seconds · Offline after 100 seconds · Removed after 30 minutes offline</small></div>
+          <div class="tools"><h3>Live displays</h3><small>Check-in every 40 seconds · Offline after 100 seconds · Cleanup runs every 12 hours for displays offline 30+ minutes</small></div>
           <details><summary>Trusted kiosks · Display only</summary>
             <p class="helper-text">On the TV, open this link in a dedicated browser profile. Set it as the startup page.</p>
-            <a id="tvLink" class="helper-text" style="overflow-wrap:anywhere;color:#88cdff" target="_blank" rel="noopener"></a>
+            <a id="tvLink" class="helper-text" style="overflow-wrap:anywhere;color:#005fae" target="_blank" rel="noopener"></a>
             <div class="tools"><button id="issueTV" class="btn-primary" type="button">Generate pairing code</button>
               <output id="pairOutput" style="font-weight:bold;letter-spacing:1px"></output></div>
             <small>One use within 10 minutes. A new code replaces the previous unused code. Each online TV renews daily.</small>
@@ -1266,7 +1319,7 @@ const SHOUTOUT_THEMES = {
           const line=document.createElement("div");
           line.className="device";
           const status=document.createElement("strong");
-          status.style.color=online?"#65e6bc":"#ffbe70";
+          status.style.color=online?"#08783c":"#974600";
           status.textContent=online?"● Online":"○ Offline";
           line.append(status,"  "+name+" · "+tv.status+" · "+tv.slide+" · "+(age<60?age+"s":Math.floor(age/60)+"m")+" ago");
           $("devices").append(line);

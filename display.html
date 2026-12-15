@@ -688,6 +688,102 @@
     #scheduleError{color:#ffadad}
     #startUpload{flex:1}
     #startUpload:disabled{opacity:.55;cursor:default}
+    /* Room administration shares the generator palette. Playback keeps its own theme. */
+    body:not(.kiosk-mode){
+      --surface:#fff;--surface-2:#f5f8fb;--border:#d1d5db;--text:var(--wm-navy);--muted:#50647a;
+      background:#f4f6f8;color:var(--text);
+    }
+    .metrics-bar{
+      display:flex;align-items:center;justify-content:center;flex:none;height:65px;
+      background:var(--wm-blue);box-shadow:0 4px 8px #0002;z-index:2;
+    }
+    .metrics-bar a{display:flex;align-items:center;text-decoration:none;color:white;font-size:24px;font-weight:bold}
+    .metrics-bar .toolbar-logo{height:45px;width:auto;max-width:85vw;object-fit:contain}
+    body.kiosk-mode .metrics-bar{display:none}
+    .room-content{max-width:900px;padding:20px 15px 50px}
+    .room-card,.room-section{
+      margin:0 0 15px;background:white;border:1px solid var(--border);border-radius:8px;
+      box-shadow:0 4px 6px #0000000d;overflow:hidden;
+    }
+    .room-card{padding:16px}
+    .room-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+    .room-heading h1{font-size:21px;letter-spacing:-.3px;margin:0;overflow-wrap:anywhere}
+    .room-heading .pill{padding:6px 10px}
+    .room-heading .live{background:#08783c;border-color:transparent;color:white}
+    .room-heading .err{background:#bc2235;border-color:transparent;color:white}
+    .room-heading .warn{background:#ffc220;border-color:transparent;color:#002244}
+    .room-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+    .room-actions button{justify-content:center;font-size:15px;min-height:45px;padding:8px 4px;gap:3px}
+    body:not(.kiosk-mode) button{border-radius:6px;justify-content:center}
+    body:not(.kiosk-mode) button:not(.btn-primary,.btn-danger,.btn-yellow,.btn-green){
+      color:#005fac;background:#fff;border-color:#a6c6e4
+    }
+    body:not(.kiosk-mode) button:not(.btn-primary,.btn-danger,.btn-yellow,.btn-green):hover{background:#e9f5ff}
+    body:not(.kiosk-mode) .btn-danger{color:#a61b2e;border-color:#eab0b8;background:#fff4f5}
+    body:not(.kiosk-mode) .btn-danger:hover{background:#fddbe0}
+    body:not(.kiosk-mode) :is(input:not([type=checkbox]),select,textarea){
+      background:#f8f9fa;color:#002244;color-scheme:light;border:1px solid #cbd1d8;border-radius:6px;font-family:inherit;
+    }
+    body:not(.kiosk-mode) :is(input,select,textarea,button,summary):focus-visible{outline:3px solid #359be0;outline-offset:1px}
+    body:not(.kiosk-mode) .field label{color:var(--wm-navy);text-transform:none;letter-spacing:0;font-size:15px}
+    body:not(.kiosk-mode) .modal{border-radius:10px;box-shadow:0 8px 30px #00224426}
+    body:not(.kiosk-mode) .modal-overlay{background:#00224480}
+    body.room-locked #adminGateModal{background:#f4f6f8;flex-direction:column;justify-content:start;padding:0;gap:0}
+    #adminGateModal .metrics-bar{width:100%}
+    body.room-locked #adminGateModal .modal{width:min(460px,calc(100% - 30px));margin:clamp(16px,8vh,80px) auto 16px;max-height:calc(100% - 106px);box-shadow:0 4px 8px #00224412}
+    #adminGateModal .modal-head h2,#pairTV h2{font-size:21px;margin:0}
+    #adminGateModal .modal-row button,#pairTVBtn{background:var(--wm-yellow);border:none;color:#141414;font-size:16px;padding:13px;width:100%}
+    #gateError,#scheduleError{color:#a61b2e!important}
+    .room-section>summary,.drawer-head{
+      display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--wm-blue);
+      padding:15px 18px;font-weight:700;font-size:18px;color:white;list-style:none;
+    }
+    .room-section>summary::-webkit-details-marker{display:none}
+    .room-section>summary::after{content:"▼";font-size:13px;margin-left:auto}
+    .room-section[open]>summary::after{transform:rotate(180deg)}
+    .room-section.live-section>summary{background:var(--wm-navy)}
+    .panel-body{padding:16px;overflow-wrap:anywhere}
+    #roomTools .panel-body small,.helper-text{font-size:13px;line-height:1.45}
+    #devices{color:#002244;font-size:14px}
+    .device{padding:0 0 12px;margin-bottom:10px}
+    .device:last-child{margin-bottom:0}
+    #remote{display:grid;grid-template-columns:1.85fr repeat(5,1fr);gap:7px;margin:14px 0 0}
+    #remote>*{width:100%;min-width:0;min-height:39px;padding:8px 4px;font-size:13px}
+    #remote select{padding-left:9px}
+    .room-content .controlbar{background:transparent;padding:0;margin:0 0 10px;border:none}
+    .room-content .ctrl-group{width:100%;display:grid;grid-template-columns:repeat(4,1fr)}
+    body:not(.kiosk-mode) .toggle-chip{color:#002244;background:#f8f9fa;border-radius:6px;font-size:14px;min-height:40px}
+    .toggle-chip input{accent-color:#0071ce;width:16px;height:16px;margin:0}
+    .room-content .ctrl-select{width:100%;min-height:40px;font-size:14px}
+    .room-content summary:not(.room-section>summary){color:#005fae}
+    .room-content .revision:last-child{border-bottom:0;padding-bottom:0}
+    .room-content .revision img{background:#f1f4f7;border-radius:5px}
+    .room-content .slide-fields{font-weight:600;font-size:14px;min-width:0}
+    #noticeState{margin-top:0;font-size:14px}
+    .drawer-list{background:#f4f6f8}
+    .gallery-item,.image-plan{background:white;color:var(--wm-navy)}
+    .gallery-item summary{color:var(--wm-navy)}
+    .drag-handle:hover{color:var(--wm-blue);background:#e6f2ff}
+    .gallery-status[data-status="Active"]{background:#d6f5e5;color:#046438}
+    .gallery-status[data-status="Scheduled"]{background:#fff1be;color:#734800}
+    .gallery-status[data-status="Expired"]{background:#ffe3e6;color:#a31a30}
+    .upload-progress{background:#e4e9ef}
+    .dropzone{background:#f1f8ff}
+    @media(max-width:720px){
+      .room-actions,.room-content .ctrl-group{grid-template-columns:1fr 1fr}
+      .room-content{padding:18px 14px 44px}
+      .room-card,.panel-body{padding:14px}
+      .room-section>summary{font-size:16px;padding:14px 15px}
+      #remote{grid-template-columns:repeat(6,1fr)}
+      #remote>*{grid-column:span 3}
+      #remote>select{grid-column:span 4}
+      #remote [data-action=reload]{grid-area:1/5/2/7}
+      .room-actions button{font-size:14px}
+      .room-content .toggle-chip{font-size:13px}
+      .room-heading h1{font-size:19px}
+      .room-content .revision .slide-fields{flex-basis:55%!important}
+      .panel-body input:not([type=checkbox]),.modal input:not([type=checkbox]){font-size:16px}
+    }
   </style>
 </head>
 <body class="room-locked">
@@ -698,26 +794,7 @@
   <button id="exitKioskBtn" class="exit-kiosk-btn" hidden>Exit Kiosk (ESC)</button>
 
   <div class="app-shell">
-    <!-- Top Bar -->
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-dot"></span>
-        <span class="brand-title">Room Admin</span>
-        <span class="pill locked">Room <span id="activeRoomLabel">Not selected</span></span>
-        <span id="tvLabel" class="pill" hidden></span>
-        <span id="connPill" class="pill warn"><span class="pill-dot"></span><span id="connText">Connecting…</span></span>
-      </div>
-
-      <div class="topbar-actions">
-        <a href="index.html" class="btn-link" title="Back to Slide Metrics">← Slide Metrics</a>
-        <button id="galleryBtn" type="button">Gallery (<span id="galleryCount">0</span>)</button>
-        <button id="uploadOpenBtn" type="button" class="btn-primary" hidden>+ Upload</button>
-        <button id="adminStateBtn" type="button">Admin Unlock</button>
-        <button id="adminQrBtn" type="button">Admin QR</button>
-        <button id="kioskBtn" type="button" class="btn-yellow">Launch Kiosk</button>
-      </div>
-    </header>
-
+    <header class="metrics-bar"><a href="index.html" aria-label="Back to Slide Metrics"><img class="toolbar-logo" src="555.jpg?v=1.2.38" alt="Slide Metrics"></a></header>
     <!-- Main Stage -->
     <main class="stage" id="stage">
       <img id="slideImg" class="slide-img" alt="Slideshow display" hidden>
@@ -749,13 +826,22 @@
 
   <div id="roomTools" class="room-panel" hidden>
     <section class="room-content" aria-labelledby="toolsTitle">
-      <div class="modal-head">
-        <h2 id="toolsTitle">Room controls · <span id="toolsRoom"></span></h2>
-        <button id="roomSettings">Settings &amp; lock</button>
-
-      </div>
-        <section id="controlDeck">
-          <div class="tools"><h3>Live displays</h3><small>Check-in every 40 seconds · Offline after 100 seconds · Removed after 30 minutes offline</small></div>
+      <section class="room-card">
+        <div class="room-heading">
+          <h1 id="toolsTitle">Room <span id="toolsRoom"></span></h1>
+          <span id="tvLabel" hidden></span>
+          <span id="connPill" class="pill warn"><span class="pill-dot"></span><span id="connText">Connecting…</span></span>
+        </div>
+        <div class="room-actions">
+          <button id="galleryBtn" type="button">Gallery (<span id="galleryCount">0</span>)</button>
+          <button id="uploadOpenBtn" type="button" class="btn-primary" hidden>+ Upload</button>
+          <button id="roomSettings" type="button">Settings &amp; QR</button>
+          <button id="kioskBtn" type="button" class="btn-yellow">Launch Kiosk</button>
+        </div>
+      </section>
+      <details class="room-section live-section" open>
+        <summary>Live displays</summary>
+        <div class="panel-body">
           <div id="devices" class="helper-text"></div>
           <div class="tools" id="remote">
             <select id="target" aria-label="Target display"><option value="*">All TVs in this room</option></select>
@@ -763,18 +849,11 @@
             <button data-action="play" class="btn-primary">Resume</button><button data-action="next">Next</button>
             <button data-action="reload">Reload</button>
           </div>
-          <details><summary>Emergency announcement</summary>
-            <p id="noticeState" aria-live="polite"></p>
-            <div class="tools">
-              <input type="text" id="noticeText" maxlength="240" placeholder="Message for every screen in this room" aria-label="Announcement">
-              <select id="minutes" aria-label="Announcement duration"><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select>
-              <button id="announce" class="btn-danger">Broadcast</button><button id="clearNotice">End now</button>
-            </div>
-            <small>Online displays only. Use established safety channels for urgent alerts.</small>
-          </details>
-          <details><summary>History &amp; recycle bin · <span id="recoveryCount">0</span></summary><div id="recovery"></div></details>
-        </section>
-    <h3>Kiosk settings</h3><small id="settingsStatus" role="status">Changes save automatically for this room on this device.</small>
+        </div>
+      </details>
+      <details class="room-section" open>
+        <summary>Kiosk settings</summary>
+        <div class="panel-body">
     <footer class="controlbar">
       <div class="ctrl-group" hidden>
         <button id="prevBtn" type="button">◀ Prev</button>
@@ -809,9 +888,26 @@
 
       </div>
     </footer>
-      <h3>Slide schedules</h3>
-      <small>Slides run until a scheduled end time. Expired slides stay here for recovery.</small>
-      <div id="roomSchedules"></div>
+        <small id="settingsStatus" role="status">Saved automatically for this room on this device.</small>
+        </div>
+      </details>
+      <details class="room-section" open>
+        <summary>Slide schedules</summary>
+        <div class="panel-body">
+          <small>Slides play until their scheduled end time. You can restore expired slides here.</small>
+          <div id="roomSchedules"></div>
+        </div>
+      </details>
+          <details class="room-section"><summary>Emergency announcement</summary><div class="panel-body">
+            <p id="noticeState" aria-live="polite"></p>
+            <div class="tools">
+              <input type="text" id="noticeText" maxlength="240" placeholder="Message for every screen in this room" aria-label="Announcement">
+              <select id="minutes" aria-label="Announcement duration"><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select>
+              <button id="announce" class="btn-danger">Broadcast</button><button id="clearNotice">End now</button>
+            </div>
+            <small>Online displays only. Use established safety channels for urgent alerts.</small>
+          </div></details>
+          <details class="room-section"><summary><span>History &amp; recycle bin (<span id="recoveryCount">0</span>)</span></summary><div class="panel-body" id="recovery"></div></details>
     </section>
   </div>
   </div>
@@ -873,12 +969,13 @@
 
   <!-- Admin Password Gate Modal -->
   <div id="adminGateModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Sign in to slideshow">
+    <header class="metrics-bar"><a href="index.html" aria-label="Back to Slide Metrics"><img class="toolbar-logo" src="555.jpg?v=1.2.38" alt="Slide Metrics"></a></header>
     <div class="modal">
       <div class="modal-head">
-        <h2>Connect to Slideshow Room</h2>
+        <h2>Sign in to your room</h2>
       </div>
       <div class="helper-text">
-        Enter your room code and admin password to access this room. An internet connection is required to sign in.
+        Use your room code and admin password to manage slides and displays.
       </div>
       <form id="pairTV" hidden autocomplete="off" onsubmit="return false">
         <h2>Trusted kiosk</h2>
@@ -982,7 +1079,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.35";
+    const APP_VERSION = "1.2.36";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1495,18 +1592,6 @@ async function signIntoRoom(room,password,remember){
       const preferredRoom=rememberedLogin()?_storedRoom:tabRoom();
       $("activeRememberLabel").hidden=!unlocked || Boolean(preferredRoom && preferredRoom!==ROOM_CODE);
       if(!$("activeRemember").disabled)$("activeRemember").checked=rememberedLogin();
-
-      const btn = $("adminStateBtn");
-      if (unlocked) {
-        btn.textContent = "Room controls";
-        btn.className = "btn-green";
-      } else if (!hasPass) {
-        btn.textContent = "No Room Available";
-        btn.className = "btn-yellow";
-      } else {
-        btn.textContent = "Admin Unlock";
-        btn.className = "";
-      }
 
       // Password modal state (new rooms can only be created in Master Admin)
       if (hasPass) {
@@ -2390,7 +2475,7 @@ async function signIntoRoom(room,password,remember){
           const line=document.createElement("div");
           line.className="device";
           const status=document.createElement("strong");
-          status.style.color=online?"#65e6bc":"#ffbe70";
+          status.style.color=online?"#08783c":"#a44d08";
           status.textContent=online?"● Online":"○ Offline";
           line.append(status,"  "+name+" · "+tv.status+" · "+tv.slide+" · "+(age<60?age+"s":Math.floor(age/60)+"m")+" ago");
           $("devices").append(line);
@@ -2789,7 +2874,7 @@ async function signIntoRoom(room,password,remember){
           :"Saved for this room on this device.";
       });
       document.title = ROOM_CODE ? `${ROOM_CODE} Live Slideshow` : "OPD Live Slideshow";
-      ["activeRoomLabel", "welcomeRoomLabel", "drawerRoomLabel", "modalRoomLabel", "qrRoomLabel", "gateRoomLabel", "uploadRoomLabel"].forEach(id => {
+      ["welcomeRoomLabel", "drawerRoomLabel", "modalRoomLabel", "qrRoomLabel", "gateRoomLabel", "uploadRoomLabel"].forEach(id => {
         const el = $(id);
         if (el) el.textContent = ROOM_CODE || "Not selected";
       });
@@ -2861,13 +2946,9 @@ async function signIntoRoom(room,password,remember){
       });
 
       // Admin buttons
-      $("adminQrBtn").addEventListener("click", () => openModal("adminQrModal"));
+
       $("welcomeAdminBtn").addEventListener("click", () => {
         if (isAdminUnlocked()) openModal("uploadModal");
-        else openModal("adminGateModal");
-      });
-      $("adminStateBtn").addEventListener("click", () => {
-        if (isAdminUnlocked()) openRoomTools();
         else openModal("adminGateModal");
       });
       $("uploadOpenBtn").addEventListener("click", () => openModal("uploadModal"));
