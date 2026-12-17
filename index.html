@@ -745,8 +745,125 @@ details[open] summary::after { transform: rotate(180deg); }
       .nc-section{font-size:12px;margin-left:3px;padding-left:7px}
       .metrics-bar .toolbar-logo,.toolbar .toolbar-logo{max-width:52vw}
     }
-  </style>
-  <script defer src="updates.js?v=1.2.47" data-version="1.2.47"></script>
+  @font-face{font-family:Figtree;src:url("figtree.woff2") format("woff2");font-weight:300 900;font-display:swap}
+:root{--ink:#001e60;--royal:#0053e2;--gold:#ffc220;--line:#d4e0ef;--cast-font:Figtree,Arial,sans-serif}
+body:not(.kiosk-mode){--wm-blue:var(--royal);--wm-navy:var(--ink);--wm-yellow:var(--gold);--text:var(--ink);--border:var(--line);background:#f2f7fe}
+body:not(.kiosk-mode) :is(.controls-container,.workspace,.topbar,.modal,.room-content,.drawer,.cast-nav,.metrics-bar,.toolbar,#ncAbout){font-family:var(--cast-font);color:var(--ink)}
+body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.drawer,.modal,.topbar) :is(input,button,select,textarea,a){font-family:var(--cast-font)}
+body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.drawer,.modal,.topbar) :is(button,.btn-link,.btn-yellow){font-weight:750;box-shadow:none;border-radius:9px}
+body:not(.kiosk-mode) :is(.btn-primary,.send-btn){background:var(--royal);color:white}
+body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.modal) :is(.btn-yellow,.export-btn,#masterSubmitBtn,#gateSubmitBtn){background:var(--gold);color:#001844;border:0;border-radius:32px}
+body:not(.kiosk-mode) button:enabled:hover{filter:brightness(.96)}
+body:not(.kiosk-mode) :is(.toolbar,.metrics-bar){background:var(--royal);height:74px;flex:none;display:flex;align-items:center;justify-content:start;padding-inline:max(18px,calc((100% - 1160px)/2));box-shadow:none;box-sizing:border-box}
+body:not(.kiosk-mode) .toolbar-logo{height:49px;width:auto;max-width:62vw}
+.nc-section{display:none}
+.cast-nav{flex:none;display:flex;gap:30px;background:white;padding-inline:max(18px,calc((100% - 1160px)/2));border-bottom:1px solid var(--line);box-shadow:0 3px 8px #001e600a;z-index:3}
+.cast-nav a{display:flex;gap:10px;align-items:center;text-decoration:none;color:var(--ink);font-weight:750;font-size:17px;height:54px;position:relative}
+.cast-nav a:hover,.cast-nav a[aria-current]{color:var(--royal)}
+.cast-nav a[aria-current]::after{content:"";position:absolute;height:5px;background:currentColor;border-radius:5px;bottom:0;width:100%}
+.cast-nav svg{width:23px;height:23px;stroke:currentColor;stroke-width:1.85;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.mobile-admin,body.kiosk-mode .cast-nav,body.room-locked .cast-nav,body:has(#masterGateModal:not([hidden])) .cast-nav{display:none}
+body .nc-info.btn-primary{right:max(12px,calc((100% - 1160px)/2))!important}
+body :is(.controls-container>.panel,.controls-container details,.room-card,.room-section,.workspace .card,.modal){border-radius:14px;border:1px solid var(--line);box-shadow:0 4px 12px #003c8310;background:white}
+.controls-container{--walmart-blue:var(--royal);--walmart-navy:var(--ink);--walmart-yellow:var(--gold)}
+.controls-container summary,.controls-container .slideshow-details summary,.room-content .room-section>summary,.room-content .room-section.live-section>summary,.workspace .card>.card-head,.workspace #bgLibrary>summary,.workspace .main-stack>.card:nth-child(n+3)>.card-head{color:var(--ink);background:white;font-weight:850;font-size:19px;letter-spacing:-.35px;border-radius:14px}
+.controls-container summary::after,.room-section>summary::after{color:var(--ink)}
+.controls-container .panel,.controls-container .controls-grid{padding:20px}
+.controls-container .panel-row label,.field label{font-weight:700}
+.controls-container :is(select,input,textarea),.workspace .field input{border:1px solid #bfcee4;border-radius:8px;color:var(--ink)}
+.controls-container .action-row button{min-height:48px}
+.controls-container .slideshow-summary-title{color:var(--ink)}
+.workspace .card-head h2{font-size:19px;font-weight:850}
+.workspace #controlDeck>.tools:first-child{background:#eaf2ff}
+.workspace #controlDeck>.tools:first-child :is(h3,small){color:var(--ink)}
+.workspace .room-item.selected{background:#eaf3ff;box-shadow:inset 4px 0 var(--royal);border-color:#8fb8ff}
+.topbar .brand-title{font-size:26px;font-weight:850}
+.workspace .card{--pad:17px}
+.room-panel .room-content{max-width:1192px;margin:auto;padding:22px 16px 64px}
+.room-content .dash-heading,.dash-left,.dash-actions,.player-foot,.gallery-title{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dash-heading{margin:0 0 20px}
+.dash-heading h1,.room-content h2{letter-spacing:-.65px;margin:0;font-size:23px;font-weight:850}
+.dash-heading h1{font-size:clamp(23px,3vw,34px);overflow-wrap:anywhere}
+.dash-left{justify-content:flex-start}
+.dash-heading .live{background:#d6f8dd;color:#08702c;border:none}
+#kioskBtn{padding:13px 24px;font-size:17px;gap:10px}
+#kioskBtn::before{content:"▶";font-size:15px}
+.dash-grid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);gap:18px;align-items:start;margin-bottom:18px}
+.dash-grid .room-card,.dash-grid .room-section{margin:0;min-width:0}
+.dash-side{display:grid;gap:14px;min-width:0}
+.dash-grid .panel-body{padding-top:0}
+.room-content .room-section>summary{font-size:20px;cursor:pointer}
+.dash-grid .device{font-weight:600;line-height:1.5}
+.room-content #remote{grid-template-columns:minmax(0,1fr) 80px;margin-top:8px}
+.room-content #remote>*{grid-area:auto}
+.room-content .ctrl-group{display:flex;flex-direction:column;align-items:stretch;gap:7px}
+.room-content .ctrl-group label.toggle-chip,.duration-row{background:white;color:var(--ink);border:0;padding:0;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:space-between}
+.room-content .duration-row select{width:105px}
+.room-content .toggle-chip input{order:2;appearance:none;width:46px;height:26px;border-radius:30px;background:#76859c;cursor:pointer;padding:3px}
+.room-content .toggle-chip input:checked{background:var(--royal)}
+.toggle-chip input:before{content:"";display:block;border-radius:50%;height:20px;width:20px;background:white}
+.toggle-chip input:checked:before{transform:translateX(20px)}
+.cast-preview{border-radius:11px;overflow:hidden;background:#eaf2ff;aspect-ratio:16/9;display:grid;place-items:center;margin:14px 0;color:#435978;font-weight:650;text-align:center}
+.cast-preview>*{grid-area:1/1;width:100%;height:100%;min-height:0;object-fit:contain}
+.cast-preview span{height:auto}
+.player-foot{font-weight:750;flex-wrap:nowrap}
+#transport{display:flex;gap:8px}
+#transport button{width:49px;height:42px;font-size:19px;line-height:1;background:var(--royal);color:white;padding:0;border:0}
+#screenNote{font-size:13px;color:#465c78;margin:12px 0 0;overflow-wrap:anywhere}
+.gallery-title{margin-bottom:8px}
+.inline-gallery #drawerList{padding:0;background:white;max-height:56vh;overflow:auto;overscroll-behavior:auto}
+.inline-gallery .gallery-item{background:white;border:0;border-bottom:1px solid var(--line);border-radius:0}
+.inline-gallery .gallery-item .gallery-caption{font-size:15px;color:var(--ink);font-weight:750}
+.inline-gallery .gallery-info{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.inline-gallery .gallery-status{flex:none}
+@media(max-width:850px){
+ .dash-grid{grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:12px}
+ .dash-side{gap:12px}
+ .dash-heading h1{font-size:25px}
+ .room-panel .room-content{padding:16px 12px 100px}
+ .room-card{padding:13px}
+ .room-content .room-section>summary,.room-content h2{font-size:19px}
+ .dash-heading{gap:9px;margin-bottom:12px}
+ .dash-actions{width:100%}
+ #kioskBtn{flex:1;padding:12px;font-size:16px}
+ .inline-gallery .gallery-info{display:block}
+ .gallery-title{gap:6px}
+ .gallery-title button{padding:9px 7px}
+ .workspace .card{--pad:12px}
+}
+@media(max-width:680px){
+ .cast-nav{position:fixed;bottom:0;left:0;right:0;padding:4px 0 max(5px,env(safe-area-inset-bottom));justify-content:space-evenly;gap:0;border-top:1px solid var(--line);z-index:28;box-shadow:0 -3px 12px #0022440c}
+ .cast-nav a{width:33%;flex-direction:column;justify-content:center;gap:3px;font-size:13px;height:53px}
+ .cast-nav a[aria-current]::after{top:-4px;width:56px;height:3px}
+ .mobile-admin{display:inline}.long-admin{display:none}
+ body:not(.kiosk-mode) :is(.toolbar,.metrics-bar){height:65px;justify-content:center;padding:0 48px}
+ body .nc-info.btn-primary{right:5px!important}
+ .controls-container,.workspace{padding:0 11px 98px}
+ .controls-container .panel,.controls-container .controls-grid{padding:13px}
+ .controls-container .panel-row{gap:6px;flex-wrap:wrap}
+ .controls-container .panel-row label{font-size:14px}
+ .controls-container .panel-row select{min-width:0;max-width:100%;padding:10px 5px}
+ .player-foot{font-size:13px;gap:5px}
+ #transport button{width:42px;height:38px}
+ .room-section{margin-bottom:12px}
+ #ncNotice{bottom:82px!important}
+ .inline-gallery .gallery-item .gallery-caption{font-size:13px}
+}
+#kioskBtn::before{content:"";width:0;height:0;border-top:7px solid transparent;border-bottom:7px solid transparent;border-left:11px solid currentColor}
+#transport button{font-size:0;display:inline-flex;align-items:center;justify-content:center;gap:2px}
+#transport button[hidden]{display:none}
+#transport button::before{content:"";border-top:8px solid transparent;border-bottom:8px solid transparent;border-left:13px solid white}
+#transport button[data-action=pause]::before{border:0;border-inline:5px solid white;width:5px;height:16px}
+#transport :is([data-action=next],[data-action=previous])::after{content:"";height:16px;width:3px;background:white}
+#transport [data-action=previous]{rotate:180deg}
+#transport button:disabled{opacity:.42}
+.room-content .row-actions{display:flex;gap:7px}
+.cast-preview img{max-height:100%;min-width:0}
+body .cast-nav a[aria-current]{cursor:default}
+@media(max-width:850px){.dash-heading .dash-actions{justify-content:flex-end}.dash-grid #kioskBtn{width:100%;margin-top:12px}.dash-heading #roomSettings{font-size:13px;min-height:34px}.dash-heading .dash-actions{width:auto}.room-content #remote select{grid-column:auto}}
+@media(max-width:680px){body:has(.controls-container){padding-bottom:80px}.controls-container{padding-bottom:0}.controls-container summary{font-size:17px}.controls-container .panel-row select{max-width:59%}}
+</style>
+  <script defer src="updates.js?v=1.2.49" data-version="1.2.49"></script>
 </head>
 <body>
   <div id="toast" role="alert"></div>
@@ -760,6 +877,7 @@ details[open] summary::after { transform: rotate(180deg); }
     <img id="toolbar-logo" src="waltoncast.svg" class="toolbar-logo" alt="WaltonCast"><span class="nc-section">Studio</span>
   </div>
 
+  <nav class="cast-nav" aria-label="WaltonCast"><a href="index.html" aria-current="page" onclick="return false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h18v11H3zM3 9l-1-4 18-3 1 4L3 9m4-5 3 4m3-5 3 4"/></svg>Studio</a><a href="display.html" ><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/></svg>Display</a><a href="admin.html" ><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6h4m4 0h12M2 12h12m4 0h4M2 18h6m4 0h10"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg><span class="long-admin">Control Center</span><span class="mobile-admin">Admin</span></a></nav>
   <div class="controls-container">
     <div class="panel">
       <div class="panel-row">
@@ -790,13 +908,13 @@ details[open] summary::after { transform: rotate(180deg); }
       <div class="panel-row">
         <label for="weekInput">Week Number:</label>
         <div class="week-picker">
-          <button id="calBtn" type="button" class="cal-btn" aria-label="Open Walmart FY calendar" aria-expanded="false">📅</button>
+          <button id="calBtn" type="button" class="cal-btn" aria-label="Open FY calendar" aria-expanded="false">📅</button>
           <input type="text" id="weekInput" placeholder="e.g. 23" inputmode="numeric" style="width:120px">
           <div id="calPopup" class="cal-popup" hidden></div>
         </div>
       </div>
       <div class="panel-row">
-        <label for="fyDateInput">Walmart FY Date:</label>
+        <label for="fyDateInput">FY Date:</label>
         <input type="text" id="fyDateInput" placeholder="Auto-calculated" style="width:180px">
       </div>
       <div class="action-row">
@@ -913,7 +1031,7 @@ details[open] summary::after { transform: rotate(180deg); }
   <script>
 "use strict";
 
-const APP_VERSION = "1.2.47";
+const APP_VERSION = "1.2.49";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -1010,11 +1128,11 @@ const SHOUTOUT_SLOTS = [
 ];
 
 const VIEWS = {
-  fulfillment: { container: "fulfillmentContainer", controls: "controls-fulfillment", file: "Walmart_Fulfillment_Metrics",   bg: "fulfillment-bg", img: "Fulfillment_metrics_and_goals_dashboard_1eb79344_2K.jpg" },
-  department:  { container: "departmentContainer",  controls: "controls-department",  file: "Walmart_Department_Metrics",    bg: "department-bg",  img: "Rearranging_layout_elements_1b76f72c_2K (1).jpg" },
-  associate:   { container: "associateContainer",   controls: "controls-associate",   file: "Walmart_Associate_Performance", bg: "associate-bg",   img: "associatedashb.jpg" },
-  shoutouts:   { container: "shoutoutsContainer",   controls: "controls-shoutouts",   file: "Walmart_Customer_Shoutouts",    bg: "shoutouts-bg",   img: "588.jpg" }, // img is overridden dynamically
-  title:       { container: "titleContainer",       controls: "controls-title",       file: "Walmart_Title_Slide",           bg: "title-bg",       img: TITLE_THEMES["none"][0].value } // img is overridden dynamically
+  fulfillment: { container: "fulfillmentContainer", controls: "controls-fulfillment", file: "WaltonCast_Fulfillment_Metrics",   bg: "fulfillment-bg", img: "Fulfillment_metrics_and_goals_dashboard_1eb79344_2K.jpg" },
+  department:  { container: "departmentContainer",  controls: "controls-department",  file: "WaltonCast_Department_Metrics",    bg: "department-bg",  img: "Rearranging_layout_elements_1b76f72c_2K (1).jpg" },
+  associate:   { container: "associateContainer",   controls: "controls-associate",   file: "WaltonCast_Associate_Performance", bg: "associate-bg",   img: "associatedashb.jpg" },
+  shoutouts:   { container: "shoutoutsContainer",   controls: "controls-shoutouts",   file: "WaltonCast_Customer_Shoutouts",    bg: "shoutouts-bg",   img: "588.jpg" }, // img is overridden dynamically
+  title:       { container: "titleContainer",       controls: "controls-title",       file: "WaltonCast_Title_Slide",           bg: "title-bg",       img: TITLE_THEMES["none"][0].value } // img is overridden dynamically
 };
 
 /** Walmart facts live in their own database file, facts.json ({ "facts": ["...", ...] }).
@@ -1472,7 +1590,7 @@ function initTitleControls() {
   group.className = "control-group";
   const lab = document.createElement("label");
   lab.htmlFor = "fact-input";
-  lab.textContent = "Fact (type your own, or tap the button for a random Walmart fact)";
+  lab.textContent = "Fact (type your own, or tap the button for a random fact)";
   const ta = document.createElement("textarea");
   ta.id = "fact-input";
   ta.rows = 4;
@@ -1975,7 +2093,7 @@ function validateExport(view) {
 
   if (view === "title") {
     const t = state.title;
-    if (!t.date.trim() || !t.store.trim() || !t.fact.trim()) return "Please fill in the Walmart FY Date, Store Number and Fact.";
+    if (!t.date.trim() || !t.store.trim() || !t.fact.trim()) return "Please fill in the FY Date, Store Number and Fact.";
   } else if (view === "shoutouts") {
     const hasAny = state.shoutouts.some(s => s.text.trim() !== "");
     if (!hasAny) return "Please enter at least one Customer Shoutout before exporting.";
@@ -2115,11 +2233,11 @@ const SLIDESHOW_STORAGE_KEYS = {
 };
 try { localStorage.removeItem("sm_slideshow_pass"); } catch {}
 const SLIDE_EXPORT_MAP = {
-  fulfillment: { docId: "slide_fulfillment", fileName: "Walmart_Fulfillment_Metrics.jpg" },
-  department:  { docId: "slide_department",  fileName: "Walmart_Department_Metrics.jpg" },
-  associate:   { docId: "slide_associate",   fileName: "Walmart_Associate_Performance.jpg" },
-  shoutouts:   { docId: "slide_shoutouts",   fileName: "Walmart_Customer_Shoutouts.jpg" },
-  title:       { docId: "slide_title",       fileName: "Walmart_Title_Slide.jpg" }
+  fulfillment: { docId: "slide_fulfillment", fileName: "WaltonCast_Fulfillment_Metrics.jpg" },
+  department:  { docId: "slide_department",  fileName: "WaltonCast_Department_Metrics.jpg" },
+  associate:   { docId: "slide_associate",   fileName: "WaltonCast_Associate_Performance.jpg" },
+  shoutouts:   { docId: "slide_shoutouts",   fileName: "WaltonCast_Customer_Shoutouts.jpg" },
+  title:       { docId: "slide_title",       fileName: "WaltonCast_Title_Slide.jpg" }
 };
 
 
@@ -2305,6 +2423,7 @@ function connectionState(next,room="",expiresAt=0){
   clearTimeout(expiryTimer);
   clearTimeout(checkTimer);
   phase=next;
+  document.querySelector('.cast-nav a[href^="display"]').href=next==="ready"?"display.html?room="+encodeURIComponent(room):"display.html";
   verifiedConnection={room,unlocked:next==="ready",expiresAt};
   updateSlideshowUI();
   if(next==="ready"){

@@ -805,8 +805,125 @@
     .recover-actions{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
     .recover-actions button{font-size:13px;padding:8px;min-height:40px}
     @media(min-width:760px){.recover-row{grid-template-columns:84px minmax(0,1fr) auto}.recover-actions{grid-column:3}}
-  </style>
-  <script defer src="updates.js?v=1.2.47" data-version="1.2.47"></script>
+  @font-face{font-family:Figtree;src:url("figtree.woff2") format("woff2");font-weight:300 900;font-display:swap}
+:root{--ink:#001e60;--royal:#0053e2;--gold:#ffc220;--line:#d4e0ef;--cast-font:Figtree,Arial,sans-serif}
+body:not(.kiosk-mode){--wm-blue:var(--royal);--wm-navy:var(--ink);--wm-yellow:var(--gold);--text:var(--ink);--border:var(--line);background:#f2f7fe}
+body:not(.kiosk-mode) :is(.controls-container,.workspace,.topbar,.modal,.room-content,.drawer,.cast-nav,.metrics-bar,.toolbar,#ncAbout){font-family:var(--cast-font);color:var(--ink)}
+body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.drawer,.modal,.topbar) :is(input,button,select,textarea,a){font-family:var(--cast-font)}
+body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.drawer,.modal,.topbar) :is(button,.btn-link,.btn-yellow){font-weight:750;box-shadow:none;border-radius:9px}
+body:not(.kiosk-mode) :is(.btn-primary,.send-btn){background:var(--royal);color:white}
+body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.modal) :is(.btn-yellow,.export-btn,#masterSubmitBtn,#gateSubmitBtn){background:var(--gold);color:#001844;border:0;border-radius:32px}
+body:not(.kiosk-mode) button:enabled:hover{filter:brightness(.96)}
+body:not(.kiosk-mode) :is(.toolbar,.metrics-bar){background:var(--royal);height:74px;flex:none;display:flex;align-items:center;justify-content:start;padding-inline:max(18px,calc((100% - 1160px)/2));box-shadow:none;box-sizing:border-box}
+body:not(.kiosk-mode) .toolbar-logo{height:49px;width:auto;max-width:62vw}
+.nc-section{display:none}
+.cast-nav{flex:none;display:flex;gap:30px;background:white;padding-inline:max(18px,calc((100% - 1160px)/2));border-bottom:1px solid var(--line);box-shadow:0 3px 8px #001e600a;z-index:3}
+.cast-nav a{display:flex;gap:10px;align-items:center;text-decoration:none;color:var(--ink);font-weight:750;font-size:17px;height:54px;position:relative}
+.cast-nav a:hover,.cast-nav a[aria-current]{color:var(--royal)}
+.cast-nav a[aria-current]::after{content:"";position:absolute;height:5px;background:currentColor;border-radius:5px;bottom:0;width:100%}
+.cast-nav svg{width:23px;height:23px;stroke:currentColor;stroke-width:1.85;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.mobile-admin,body.kiosk-mode .cast-nav,body.room-locked .cast-nav,body:has(#masterGateModal:not([hidden])) .cast-nav{display:none}
+body .nc-info.btn-primary{right:max(12px,calc((100% - 1160px)/2))!important}
+body :is(.controls-container>.panel,.controls-container details,.room-card,.room-section,.workspace .card,.modal){border-radius:14px;border:1px solid var(--line);box-shadow:0 4px 12px #003c8310;background:white}
+.controls-container{--walmart-blue:var(--royal);--walmart-navy:var(--ink);--walmart-yellow:var(--gold)}
+.controls-container summary,.controls-container .slideshow-details summary,.room-content .room-section>summary,.room-content .room-section.live-section>summary,.workspace .card>.card-head,.workspace #bgLibrary>summary,.workspace .main-stack>.card:nth-child(n+3)>.card-head{color:var(--ink);background:white;font-weight:850;font-size:19px;letter-spacing:-.35px;border-radius:14px}
+.controls-container summary::after,.room-section>summary::after{color:var(--ink)}
+.controls-container .panel,.controls-container .controls-grid{padding:20px}
+.controls-container .panel-row label,.field label{font-weight:700}
+.controls-container :is(select,input,textarea),.workspace .field input{border:1px solid #bfcee4;border-radius:8px;color:var(--ink)}
+.controls-container .action-row button{min-height:48px}
+.controls-container .slideshow-summary-title{color:var(--ink)}
+.workspace .card-head h2{font-size:19px;font-weight:850}
+.workspace #controlDeck>.tools:first-child{background:#eaf2ff}
+.workspace #controlDeck>.tools:first-child :is(h3,small){color:var(--ink)}
+.workspace .room-item.selected{background:#eaf3ff;box-shadow:inset 4px 0 var(--royal);border-color:#8fb8ff}
+.topbar .brand-title{font-size:26px;font-weight:850}
+.workspace .card{--pad:17px}
+.room-panel .room-content{max-width:1192px;margin:auto;padding:22px 16px 64px}
+.room-content .dash-heading,.dash-left,.dash-actions,.player-foot,.gallery-title{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dash-heading{margin:0 0 20px}
+.dash-heading h1,.room-content h2{letter-spacing:-.65px;margin:0;font-size:23px;font-weight:850}
+.dash-heading h1{font-size:clamp(23px,3vw,34px);overflow-wrap:anywhere}
+.dash-left{justify-content:flex-start}
+.dash-heading .live{background:#d6f8dd;color:#08702c;border:none}
+#kioskBtn{padding:13px 24px;font-size:17px;gap:10px}
+#kioskBtn::before{content:"▶";font-size:15px}
+.dash-grid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);gap:18px;align-items:start;margin-bottom:18px}
+.dash-grid .room-card,.dash-grid .room-section{margin:0;min-width:0}
+.dash-side{display:grid;gap:14px;min-width:0}
+.dash-grid .panel-body{padding-top:0}
+.room-content .room-section>summary{font-size:20px;cursor:pointer}
+.dash-grid .device{font-weight:600;line-height:1.5}
+.room-content #remote{grid-template-columns:minmax(0,1fr) 80px;margin-top:8px}
+.room-content #remote>*{grid-area:auto}
+.room-content .ctrl-group{display:flex;flex-direction:column;align-items:stretch;gap:7px}
+.room-content .ctrl-group label.toggle-chip,.duration-row{background:white;color:var(--ink);border:0;padding:0;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:space-between}
+.room-content .duration-row select{width:105px}
+.room-content .toggle-chip input{order:2;appearance:none;width:46px;height:26px;border-radius:30px;background:#76859c;cursor:pointer;padding:3px}
+.room-content .toggle-chip input:checked{background:var(--royal)}
+.toggle-chip input:before{content:"";display:block;border-radius:50%;height:20px;width:20px;background:white}
+.toggle-chip input:checked:before{transform:translateX(20px)}
+.cast-preview{border-radius:11px;overflow:hidden;background:#eaf2ff;aspect-ratio:16/9;display:grid;place-items:center;margin:14px 0;color:#435978;font-weight:650;text-align:center}
+.cast-preview>*{grid-area:1/1;width:100%;height:100%;min-height:0;object-fit:contain}
+.cast-preview span{height:auto}
+.player-foot{font-weight:750;flex-wrap:nowrap}
+#transport{display:flex;gap:8px}
+#transport button{width:49px;height:42px;font-size:19px;line-height:1;background:var(--royal);color:white;padding:0;border:0}
+#screenNote{font-size:13px;color:#465c78;margin:12px 0 0;overflow-wrap:anywhere}
+.gallery-title{margin-bottom:8px}
+.inline-gallery #drawerList{padding:0;background:white;max-height:56vh;overflow:auto;overscroll-behavior:auto}
+.inline-gallery .gallery-item{background:white;border:0;border-bottom:1px solid var(--line);border-radius:0}
+.inline-gallery .gallery-item .gallery-caption{font-size:15px;color:var(--ink);font-weight:750}
+.inline-gallery .gallery-info{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.inline-gallery .gallery-status{flex:none}
+@media(max-width:850px){
+ .dash-grid{grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:12px}
+ .dash-side{gap:12px}
+ .dash-heading h1{font-size:25px}
+ .room-panel .room-content{padding:16px 12px 100px}
+ .room-card{padding:13px}
+ .room-content .room-section>summary,.room-content h2{font-size:19px}
+ .dash-heading{gap:9px;margin-bottom:12px}
+ .dash-actions{width:100%}
+ #kioskBtn{flex:1;padding:12px;font-size:16px}
+ .inline-gallery .gallery-info{display:block}
+ .gallery-title{gap:6px}
+ .gallery-title button{padding:9px 7px}
+ .workspace .card{--pad:12px}
+}
+@media(max-width:680px){
+ .cast-nav{position:fixed;bottom:0;left:0;right:0;padding:4px 0 max(5px,env(safe-area-inset-bottom));justify-content:space-evenly;gap:0;border-top:1px solid var(--line);z-index:28;box-shadow:0 -3px 12px #0022440c}
+ .cast-nav a{width:33%;flex-direction:column;justify-content:center;gap:3px;font-size:13px;height:53px}
+ .cast-nav a[aria-current]::after{top:-4px;width:56px;height:3px}
+ .mobile-admin{display:inline}.long-admin{display:none}
+ body:not(.kiosk-mode) :is(.toolbar,.metrics-bar){height:65px;justify-content:center;padding:0 48px}
+ body .nc-info.btn-primary{right:5px!important}
+ .controls-container,.workspace{padding:0 11px 98px}
+ .controls-container .panel,.controls-container .controls-grid{padding:13px}
+ .controls-container .panel-row{gap:6px;flex-wrap:wrap}
+ .controls-container .panel-row label{font-size:14px}
+ .controls-container .panel-row select{min-width:0;max-width:100%;padding:10px 5px}
+ .player-foot{font-size:13px;gap:5px}
+ #transport button{width:42px;height:38px}
+ .room-section{margin-bottom:12px}
+ #ncNotice{bottom:82px!important}
+ .inline-gallery .gallery-item .gallery-caption{font-size:13px}
+}
+#kioskBtn::before{content:"";width:0;height:0;border-top:7px solid transparent;border-bottom:7px solid transparent;border-left:11px solid currentColor}
+#transport button{font-size:0;display:inline-flex;align-items:center;justify-content:center;gap:2px}
+#transport button[hidden]{display:none}
+#transport button::before{content:"";border-top:8px solid transparent;border-bottom:8px solid transparent;border-left:13px solid white}
+#transport button[data-action=pause]::before{border:0;border-inline:5px solid white;width:5px;height:16px}
+#transport :is([data-action=next],[data-action=previous])::after{content:"";height:16px;width:3px;background:white}
+#transport [data-action=previous]{rotate:180deg}
+#transport button:disabled{opacity:.42}
+.room-content .row-actions{display:flex;gap:7px}
+.cast-preview img{max-height:100%;min-width:0}
+body .cast-nav a[aria-current]{cursor:default}
+@media(max-width:850px){.dash-heading .dash-actions{justify-content:flex-end}.dash-grid #kioskBtn{width:100%;margin-top:12px}.dash-heading #roomSettings{font-size:13px;min-height:34px}.dash-heading .dash-actions{width:auto}.room-content #remote select{grid-column:auto}}
+@media(max-width:680px){body:has(.controls-container){padding-bottom:80px}.controls-container{padding-bottom:0}.controls-container summary{font-size:17px}.controls-container .panel-row select{max-width:59%}}
+</style>
+  <script defer src="updates.js?v=1.2.49" data-version="1.2.49"></script>
 </head>
 <body class="room-locked">
   <script>if(new URLSearchParams(location.search).get("trusted")==="1")document.body.classList.add("trusted");</script>
@@ -817,6 +934,7 @@
 
   <div class="app-shell">
     <header class="metrics-bar"><a href="index.html" aria-label="Back to WaltonCast Studio"><img class="toolbar-logo" src="waltoncast.svg" alt="WaltonCast"><span class="nc-section">Display</span></a></header>
+<nav class="cast-nav" aria-label="WaltonCast"><a href="index.html" ><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h18v11H3zM3 9l-1-4 18-3 1 4L3 9m4-5 3 4m3-5 3 4"/></svg>Studio</a><a href="display.html" aria-current="page" onclick="return false"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/></svg>Display</a><a href="admin.html" ><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6h4m4 0h12M2 12h12m4 0h4M2 18h6m4 0h10"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg><span class="long-admin">Control Center</span><span class="mobile-admin">Admin</span></a></nav>
     <!-- Main Stage -->
     <main class="stage" id="stage">
       <img id="slideImg" class="slide-img" alt="Slideshow display" hidden>
@@ -848,27 +966,39 @@
 
   <div id="roomTools" class="room-panel" hidden>
     <section class="room-content" aria-labelledby="toolsTitle">
-      <section class="room-card">
-        <div class="room-heading">
-          <h1 id="toolsTitle">Room <span id="toolsRoom"></span></h1>
+      <div class="dash-heading">
+        <div class="dash-left"><h1 id="toolsTitle">Room <span id="toolsRoom"></span></h1>
           <span id="tvLabel" hidden></span>
           <span id="connPill" class="pill warn"><span class="pill-dot"></span><span id="connText">Connecting…</span></span>
         </div>
-        <div class="room-actions">
-          <button id="galleryBtn" type="button">Gallery (<span id="galleryCount">0</span>)</button>
-          <button id="uploadOpenBtn" type="button" class="btn-primary" hidden>+ Upload</button>
+        <div class="dash-actions">
           <button id="roomSettings" type="button">Settings &amp; QR</button>
-          <button id="kioskBtn" type="button" class="btn-yellow">Launch Kiosk</button>
+          <button id="kioskBtn" type="button" class="btn-yellow">Launch kiosk</button>
         </div>
-      </section>
+      </div>
+      <div class="dash-grid">
+        <section class="room-card">
+          <h2 id="previewHeading">Slide preview</h2>
+          <div class="cast-preview"><span id="previewEmpty">No active slides</span><img hidden alt="" id="roomPreview"></div>
+          <div class="player-foot">
+            <span id="previewIndex">0 of 0</span>
+            <div id="transport" aria-label="Remote playback">
+              <button type="button" data-action="previous" title="Previous slide" aria-label="Previous slide">❚◀</button>
+              <button type="button" data-action="pause" title="Pause" aria-label="Pause">❚❚</button>
+              <button type="button" data-action="play" title="Resume" aria-label="Resume">▶</button>
+              <button type="button" data-action="next" title="Next slide" aria-label="Next slide">▶❚</button>
+            </div>
+            <span id="previewTime">30 sec</span>
+          </div>
+          <p id="screenNote"></p>
+        </section>
+        <div class="dash-side">
       <details class="room-section live-section" open>
         <summary>Live displays</summary>
         <div class="panel-body">
           <div id="devices" class="helper-text"></div>
           <div class="tools" id="remote">
             <select id="target" aria-label="Target display"><option value="*">All TVs in this room</option></select>
-            <button data-action="previous">Previous</button><button data-action="pause">Pause</button>
-            <button data-action="play" class="btn-primary">Resume</button><button data-action="next">Next</button>
             <button data-action="reload">Reload</button>
           </div>
         </div>
@@ -885,13 +1015,13 @@
       </div>
 
       <div class="ctrl-group">
-        <select id="durationSelect" class="ctrl-select" aria-label="Slide duration">
+        <label class="duration-row">Slide duration<select id="durationSelect" class="ctrl-select" aria-label="Slide duration">
           <option value="5000">5 sec</option>
           <option value="8000">8 sec</option>
           <option value="12000">12 sec</option>
           <option value="20000">20 sec</option>
           <option value="30000" selected>30 sec</option>
-        </select>
+        </select></label>
 
         <label class="toggle-chip">
           <input type="checkbox" id="autoJumpToggle" checked>
@@ -913,7 +1043,16 @@
         <small id="settingsStatus" role="status">Saved automatically for this room on this device.</small>
         </div>
       </details>
-      <details class="room-section" open>
+        </div>
+      </div>
+      <section class="room-card inline-gallery">
+        <div class="gallery-title"><h2>Slide gallery</h2>
+          <div class="row-actions"><button id="galleryBtn" type="button">Expand (<span id="galleryCount">0</span>)</button>
+          <button id="uploadOpenBtn" type="button" class="btn-primary" hidden>+ Upload</button></div>
+        </div>
+        <div id="inlineList"></div>
+      </section>
+      <details class="room-section">
         <summary>Slide schedules</summary>
         <div class="panel-body">
           <small>Slides play until their scheduled end time. You can restore expired slides here.</small>
@@ -1102,7 +1241,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.47";
+    const APP_VERSION = "1.2.49";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1809,7 +1948,7 @@ async function signIntoRoom(room,password,remember){
       }
       function scroll(){
         if(!drag)return;
-        if(!item.isConnected || $("galleryDrawer").hidden){finish(false);return}
+        if(!item.isConnected || !list.getClientRects().length){finish(false);return}
         const rect=list.getBoundingClientRect();
         const dy=drag.y<rect.top+52?drag.y-rect.top-52:Math.max(0,drag.y-rect.bottom+52);
         if(dy){
@@ -1852,7 +1991,12 @@ async function signIntoRoom(room,password,remember){
 
     function renderGallery() {
       $("galleryCount").textContent=$("drawerCount").textContent=String(playlist.length);
-      if(state.kiosk||$("galleryDrawer").hidden)return;
+      if(state.kiosk||!isAdminUnlocked())return;
+      if($("galleryDrawer").hidden){
+        if($("roomTools").hidden)return;
+        $("inlineList").append($("drawerList"));
+      }
+      drawPreview();
       const list = $("drawerList");
       list.innerHTML = "";
       if (playlist.length === 0) {
@@ -2151,6 +2295,7 @@ async function signIntoRoom(room,password,remember){
     function openDrawer() {
       if(!isAdminUnlocked()||state.kiosk)return;
       $("drawerBackdrop").hidden = false;
+      $("galleryDrawer").append($("drawerList"));
       $("galleryDrawer").hidden = false;
       renderGallery();
       clearInterval(galleryTimer);
@@ -2161,6 +2306,7 @@ async function signIntoRoom(room,password,remember){
       $("galleryDrawer").hidden = true;
       clearInterval(galleryTimer);
       $("drawerList").replaceChildren();
+      if(!state.kiosk && !$("roomTools").hidden)renderGallery();
     }
 
     /* ---------------- Direct Admin Upload ---------------- */
@@ -2510,6 +2656,7 @@ async function signIntoRoom(room,password,remember){
           $("target").add(placeholder);
           $("target").value="";
         }else $("target").value=selected;
+        drawPreview();
       }
       const error=e=>showToast("Display controls unavailable. Check Firestore rules. "+e.code,"err");
       monitors.push(onSnapshot(collection(db,...roomPath(),"screens"),s=>{
@@ -2533,7 +2680,35 @@ async function signIntoRoom(room,password,remember){
         showToast("Sent to "+room,"ok");
       }catch(e){showToast("Send failed · "+e.code,"err")}
     }
-    $("remote").onclick=e=>{
+    function drawPreview(){
+      if(state.kiosk || $("roomTools").hidden)return;
+      const target=$("target").value;
+      const tvs=screens.filter(tv=>Date.now()-tv.seen.toMillis()<100000&&(target==="*"||target===tv.id));
+      const photos=state.photos;
+      const reported=tvs.length && tvs.every(tv=>tv.slide===tvs[0].slide&&!tv.status.startsWith("Announcement"))?tvs[0].slide:null;
+      const matches=photos.filter(x=>String(x.caption||x.fileName||"No active slides").slice(0,100)===reported);
+      const current=matches.length===1?matches[0]:null;
+      const item=current||photos[0];
+      const img=$("roomPreview");
+      $("previewHeading").textContent=current?"Now playing":"Slide preview";
+      $("previewEmpty").hidden=!!item;img.hidden=!item;
+      if(item){
+        if(img.getAttribute("src")!==item.url)img.src=item.url;
+        img.alt=item.caption||item.fileName||"Active slide";
+      }else img.removeAttribute("src");
+      $("previewIndex").textContent=(photos.indexOf(item)+1)+" of "+photos.length;
+      $("previewTime").textContent=$("durationSelect").selectedOptions[0]?.textContent||"";
+      const destination=target==="*"?"All displays":$("target").selectedOptions[0]?.textContent||"Select a display";
+      $("screenNote").textContent=destination+" · "+(current?"Last reported slide · "+(item.caption||item.fileName||"Untitled"):!tvs.length?"No connected display":"Showing first active slide");
+      const paused=tvs.filter(t=>t.status.startsWith("Paused")).length;
+      for(const btn of $("transport").children){
+        btn.disabled=!tvs.length;
+        btn.hidden=btn.dataset.action==="play"?!paused:btn.dataset.action==="pause"&&paused>0&&paused===tvs.length;
+      }
+    }
+    $("target").addEventListener("change",drawPreview);
+    $("durationSelect").addEventListener("change",drawPreview);
+    $("transport").onclick=$("remote").onclick=e=>{
       const action=e.target.dataset.action,target=$("target").value;
       if(!action||!target)return;
       if(action==="reload"&&!confirm("Reload the selected displays?"))return;
@@ -2749,7 +2924,15 @@ async function signIntoRoom(room,password,remember){
       $("toolsRoom").textContent=ROOM_CODE;
       openModal("roomTools");
       monitor();
-      drawRoomSlides();
+      drawRoomSlides();renderGallery();
+    }
+    const narrow=matchMedia("(max-width:850px)");
+    function placeLaunch(){
+      document.querySelector(narrow.matches?".dash-grid .room-card":".dash-actions").append($("kioskBtn"));
+    }
+    narrow.addEventListener("change",placeLaunch);placeLaunch();
+    if(narrow.matches){
+      for(const panel of document.querySelectorAll(".dash-side details"))panel.open=false;
     }
     $("alertStop").onclick=()=>sendSignal("notice",{until:0,message:""});
     $("roomSettings").onclick=()=>{closeModal("roomTools");openModal("adminQrModal")};

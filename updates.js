@@ -15,12 +15,12 @@
     }
     #ncAbout{box-sizing:border-box;width:min(92vw,406px);border:0;border-radius:14px;padding:0;color:#002244;background:white;box-shadow:0 12px 50px #001a3366;font:15px/1.45 Arial,sans-serif;text-align:left;margin:auto}
     #ncAbout::backdrop{background:#00224499}
-    #ncAbout h2{margin:0;background:#0071ce;color:white;padding:16px 20px;font-size:20px}
+    #ncAbout h2{margin:0;background:#0053e2;color:white;padding:16px 20px;font-size:20px}
     #ncAbout section{padding:20px}
     #ncAbout p{margin:0 0 15px}
     #ncAbout small{display:block;color:#50647a;margin:14px 0}
     #ncAbout output{display:block;padding:12px;background:#eff6fc;border-radius:8px;margin:12px 0}
-    #ncAbout button,#ncNotice{width:100%;margin:4px 0;padding:12px;border:0;border-radius:8px;background:#0071ce;color:white;font:bold 15px Arial;cursor:pointer;justify-content:center}
+    #ncAbout button,#ncNotice{width:100%;margin:4px 0;padding:12px;border:0;border-radius:8px;background:#0053e2;color:white;font:bold 15px Arial;cursor:pointer;justify-content:center}
     #ncAbout #ncClose{background:white;color:#005aa6;border:1px solid #aecce8}
     #ncAbout #ncApply,#ncNotice{background:#ffc220;color:#002244}
     #ncNotice{position:fixed;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:92vw;box-shadow:0 3px 16px #00224444;z-index:9999}
