@@ -77,6 +77,24 @@
     }
     return false;
   }
+  // An update is complete only when the loaded page reports the requested version.
+  const launch = new URL(location.href);
+  const target = launch.searchParams.get('v');
+  if (launch.searchParams.has('wcRefresh') || /^\d+\.\d+\.\d+$/.test(target || '')) {
+    launch.searchParams.delete('wcRefresh');
+    launch.searchParams.delete('v');
+    try { history.replaceState(history.state,'',launch.href); } catch {}
+    if (target && /^\d+\.\d+\.\d+$/.test(target) && newer(target)) {
+      pending = target;
+      status.textContent = 'The update did not finish. Still running v' + current + '. Check again when connected.';
+      notice.textContent = 'Update incomplete · Review';
+      notice.hidden = false;
+      apply.hidden = false;
+      apply.textContent = 'Retry Update';
+    } else if (target === current) {
+      status.textContent = 'Updated to v' + current + '.';
+    }
+  }
   async function check(force = false) {
     if (manual.disabled || kiosk() || (!force && (document.hidden || Date.now()-last < hour))) return;
     last = Date.now();
@@ -95,12 +113,13 @@
       const version = /const APP_VERSION\s*=\s*["'](\d+\.\d+\.\d+)["']/.exec(await res.text())?.[1];
       if (!version) throw Error();
       if (newer(version)) {
-        status.textContent = 'Version ' + version + ' is available. Save your work and finish uploads before reloading.';
+        status.textContent = (apply.textContent === 'Retry Update' ? 'Still running v' + current + '. ' : '') + 'Version ' + version + ' is available. Save your work and finish uploads before reloading.';
         if (pending !== version && !dialog.open) notice.hidden = false;
-        notice.textContent = 'Update available · v' + version;
+        if (pending !== version) notice.textContent = 'Update available · v' + version;
         pending = version;
       } else {
         pending = '';
+        apply.textContent = 'Reload to Update';
         notice.hidden = true;
         status.textContent = (version === current ? 'You’re up to date.' : 'This device is ahead of the published version.') +
           ' Checked at ' + new Date().toLocaleTimeString();
@@ -123,6 +142,7 @@
     if (!confirm('Reload WaltonCast now? Unsaved changes and uploads in progress may be lost.')) return;
     const url = new URL(location.href);
     url.searchParams.set('v',pending);
+    url.searchParams.set('wcRefresh',Date.now().toString());
     location.replace(url.href);
   };
   let wasKiosk = kiosk();
@@ -135,5 +155,5 @@
   document.addEventListener('visibilitychange',()=>check());
   window.addEventListener('online',()=>check(true));
   setInterval(()=>check(),hour);
-  check();
+  if (!pending) check();
 })();
