@@ -215,26 +215,6 @@
       transition: width 0.2s linear;
     }
 
-    /* Corner QR Overlay */
-    .corner-qr {
-      position: absolute;
-      right: 18px;
-      bottom: 18px;
-      background: #fff;
-      color: #002244;
-      padding: 8px;
-      border-radius: 10px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      z-index: 16;
-      cursor: pointer;
-    }
-    .corner-qr-box { width: 92px; height: 92px; }
-    .corner-qr-label { font-size: 10px; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; }
-
     /* Welcome Card (0 slides) */
     .welcome-card {
       width: min(560px, 92vw);
@@ -543,23 +523,6 @@
     }
     .field input:focus { border-color: var(--wm-blue); }
 
-    .qr-center {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 10px;
-      padding: 14px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid var(--border);
-    }
-    .qr-box-lg {
-      width: 190px;
-      height: 190px;
-      background: #fff;
-      padding: 10px;
-      border-radius: 10px;
-    }
     .modal-row {
       display: flex;
       gap: 8px;
@@ -632,7 +595,6 @@
       .topbar-actions { width: 100%; flex-wrap: wrap; justify-content: flex-start; overflow-x: visible; gap: 6px; }
       .topbar-actions button, .topbar-actions .btn-link { padding: 7px 10px; font-size: 12px; }
       .caption-bar { left: 10px; bottom: 10px; max-width: calc(100% - 20px); }
-      .corner-qr { display: none !important; }
       .controlbar { height: auto; padding: 8px 10px; flex-wrap: wrap; justify-content: center; }
     }
       #alertScreen:not([hidden]){position:fixed;inset:0;z-index:2147483647;display:grid;place-content:center;gap:4vh;text-align:center;background:#961e28;color:white;padding:5vmin;overflow-wrap:anywhere;overflow:auto}
@@ -670,7 +632,7 @@
     @media(max-width:600px){.room-content{padding:16px 12px 56px}.room-content #controlDeck{padding:12px}.room-content .tools button{font-size:13px;padding:9px}}
     body.trusted #adminGateForm, body.trusted #adminGateModal .modal-head,
     body.trusted #adminGateModal .helper-text, body.trusted #exitKioskBtn,
-    body.trusted #welcomeQrBox,body.trusted #cornerQr,body.trusted .welcome-actions,
+    body.trusted #welcomeQrBox,body.trusted .welcome-actions,
     body.trusted #welcomeCard p,body.trusted .topbar,body.trusted .controlbar {display:none!important}
     body.room-locked > :not(#adminGateModal,#ncAbout,#ncNotice){display:none!important}
     body.room-locked #adminGateModal{background:#001e3c}
@@ -923,7 +885,6 @@ body .cast-nav a[aria-current]{cursor:default}
 #connPill.live #connText{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
 #connPill:not(.live) #connText{font-size:12px;white-space:normal;max-width:23vw;overflow-wrap:anywhere}
 .dash-grid #kioskBtn{width:100%;margin-top:12px}
-#adminQrModal h2{overflow-wrap:anywhere}
 @media(max-width:410px){#displayAccount{font-size:15px}#displayAccount #lockAdminBtn{padding:10px;font-size:13px}}
 @media(max-width:680px){body:has(.controls-container){padding-bottom:80px}.controls-container{padding-bottom:0}.controls-container summary{font-size:17px}.controls-container .panel-row select{max-width:59%}}
 html.session-pending,html.session-pending body{background:#f3f7fd}
@@ -940,7 +901,7 @@ html.session-pending body #sessionWait:not([hidden]){
 @keyframes wcTurn{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#sessionWait span:before{animation:none}}
 </style>
-  <script defer src="updates.js?v=1.2.57" data-version="1.2.57"></script>
+  <script defer src="updates.js?v=1.2.58" data-version="1.2.58"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -999,11 +960,6 @@ html.session-pending body #sessionWait:not([hidden]){
         <div id="captionSub" class="caption-sub"></div>
       </div>
 
-      <div id="cornerQr" class="corner-qr" hidden title="Scan to upload or manage slides">
-        <div id="cornerQrBox" class="corner-qr-box"></div>
-        <div class="corner-qr-label">Admin QR</div>
-      </div>
-
       <div id="welcomeCard" class="welcome-card">
         <span class="pill locked">Room: <strong id="welcomeRoomLabel">Not selected</strong></span>
         <h1>Ready for Live Slides</h1>
@@ -1056,7 +1012,7 @@ html.session-pending body #sessionWait:not([hidden]){
         </div>
       </details>
       <details class="room-section" open>
-        <summary>Kiosk settings</summary>
+        <summary>Kiosk Settings</summary>
         <div class="panel-body">
     <footer class="controlbar">
       <div class="ctrl-group" hidden>
@@ -1083,11 +1039,6 @@ html.session-pending body #sessionWait:not([hidden]){
         <label class="toggle-chip">
           <input type="checkbox" id="captionToggle">
           Captions
-        </label>
-
-        <label class="toggle-chip">
-          <input type="checkbox" id="cornerQrToggle">
-          Corner QR
         </label>
 
       </div>
@@ -1130,27 +1081,6 @@ html.session-pending body #sessionWait:not([hidden]){
   </aside>
 
   <!-- Admin QR & Password Settings Modal -->
-  <div id="adminQrModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="qrTitle" hidden>
-    <div class="modal">
-      <div class="modal-head">
-        <h2 id="qrTitle">Room QR code · <span id="modalRoomLabel">Not selected</span></h2>
-        <button type="button" data-close-modal="adminQrModal">Close</button>
-      </div>
-
-      <div class="qr-center">
-        <div id="modalQrBox" class="qr-box-lg"></div>
-        <div class="helper-text" style="text-align:center;">
-          Scan with your phone to open the Admin Password Gate for room <strong id="qrRoomLabel">Not selected</strong>.
-        </div>
-        <div class="modal-row" style="width:100%;">
-          <button id="copyAdminLinkBtn" type="button">Copy Room Admin Link</button>
-          <button id="copyKioskLinkBtn" type="button">Copy Kiosk Link</button>
-        </div>
-      </div>
-
-    </div>
-  </div>
-
   <!-- Admin Password Gate Modal -->
   <div id="adminGateModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Sign in to slideshow">
     <header class="metrics-bar"><a href="index.html" aria-label="Back to WaltonCast Studio"><img class="toolbar-logo" src="waltoncast.svg" alt="WaltonCast"><span class="nc-section">Display</span></a></header>
@@ -1263,7 +1193,7 @@ html.session-pending body #sessionWait:not([hidden]){
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.57";
+    const APP_VERSION = "1.2.58";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1583,7 +1513,6 @@ async function signIntoRoom(room,password,remember){
       durationMs: DEFAULT_DURATION_MS,
       autoJump: true,
       showCaptions: false,
-      showCornerQr: false,
       kiosk: false,
       roomExists: false,
       adminUnlocked: false,
@@ -1689,10 +1618,6 @@ async function signIntoRoom(room,password,remember){
       return `${baseUrl()}?room=${ROOM_CODE}&mode=admin`;
     }
 
-    function kioskUrl() {
-      return `${baseUrl()}?room=${ROOM_CODE}&kiosk=1`;
-    }
-
     function escapeHtml(s) {
       return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
     }
@@ -1706,8 +1631,6 @@ async function signIntoRoom(room,password,remember){
       try {
         const svg = QR.toSvg(adminUrl());
         $("welcomeQrBox").innerHTML = svg;
-        $("modalQrBox").innerHTML = svg;
-        $("cornerQrBox").innerHTML = svg;
       } catch (err) {
         console.error("QR render error:", err);
       }
@@ -1783,7 +1706,6 @@ async function signIntoRoom(room,password,remember){
         $("slideImg").removeAttribute("src");
         lastGoodUrl = "";
         $("captionBar").hidden = true;
-        $("cornerQr").hidden = true;
         $("slideCounter").textContent = "0 / 0";
         $("progressFill").style.width = "0%";
         stopPlaybackTimers();
@@ -1847,7 +1769,6 @@ async function signIntoRoom(room,password,remember){
         $("captionBar").hidden = true;
       }
 
-      $("cornerQr").hidden = !state.showCornerQr;
       renderGallery();
       stopPlaybackTimers();
     }
@@ -2200,7 +2121,7 @@ async function signIntoRoom(room,password,remember){
       const ms=Number(prefs.durationMs);
       state.durationMs=[...select.options].some(o=>Number(o.value)===ms)?ms:DEFAULT_DURATION_MS;
       select.value=String(state.durationMs);
-      for(const [id,key,initial] of [["autoJumpToggle","autoJump",true],["captionToggle","showCaptions",false],["cornerQrToggle","showCornerQr",false]]){
+      for(const [id,key,initial] of [["autoJumpToggle","autoJump",true],["captionToggle","showCaptions",false]]){
         $(id).checked=state[key]=typeof prefs[key]==="boolean"?prefs[key]:initial;
       }
     }
@@ -2232,7 +2153,6 @@ async function signIntoRoom(room,password,remember){
 
     function exitKiosk() {
       if(trusted)return;
-      closeModal("adminQrModal");
       state.kiosk = false;
       restoreKioskSettings();
       stopPlaybackTimers();
@@ -2260,9 +2180,6 @@ async function signIntoRoom(room,password,remember){
 
     /* ---------------- Modals & Drawer ---------------- */
     function openModal(id) {
-      if(id==="adminQrModal"){
-        $("roomTools").inert=true;
-      }
       if (id === "adminGateModal") {
         $("gateRoomInput").value = ROOM_CODE;
         $("gateRoomInput").readOnly = Boolean(_paramRoom);
@@ -2279,9 +2196,6 @@ async function signIntoRoom(room,password,remember){
       if(id==="uploadModal" && !uploadBusy)clearUploadDraft();
       if(id==="roomTools" && !state.kiosk && displayAuthorized)return;
       if(id==="adminGateModal" && !displayAuthorized)return;
-      if(id==="adminQrModal" && !$(id).hidden){
-        $("roomTools").inert=false;
-      }
       $(id).hidden = true;
       if(id==="roomTools"){
         stopMonitoring();
@@ -2289,7 +2203,7 @@ async function signIntoRoom(room,password,remember){
       }
     }
     function closeAllModals() {
-      ["adminQrModal", "adminGateModal", "uploadModal", "roomTools"].forEach(closeModal);
+      ["adminGateModal", "uploadModal", "roomTools"].forEach(closeModal);
     }
     function openDrawer() {
       if(!isAdminUnlocked()||state.kiosk)return;
@@ -3151,8 +3065,7 @@ async function signIntoRoom(room,password,remember){
         const prefs={
           durationMs:Number($("durationSelect").value),
           autoJump:$("autoJumpToggle").checked,
-          showCaptions:$("captionToggle").checked,
-          showCornerQr:$("cornerQrToggle").checked
+          showCaptions:$("captionToggle").checked
         };
         applyKioskSettings(prefs);
         unsavedSettings=saveLocal(settingsKey,prefs)?null:prefs;
@@ -3161,7 +3074,7 @@ async function signIntoRoom(room,password,remember){
           :"Saved for this room on this device.";
       });
       document.title = ROOM_CODE ? `${ROOM_CODE} — WaltonCast Display` : "WaltonCast Display";
-      ["welcomeRoomLabel", "drawerRoomLabel", "modalRoomLabel", "qrRoomLabel", "gateRoomLabel", "uploadRoomLabel"].forEach(id => {
+      ["welcomeRoomLabel", "drawerRoomLabel", "gateRoomLabel", "uploadRoomLabel"].forEach(id => {
         const el = $(id);
         if (el) el.textContent = ROOM_CODE || "Not selected";
       });
@@ -3192,7 +3105,6 @@ async function signIntoRoom(room,password,remember){
         state.playing = !state.playing;
         resetPlaybackTimers();
       });
-      $("cornerQr").addEventListener("click", () => openModal("adminQrModal"));
 
       // Kiosk triggers
       $("kioskBtn").addEventListener("click", () => enterKiosk(true));
@@ -3200,7 +3112,7 @@ async function signIntoRoom(room,password,remember){
       $("exitKioskBtn").addEventListener("click", exitKiosk);
       $("restoreFullscreenBtn").addEventListener("click", () => goFullscreen(true));
       $("stage").addEventListener("click", e => {
-        if (state.kiosk && !e.target.closest("button, a, input, select, textarea, .corner-qr")) goFullscreen(true);
+        if (state.kiosk && !e.target.closest("button, a, input, select, textarea")) goFullscreen(true);
       });
       ["fullscreenchange", "webkitfullscreenchange", "MSFullscreenChange", "fullscreenerror", "webkitfullscreenerror"].forEach(evt => {
         document.addEventListener(evt, onFullscreenChange);
@@ -3240,19 +3152,8 @@ async function signIntoRoom(room,password,remember){
       });
       $("uploadOpenBtn").addEventListener("click", () => openModal("uploadModal"));
 
-      // Copy links
-      $("copyAdminLinkBtn").addEventListener("click", async () => {
-        await navigator.clipboard.writeText(adminUrl()).catch(() => {});
-        showToast("Admin link copied!", "ok");
-      });
-      $("copyKioskLinkBtn").addEventListener("click", async () => {
-        await navigator.clipboard.writeText(kioskUrl()).catch(() => {});
-        showToast("Kiosk link copied!", "ok");
-      });
-
       $("lockAdminBtn").addEventListener("click", async () => {
         if(await clearAdminSession()===false)return;
-        closeModal("adminQrModal");
         showToast("Logged out.");
       });
 
