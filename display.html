@@ -940,7 +940,7 @@ html.session-pending body #sessionWait:not([hidden]){
 @keyframes wcTurn{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#sessionWait span:before{animation:none}}
 </style>
-  <script defer src="updates.js?v=1.2.56" data-version="1.2.56"></script>
+  <script defer src="updates.js?v=1.2.57" data-version="1.2.57"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -1025,7 +1025,7 @@ html.session-pending body #sessionWait:not([hidden]){
         <span id="connPill" class="pill warn" role="status"><span class="pill-dot"></span><span id="connText">Connecting…</span></span>
         <h1 id="toolsTitle"><span id="toolsRoom"></span><small>Room Admin</small></h1>
         <span id="tvLabel" hidden></span>
-        <button id="lockAdminBtn" type="button" hidden>Log out</button>
+        <button id="lockAdminBtn" type="button" hidden>Log Out</button>
       </header>
       <div class="dash-grid">
         <section class="room-card">
@@ -1263,7 +1263,7 @@ html.session-pending body #sessionWait:not([hidden]){
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.56";
+    const APP_VERSION = "1.2.57";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
