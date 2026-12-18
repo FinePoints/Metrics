@@ -640,7 +640,7 @@
     #alertBody{font:800 6vmin/1.18 system-ui;max-width:90vw}
     #controlDeck{background:#091322;border:1px solid var(--border);border-radius:14px;padding:16px;margin:18px 0;overflow-wrap:anywhere}
     #controlDeck h3{margin:0 auto 0 0;font-size:16px}
-    #controlDeck small,.slide-fields small{color:var(--muted)}
+    #controlDeck small{color:var(--muted)}
     .tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0}
     .tools input,.tools select{background:#101e32;border:1px solid var(--border);color:white;color-scheme:dark;border-radius:8px;padding:9px;max-width:100%;min-width:0}
     #noticeText,.revision span{flex:1 1 210px}
@@ -652,7 +652,6 @@
     .revision img{max-height:74px;object-fit:contain}
 
     #roomTools .modal{width:min(850px,100%);display:block;overflow-wrap:anywhere}
-    #roomTools .slide-fields{flex:1 1 225px;min-width:0}
     #roomTools h3{font-size:16px;margin:12px 0}
     #roomTools small{color:var(--muted)}
     #roomTools .modal-head{flex-wrap:wrap}
@@ -763,7 +762,6 @@
     .room-content summary:not(.room-section>summary){color:#005fae}
     .room-content .revision:last-child{border-bottom:0;padding-bottom:0}
     .room-content .revision img{background:#f1f4f7;border-radius:5px}
-    .room-content .slide-fields{font-weight:600;font-size:14px;min-width:0}
     #noticeState{margin-top:0;font-size:14px}
     .drawer-list{background:#f4f6f8}
     .gallery-item,.image-plan{background:white;color:var(--wm-navy)}
@@ -786,7 +784,6 @@
       .room-actions button{font-size:14px}
       .room-content .toggle-chip{font-size:13px}
       .room-heading h1{font-size:19px}
-      .room-content .revision .slide-fields{flex-basis:55%!important}
       .panel-body input:not([type=checkbox]),.modal input:not([type=checkbox]){font-size:16px}
     }
   
@@ -936,7 +933,7 @@ html.session-pending body #sessionWait:not([hidden]){
 @keyframes wcTurn{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#sessionWait span:before{animation:none}}
 </style>
-  <script defer src="updates.js?v=1.2.52" data-version="1.2.52"></script>
+  <script defer src="updates.js?v=1.2.53" data-version="1.2.53"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -1103,13 +1100,6 @@ html.session-pending body #sessionWait:not([hidden]){
         </div>
         <div id="inlineList"></div>
       </section>
-      <details class="room-section">
-        <summary>Slide schedules</summary>
-        <div class="panel-body">
-          <small>Slides play until their scheduled end time. You can restore expired slides here.</small>
-          <div id="roomSchedules"></div>
-        </div>
-      </details>
           <details class="room-section"><summary>Emergency announcement</summary><div class="panel-body">
             <p id="noticeState" aria-live="polite"></p>
             <div class="tools">
@@ -1292,7 +1282,7 @@ html.session-pending body #sessionWait:not([hidden]){
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.52";
+    const APP_VERSION = "1.2.53";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -2138,7 +2128,7 @@ async function signIntoRoom(room,password,remember){
           del.addEventListener("click", () => deletePhoto(p));
 
           actions.append(upBtn, downBtn, del);
-          const editor=scheduleEditor(p,true);
+          const editor=scheduleEditor(p);
           const summary=editor.querySelector("summary");
           summary.replaceChildren(img,info);
           summary.title="Edit slide & schedule";
@@ -2336,7 +2326,6 @@ async function signIntoRoom(room,password,remember){
       $(id).hidden = true;
       if(id==="roomTools"){
         stopMonitoring();
-        $("roomSchedules").replaceChildren();
         drawHistory([]);
       }
     }
@@ -2567,7 +2556,7 @@ async function signIntoRoom(room,password,remember){
       state.photos=items;
       state.currentIndex=Math.max(0,items.findIndex(x=>x.id===current));
       if(!items.length)renderGallery();
-      if(!force){renderStage(false);drawRoomSlides();}
+      if(!force){renderStage(false);drawRoomHistory();}
     }
     async function downloadSlides(items){
       const run=++downloadGeneration;
@@ -2773,20 +2762,16 @@ async function signIntoRoom(room,password,remember){
     };
     $("clearNotice").onclick=()=>sendSignal("notice",{message:"",until:0});
 
-    function scheduleEditor(slide,inGallery=false){
+    function scheduleEditor(slide){
       const box=document.createElement("details");
       const start=slide.starts||0,end=slide.ends||0;
-      const label=end&&end<=Date.now()?"Expired":start>Date.now()?"Scheduled":end?"Ends "+new Date(end).toLocaleString():"Always on";
       box.innerHTML='<summary>Description &amp; schedule · </summary><label>Description<textarea class="edit-description" rows="2" maxlength="500"></textarea></label><div class="tools"><label>Start <input type="datetime-local"></label><label>End <input type="datetime-local"></label><button type="button">Save details</button></div><small>Local time · Leave blank for no limit</small>';
-      if(!inGallery)box.firstChild.append(label);
       const title=document.createElement("input");
-      if(inGallery){
-        const field=document.createElement("label");
-        title.className="edit-description";
-        title.value=slide.caption||"";
-        field.append("Title",title);
-        box.firstChild.after(field);
-      }
+      const field=document.createElement("label");
+      title.className="edit-description";
+      title.value=slide.caption||"";
+      field.append("Title",title);
+      box.firstChild.after(field);
       const description=box.querySelector("textarea");
       description.value=slide.description||"";
       const [a,b]=box.querySelectorAll("input[type=datetime-local]");
@@ -2795,16 +2780,14 @@ async function signIntoRoom(room,password,remember){
       box.querySelector("button").onclick=()=>{
         const starts=a.value?Date.parse(a.value):0, ends=b.value?Date.parse(b.value):0;
         if(!a.validity.valid||!b.validity.valid||(ends&&starts>=ends))return showToast("Check the start and end times.","err");
-        editSlide(slide,{starts,ends,description:description.value.trim(),...(inGallery?{caption:title.value.trim()}: {})});
+        editSlide(slide,{starts,ends,description:description.value.trim(),caption:title.value.trim()});
       };
-      if(inGallery || (end && end<=Date.now())){
-        const resume=document.createElement("button");
-        resume.type="button";
-        resume.className="resume-slide";
-        resume.textContent="Show again";
-        resume.onclick=()=>editSlide(slide,{starts:0,ends:0});
-        box.querySelector(".tools").append(resume);
-      }
+      const resume=document.createElement("button");
+      resume.type="button";
+      resume.className="resume-slide";
+      resume.textContent="Show again";
+      resume.onclick=()=>editSlide(slide,{starts:0,ends:0});
+      box.querySelector(".tools").append(resume);
       return box;
     }
     function editSlide(slide,patch){
@@ -2945,29 +2928,9 @@ async function signIntoRoom(room,password,remember){
       if(!deleted)bin.textContent="Recycle Bin is empty.";
     }
     let roomSlides=[], expiryTimer;
-    function drawRoomSlides(){
+    function drawRoomHistory(){
       if($("roomTools").hidden||!isAdminUnlocked())return;
       drawHistory(roomSlides);
-      const list=$("roomSchedules");
-      list.replaceChildren();
-      for(const slide of roomSlides){
-        if(slide.trashed)continue;
-        const row=document.createElement("div"),image=document.createElement("img"),fields=document.createElement("div");
-        row.className="tools revision";
-        fields.className="slide-fields";
-        image.alt="";
-        image.src=slide.url;
-        image.width=88;
-        image.loading="lazy";
-        fields.append(String(slide.caption||slide.fileName||slide.id),scheduleEditor(slide));
-        const bin=document.createElement("button");
-        bin.className="btn-danger";
-        bin.textContent="Move to bin";
-        bin.onclick=()=>deletePhoto(slide);
-        row.append(image,fields,bin);
-        list.append(row);
-      }
-      if(!list.childElementCount)list.textContent="No slides yet. Upload an image to start.";
     }
     function openRoomTools(){
       if(!isAdminUnlocked())return;
@@ -2975,7 +2938,7 @@ async function signIntoRoom(room,password,remember){
       $("toolsRoom").textContent=ROOM_CODE;
       openModal("roomTools");
       monitor();
-      drawRoomSlides();renderGallery();
+      drawRoomHistory();renderGallery();
     }
     const narrow=matchMedia("(max-width:850px)");
     function placeLaunch(){
@@ -3108,7 +3071,7 @@ async function signIntoRoom(room,password,remember){
         state.knownSignatures.clear();
         items.forEach(it => state.knownSignatures.set(it.id, `${it.timestamp || 0}|${it.url}`));
         roomSlides=items;
-        drawRoomSlides();
+        drawRoomHistory();
         playlist=items.filter(x=>!x.trashed).map(({history,...x})=>x);
         if(state.kiosk&&!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites){
           if(saveLocal(playlistKey,playlist))downloadSlides(playlist);
