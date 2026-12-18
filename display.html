@@ -913,11 +913,7 @@ body .cast-nav a[aria-current]{cursor:default}
 @media(max-width:850px){.room-content #remote select{grid-column:auto}}
 #displayAccount{display:flex;align-items:center;gap:7px;margin-bottom:14px;font:700 16px var(--cast-font)}
 #displayAccount h1{margin:0 auto 0 0;min-width:0;font:inherit}
-#displayAccount #accountBtn{display:block;white-space:normal;overflow-wrap:anywhere;text-align:left;border:0;background:transparent;padding:4px 0;color:var(--ink);font:inherit}
-#toolsRoom:after{content:"";display:inline-block;width:6px;height:6px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg);margin:0 4px 4px 9px}
-#accountBtn:disabled{cursor:default;opacity:1}
-#accountBtn:disabled #toolsRoom:after{display:none}
-#accountBtn:enabled:hover #toolsRoom{text-decoration:underline}
+#toolsRoom{overflow-wrap:anywhere}
 #displayAccount small{display:block;color:#526887;font-size:12px;margin-top:2px}
 #displayAccount #lockAdminBtn{border-radius:20px;padding:10px 12px;background:white;color:#c42032;border:1px solid #dc2626;font-size:14px;white-space:nowrap}
 #displayAccount #connPill{padding:0;border:none;background:none;align-self:flex-start;margin-top:10px;color:#ab6100}
@@ -928,7 +924,6 @@ body .cast-nav a[aria-current]{cursor:default}
 #connPill:not(.live) #connText{font-size:12px;white-space:normal;max-width:23vw;overflow-wrap:anywhere}
 .dash-grid #kioskBtn{width:100%;margin-top:12px}
 #adminQrModal h2{overflow-wrap:anywhere}
-body:not(.kiosk-mode) #adminQrModal :is(.qr-center,.divider),body.kiosk-mode #activeRememberLabel{display:none}
 @media(max-width:410px){#displayAccount{font-size:15px}#displayAccount #lockAdminBtn{padding:10px;font-size:13px}}
 @media(max-width:680px){body:has(.controls-container){padding-bottom:80px}.controls-container{padding-bottom:0}.controls-container summary{font-size:17px}.controls-container .panel-row select{max-width:59%}}
 html.session-pending,html.session-pending body{background:#f3f7fd}
@@ -945,7 +940,7 @@ html.session-pending body #sessionWait:not([hidden]){
 @keyframes wcTurn{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#sessionWait span:before{animation:none}}
 </style>
-  <script defer src="updates.js?v=1.2.55" data-version="1.2.55"></script>
+  <script defer src="updates.js?v=1.2.56" data-version="1.2.56"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -1028,9 +1023,7 @@ html.session-pending body #sessionWait:not([hidden]){
     <section class="room-content" aria-labelledby="toolsTitle">
       <header id="displayAccount">
         <span id="connPill" class="pill warn" role="status"><span class="pill-dot"></span><span id="connText">Connecting…</span></span>
-        <h1 id="toolsTitle"><button id="accountBtn" type="button" aria-haspopup="dialog" aria-controls="adminQrModal" title="Sign-in preferences">
-          <span id="toolsRoom"></span><small>Room Admin</small>
-        </button></h1>
+        <h1 id="toolsTitle"><span id="toolsRoom"></span><small>Room Admin</small></h1>
         <span id="tvLabel" hidden></span>
         <button id="lockAdminBtn" type="button" hidden>Log out</button>
       </header>
@@ -1137,10 +1130,10 @@ html.session-pending body #sessionWait:not([hidden]){
   </aside>
 
   <!-- Admin QR & Password Settings Modal -->
-  <div id="adminQrModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="accountTitle" hidden>
+  <div id="adminQrModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="qrTitle" hidden>
     <div class="modal">
       <div class="modal-head">
-        <h2 id="accountTitle"><span id="accountAction">Sign-in preferences</span> · <span id="modalRoomLabel">Not selected</span></h2>
+        <h2 id="qrTitle">Room QR code · <span id="modalRoomLabel">Not selected</span></h2>
         <button type="button" data-close-modal="adminQrModal">Close</button>
       </div>
 
@@ -1155,11 +1148,6 @@ html.session-pending body #sessionWait:not([hidden]){
         </div>
       </div>
 
-      <div class="divider"></div>
-
-      <label id="activeRememberLabel" class="toggle-chip" hidden>
-        <input id="activeRemember" type="checkbox"> Remember me on this device until the session expires
-      </label>
     </div>
   </div>
 
@@ -1275,7 +1263,7 @@ html.session-pending body #sessionWait:not([hidden]){
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.55";
+    const APP_VERSION = "1.2.56";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1317,28 +1305,6 @@ function roomClient(remember){
   return roomClients.get(remember);
 }
 
-// Move the current Firebase user between the two persistence modes.
-// This keeps the existing room session and its original server expiry.
-async function changeRememberMode(room,remember){
-  const old=rememberedLogin();
-  if(old===remember)return;
-  const source=roomClient(old), target=roomClient(remember);
-  await Promise.all([source.auth.authStateReady(),target.auth.authStateReady()]);
-  const user=source.auth.currentUser;
-  if(!user)throw new Error("Sign in again.");
-  const check=await httpsCallable(getFunctions(source.app),"checkRoomStatus")({roomCode:room});
-  if(!check.data?.unlocked || source.auth.currentUser!==user || rememberedLogin()!==old)
-    throw new Error("Room session changed.");
-  await target.auth.updateCurrentUser(user);
-  try {
-    commitLogin(room,remember);
-    await source.auth.signOut();
-  } catch(error) {
-    await target.auth.signOut();
-    commitLogin(room,old);
-    throw error;
-  }
-}
 async function signIntoRoom(room,password,remember){
   const {app,auth}=roomClient(remember);
   await auth.authStateReady();
@@ -1794,12 +1760,6 @@ async function signIntoRoom(room,password,remember){
       if(!unlocked && !$("roomTools").hidden)closeModal("roomTools");
       $("uploadOpenBtn").hidden = !unlocked;
       $("lockAdminBtn").hidden = !unlocked;
-      const preferredRoom=rememberedLogin()?_storedRoom:tabRoom();
-      const canRemember=unlocked && (!preferredRoom || preferredRoom===ROOM_CODE);
-      $("activeRememberLabel").hidden=!canRemember;
-      $("accountBtn").disabled=!canRemember;
-      if(!$("activeRemember").disabled)$("activeRemember").checked=rememberedLogin();
-
       renderGallery();
     }
 
@@ -2301,7 +2261,6 @@ async function signIntoRoom(room,password,remember){
     /* ---------------- Modals & Drawer ---------------- */
     function openModal(id) {
       if(id==="adminQrModal"){
-        $("accountAction").textContent=state.kiosk?"Room QR code":"Sign-in preferences";
         $("roomTools").inert=true;
       }
       if (id === "adminGateModal") {
@@ -2322,7 +2281,6 @@ async function signIntoRoom(room,password,remember){
       if(id==="adminGateModal" && !displayAuthorized)return;
       if(id==="adminQrModal" && !$(id).hidden){
         $("roomTools").inert=false;
-        if(!state.kiosk)$("accountBtn").focus();
       }
       $(id).hidden = true;
       if(id==="roomTools"){
@@ -2937,7 +2895,6 @@ async function signIntoRoom(room,password,remember){
       if(!isAdminUnlocked())return;
       document.title=ROOM_CODE+" — WaltonCast Display";
       $("toolsRoom").textContent=ROOM_CODE;
-      $("accountBtn").setAttribute("aria-label",ROOM_CODE+" · Room Admin · Sign-in preferences");
       openModal("roomTools");
       monitor();
       drawRoomHistory();renderGallery();
@@ -2947,11 +2904,6 @@ async function signIntoRoom(room,password,remember){
       for(const panel of document.querySelectorAll(".dash-side details"))panel.open=false;
     }
     $("alertStop").onclick=()=>sendSignal("notice",{until:0,message:""});
-    $("accountBtn").onclick=()=>{
-      if(!isAdminUnlocked() || trusted || state.kiosk)return;
-      openModal("adminQrModal");
-      $("activeRemember").focus();
-    };
     let displayAuthorized=false, validUntil=0, closing=false;
     let renewAt=Infinity, retryRenewAt=0, renewing=false;
     async function renewTV(){
@@ -3298,19 +3250,6 @@ async function signIntoRoom(room,password,remember){
         showToast("Kiosk link copied!", "ok");
       });
 
-      $("activeRemember").addEventListener("change",async e=>{
-        const box=e.target;
-        if(!isAdminUnlocked()){box.checked=rememberedLogin();return;}
-        box.disabled=$("lockAdminBtn").disabled=true;
-        try{
-          await changeRememberMode(ROOM_CODE,box.checked);
-          location.reload();
-        }catch{
-          box.checked=rememberedLogin();
-          box.disabled=$("lockAdminBtn").disabled=false;
-          showToast("Could not change Remember me. Check your connection and retry.","err");
-        }
-      });
       $("lockAdminBtn").addEventListener("click", async () => {
         if(await clearAdminSession()===false)return;
         closeModal("adminQrModal");
