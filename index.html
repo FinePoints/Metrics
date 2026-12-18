@@ -617,43 +617,6 @@ details[open] summary::after { transform: rotate(180deg); }
 .send-btn:hover { background: #005aa6; }
 .send-btn:disabled { opacity: .6; cursor: wait; }
 
-.slideshow-details summary {
-  background: var(--walmart-navy);
-  font-size: 15px;
-  padding: 12px 16px;
-}
-.slideshow-summary-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.slideshow-pill {
-  font-size: 12px;
-  font-weight: bold;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: rgba(255,255,255,.18);
-  color: #fff;
-}
-.slideshow-pill.checking {background:#ffc220;color:#10234a}
-.slideshow-pill.disconnected {background:#bc2235;color:white}
-.slideshow-pill.ready { background: #08783c; color: #fff; }
-.slideshow-body {
-  padding: 15px;
-  background: #fafafa;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.slideshow-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-@media (max-width: 560px) {
-  .slideshow-grid { grid-template-columns: 1fr; }
-}
 .slideshow-pass-wrap {
   display: flex;
   gap: 6px;
@@ -693,13 +656,6 @@ details[open] summary::after { transform: rotate(180deg); }
   cursor: pointer;
 }
 .disconnect-btn:hover { background: #fef2f2; }
-.slideshow-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
 .remember-label {
   display: flex;
   align-items: center;
@@ -709,26 +665,6 @@ details[open] summary::after { transform: rotate(180deg); }
   color: var(--walmart-navy);
   cursor: pointer;
 }
-.slideshow-links {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.link-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 7px 12px;
-  border-radius: 6px;
-  border: 1px solid var(--walmart-blue);
-  background: #fff;
-  color: var(--walmart-blue);
-  font-size: 13px;
-  font-weight: bold;
-  text-decoration: none;
-  cursor: pointer;
-}
-.link-btn:hover { background: #e6f1fb; }
 .slideshow-status {
   font-size: 13px;
   font-weight: 600;
@@ -766,13 +702,13 @@ body:not(.kiosk-mode) .toolbar-logo{height:49px;width:auto;max-width:62vw}
 body .nc-info.btn-primary{right:max(12px,calc((100% - 1160px)/2))!important}
 body :is(.controls-container>.panel,.controls-container details,.room-card,.room-section,.workspace .card,.modal){border-radius:14px;border:1px solid var(--line);box-shadow:0 4px 12px #003c8310;background:white}
 .controls-container{--walmart-blue:var(--royal);--walmart-navy:var(--ink);--walmart-yellow:var(--gold)}
-.controls-container summary,.controls-container .slideshow-details summary,.room-content .room-section>summary,.room-content .room-section.live-section>summary,.workspace .card>.card-head,.workspace #bgLibrary>summary,.workspace .main-stack>.card:nth-child(n+3)>.card-head{color:var(--ink);background:white;font-weight:850;font-size:19px;letter-spacing:-.35px;border-radius:14px}
+.controls-container summary,.room-content .room-section>summary,.room-content .room-section.live-section>summary,.workspace .card>.card-head,.workspace #bgLibrary>summary,.workspace .main-stack>.card:nth-child(n+3)>.card-head{color:var(--ink);background:white;font-weight:850;font-size:19px;letter-spacing:-.35px;border-radius:14px}
 .controls-container summary::after,.room-section>summary::after{color:var(--ink)}
 .controls-container .panel,.controls-container .controls-grid{padding:20px}
 .controls-container .panel-row label,.field label{font-weight:700}
 .controls-container :is(select,input,textarea),.workspace .field input{border:1px solid #bfcee4;border-radius:8px;color:var(--ink)}
 .controls-container .action-row button{min-height:48px}
-.controls-container .slideshow-summary-title{color:var(--ink)}
+
 .workspace .card-head h2{font-size:19px;font-weight:850}
 .workspace #controlDeck>.tools:first-child{background:#eaf2ff}
 .workspace #controlDeck>.tools:first-child :is(h3,small){color:var(--ink)}
@@ -862,8 +798,27 @@ body :is(.controls-container>.panel,.controls-container details,.room-card,.room
 body .cast-nav a[aria-current]{cursor:default}
 @media(max-width:850px){.dash-heading .dash-actions{justify-content:flex-end}.dash-grid #kioskBtn{width:100%;margin-top:12px}.dash-heading #roomSettings{font-size:13px;min-height:34px}.dash-heading .dash-actions{width:auto}.room-content #remote select{grid-column:auto}}
 @media(max-width:680px){body:has(.controls-container){padding-bottom:80px}.controls-container{padding-bottom:0}.controls-container summary{font-size:17px}.controls-container .panel-row select{max-width:59%}}
+#studioEditor{width:100%;display:flex;flex-direction:column;align-items:center}
+.cast-nav{width:100%;box-sizing:border-box}
+#studioLogin{max-width:450px;margin:clamp(24px,8vh,88px) auto}
+#studioLogin form{padding:clamp(18px,5vw,30px);gap:17px}
+#studioLogin h1{margin:0;font-size:27px;letter-spacing:-.7px}
+#studioLogin .control-group{display:grid;gap:7px;font-weight:700}
+#studioLogin input:not([type=checkbox]){width:100%;min-width:0;box-sizing:border-box;text-align:left;padding:12px;border:1px solid #a7b9d3;border-radius:9px;font-size:16px}
+#studioLogin .remember-label{font-size:15px;color:var(--ink)}
+#slideshowRemember{width:18px;height:18px;accent-color:var(--royal)}
+#connectSlideshowBtn{background:var(--royal);font-size:17px;min-height:46px;border-radius:30px}
+#slideshowStatus:empty{display:none}
+#studioAccount{display:flex;align-items:center;gap:10px;margin-bottom:14px;font:700 16px var(--cast-font)}
+#studioAccount .identity{margin-right:auto;overflow-wrap:anywhere;min-width:0}
+#studioAccount .identity:before{content:"";display:inline-block;width:9px;height:9px;background:#138343;border-radius:50%;margin-right:7px}
+#studioAccount small{display:block;color:#526887;font-size:12px;margin:2px 0 0 16px}
+#studioAccount button{padding:10px 12px;border-radius:20px;white-space:nowrap;font-size:14px}
+.action-row{align-items:start}
+#slideshowLastPush{text-align:center;color:#455f82;font-size:14px;font-weight:600;margin-top:8px;line-height:1.4}
+@media(max-width:410px){#studioAccount{gap:6px;font-size:15px}#studioAccount button{padding:10px;font-size:13px}}
 </style>
-  <script defer src="updates.js?v=1.2.49" data-version="1.2.49"></script>
+  <script defer src="updates.js?v=1.2.51" data-version="1.2.51"></script>
 </head>
 <body>
   <div id="toast" role="alert"></div>
@@ -878,7 +833,30 @@ body .cast-nav a[aria-current]{cursor:default}
   </div>
 
   <nav class="cast-nav" aria-label="WaltonCast"><a href="index.html" aria-current="page" onclick="return false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h18v11H3zM3 9l-1-4 18-3 1 4L3 9m4-5 3 4m3-5 3 4"/></svg>Studio</a><a href="display.html" ><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/></svg>Display</a><a href="admin.html" ><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6h4m4 0h12M2 12h12m4 0h4M2 18h6m4 0h10"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg><span class="long-admin">Control Center</span><span class="mobile-admin">Admin</span></a></nav>
+  <section class="controls-container" id="studioLogin" aria-labelledby="loginTitle">
+    <form id="slideshowLoginForm" class="panel" method="post" autocomplete="on" onsubmit="return false">
+      <h1 id="loginTitle">Sign in to Studio</h1>
+      <label class="control-group">Room code
+        <input type="text" id="slideshowRoomInput" name="username" autocomplete="username" autocorrect="off" autocapitalize="characters" spellcheck="false" maxlength="24" required>
+      </label>
+      <div class="control-group">
+        <label for="slideshowPassInput">Password</label>
+        <div class="slideshow-pass-wrap">
+          <input type="password" id="slideshowPassInput" name="password" autocomplete="current-password" required>
+          <button type="button" id="togglePassBtn" class="toggle-pass-btn" aria-label="Show password">Show</button>
+        </div>
+      </div>
+      <label class="remember-label"><input type="checkbox" id="slideshowRemember"> Remember me for 30 days</label>
+      <div id="slideshowStatus" class="slideshow-status" role="status"></div>
+      <button type="submit" id="connectSlideshowBtn" class="connect-btn">Sign in</button>
+    </form>
+  </section>
+  <main id="studioEditor" hidden>
   <div class="controls-container">
+    <header id="studioAccount">
+      <div class="identity"><span id="studioUsername"></span><small>Room admin</small></div>
+      <button type="button" id="disconnectSlideshowBtn" class="disconnect-btn">Log out</button>
+    </header>
     <div class="panel">
       <div class="panel-row">
         <label for="viewSelect">Slide Selection:</label>
@@ -919,48 +897,11 @@ body .cast-nav a[aria-current]{cursor:default}
       </div>
       <div class="action-row">
         <button id="exportBtn" type="button" class="export-btn">Export as JPG</button>
-        <button id="sendSlideBtn" type="button" class="send-btn">Send to Slideshow</button>
+        <div><button id="sendSlideBtn" type="button" class="send-btn">Send to Slideshow</button>
+          <div id="slideshowLastPush" role="status"></div>
+        </div>
       </div>
     </div>
-
-    <details class="slideshow-details" id="slideshowDetails">
-      <summary>
-        <span class="slideshow-summary-title">
-          Live Slideshow Connection
-          <span id="slideshowPill" class="slideshow-pill disconnected" role="status">Disconnected</span>
-        </span>
-      </summary>
-      <div class="slideshow-body">
-        <form id="slideshowLoginForm" class="slideshow-grid" method="post" autocomplete="on" onsubmit="return false">
-          <div class="control-group">
-            <label for="slideshowRoomInput">Room Code</label>
-            <input type="text" id="slideshowRoomInput" placeholder="Enter room code" maxlength="24" name="username" autocomplete="username" autocorrect="off" spellcheck="false" autocapitalize="characters" style="text-transform:uppercase; font-weight:bold;">
-          </div>
-          <div class="control-group">
-            <label for="slideshowPassInput">Admin Password</label>
-            <div class="slideshow-pass-wrap">
-              <input type="password" id="slideshowPassInput" placeholder="Enter room admin password" name="password" autocomplete="current-password">
-              <button type="button" id="togglePassBtn" class="toggle-pass-btn" aria-label="Show password">Show</button>
-            </div>
-          </div>
-        </form>
-        <div class="slideshow-footer">
-          <label class="remember-label">
-            <input type="checkbox" id="slideshowRemember">
-            Remember me for 30 days on this device
-          </label>
-          <div class="slideshow-links">
-            <button type="submit" form="slideshowLoginForm" id="connectSlideshowBtn" class="connect-btn">Connect</button>
-            <button type="button" id="changeRoomBtn" class="link-btn" hidden>Change Room</button>
-            <button type="button" id="disconnectSlideshowBtn" class="disconnect-btn" hidden>Disconnect</button>
-            <a id="openDisplayLink" href="display.html" target="_blank" rel="noopener" class="link-btn">Open Display</a>
-            <a id="openKioskLink" href="display.html?kiosk=1" target="_blank" rel="noopener" class="link-btn">Open Kiosk</a>
-          </div>
-        </div>
-        <div id="slideshowStatus" class="slideshow-status">Enter your Slideshow Room Code and Admin Password to push slides live.</div>
-        <div id="slideshowLastPush" class="slideshow-status" style="font-weight: bold;"></div>
-      </div>
-    </details>
 
     <div id="controls-fulfillment" data-view-controls>
       <details open><summary>Performance Overview</summary><div class="controls-grid" id="perfControls"></div></details>
@@ -1028,10 +969,11 @@ body .cast-nav a[aria-current]{cursor:default}
     <input type="file" id="imageUpload" accept="image/*">
   </div>
 
+  </main>
   <script>
 "use strict";
 
-const APP_VERSION = "1.2.49";
+const APP_VERSION = "1.2.51";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -2225,7 +2167,6 @@ const SLIDESHOW_FIREBASE_CONFIG = {
 };
 const SLIDESHOW_APP_ID = "opdslide";
 const DEFAULT_ROOM_CODE = "";
-const SLIDESHOW_DISPLAY_PAGE = "display.html";
 const SLIDESHOW_STORAGE_KEYS = {
   room: "sm_slideshow_room",
   remember: "sm_slideshow_remember",
@@ -2272,28 +2213,6 @@ function roomClient(remember){
   return roomClients.get(remember);
 }
 
-// Move the current Firebase user between the two persistence modes.
-// This keeps the existing room session and its original server expiry.
-async function changeRememberMode(room,remember){
-  const old=rememberedLogin();
-  if(old===remember)return;
-  const source=roomClient(old), target=roomClient(remember);
-  await Promise.all([source.auth.authStateReady(),target.auth.authStateReady()]);
-  const user=source.auth.currentUser;
-  if(!user)throw new Error("Sign in again.");
-  const check=await fnMod.httpsCallable(fnMod.getFunctions(source.app),"checkRoomStatus")({roomCode:room});
-  if(!check.data?.unlocked || source.auth.currentUser!==user || rememberedLogin()!==old)
-    throw new Error("Room session changed.");
-  await target.auth.updateCurrentUser(user);
-  try {
-    commitLogin(room,remember);
-    await source.auth.signOut();
-  } catch(error) {
-    await target.auth.signOut();
-    commitLogin(room,old);
-    throw error;
-  }
-}
 async function signIntoRoom(room,password,remember){
   const {app,auth}=roomClient(remember);
   await auth.authStateReady();
@@ -2395,27 +2314,20 @@ function broadcastRoomAuth(roomCode, unlocked) {
 function updateSlideshowUI() {
   const rawRoom = normalizeRoomCode($("slideshowRoomInput").value);
   const room = rawRoom || DEFAULT_ROOM_CODE;
-  const pill = $("slideshowPill");
-  const dispLink = $("openDisplayLink");
-  const kioskLink = $("openKioskLink");
-  const discBtn = $("disconnectSlideshowBtn");
-
-  dispLink.href = `${SLIDESHOW_DISPLAY_PAGE}?room=${encodeURIComponent(room)}`;
-  kioskLink.href = `${SLIDESHOW_DISPLAY_PAGE}?room=${encodeURIComponent(room)}&kiosk=1`;
-
-  const valid = navigator.onLine && rawRoom && verifiedConnection.room===rawRoom &&
-    verifiedConnection.unlocked && verifiedConnection.expiresAt>Date.now();
-  const pending = navigator.onLine && rawRoom && phase==="checking";
-  pill.classList.toggle("ready",!!valid);
-  pill.classList.toggle("checking",!!pending);
-  pill.classList.toggle("disconnected",!valid&&!pending);
-  pill.textContent=!navigator.onLine?"Offline":valid?"Connected to Room: "+rawRoom:
-    pending?"Connecting to "+rawRoom+"…":phase==="expired"?"Session expired":"Disconnected";
-  discBtn.hidden=!valid;
-  $("changeRoomBtn").hidden=!valid;
-  $("slideshowLoginForm").hidden=!!valid;
-  $("connectSlideshowBtn").hidden=!!valid;
-  if(valid) $("slideshowPassInput").value="";
+  const valid = !!(navigator.onLine && rawRoom && verifiedConnection.room===rawRoom &&
+    verifiedConnection.unlocked && verifiedConnection.expiresAt>Date.now());
+  $("studioLogin").hidden=valid;
+  $("studioEditor").hidden=!valid;
+  $("studioUsername").textContent=valid?room:"";
+  if(valid){
+    $("slideshowPassInput").value="";
+    $("slideshowPassInput").type="password";
+    $("togglePassBtn").textContent="Show";
+    $("togglePassBtn").setAttribute("aria-label","Show password");
+    renderLastPushInfo();
+    updateContainerFonts();
+    browseLibrary();
+  }
 }
 
 let phase="disconnected", watchId=0, expiryTimer,checkTimer;
@@ -2475,7 +2387,7 @@ async function watchSharedRoomSession(roomCode){
       const expiresAt=snap.exists()?snap.data().expiresAt:0;
       if(!Number.isFinite(expiresAt)||expiresAt<=Date.now()){
         connectionState(expiresAt?"expired":"disconnected");
-        setSlideshowStatus((expiresAt?"Session expired. ":"")+"Enter the room password and click Connect.",expiresAt?"err":"");
+        setSlideshowStatus((expiresAt?"Session expired. ":"")+"Sign in with your room password.",expiresAt?"err":"");
         return;
       }
       const changed=!verifiedConnection.unlocked;
@@ -2502,7 +2414,7 @@ window.addEventListener("offline",()=>{
 });
 window.addEventListener("online",refreshSession);
 document.addEventListener("visibilitychange",()=>{
-  if(!document.hidden)refreshSession();
+  if(!document.hidden && (!roomSessionUnsub || !verifiedConnection.unlocked || verifiedConnection.expiresAt<=Date.now()))refreshSession();
 });
 window.addEventListener("pageshow",e=>{if(e.persisted)refreshSession()});
 
@@ -2519,8 +2431,8 @@ async function verifySlideshowConnection() {
     return;
   }
   if (!pass) {
-    setSlideshowStatus(`Enter the Admin Password for Room ${rawRoom} first.`, "err");
-    showToast(`Enter the Admin Password for Room ${rawRoom}.`);
+    setSlideshowStatus(`Enter the password for Room ${rawRoom} first.`, "err");
+    showToast(`Enter the password for Room ${rawRoom}.`);
     $("slideshowPassInput").focus();
     return;
   }
@@ -2531,9 +2443,10 @@ async function verifySlideshowConnection() {
   const origLabel = connectBtn ? connectBtn.textContent : "Connect";
   if (connectBtn) {
     connectBtn.disabled = true;
-    connectBtn.textContent = "Connecting...";
+    connectBtn.textContent = "Signing in…";
   }
-  setSlideshowStatus(`Connecting to Room ${rawRoom}...`);
+  $("slideshowRoomInput").readOnly = $("slideshowPassInput").readOnly = true;
+  setSlideshowStatus("Signing in…");
 
   try {
     $("slideshowRoomInput").value=rawRoom;
@@ -2551,11 +2464,11 @@ async function verifySlideshowConnection() {
     if (seq === verifyConnSeq) {
       const code = (err && err.code) || "";
       const rawMsg = (err && err.message) || "";
-      let msg = "Could not connect. Check your Room Code and Admin Password.";
+      let msg = "Could not connect. Check your room code and password.";
       if (code.includes("not-found") || rawMsg.includes("No Room Available")) {
         msg = `Room "${rawRoom}" was not found.`;
       } else if (code.includes("permission-denied") || rawMsg.includes("Incorrect Admin Password")) {
-        msg = `Incorrect Admin Password for Room "${rawRoom}".`;
+        msg = `Incorrect password for Room "${rawRoom}".`;
       } else if (code.includes("resource-exhausted")) {
         msg = rawMsg || "Too many failed attempts. Try again later.";
       } else if (code) {
@@ -2567,6 +2480,7 @@ async function verifySlideshowConnection() {
     }
   } finally {
     if (connectBtn) {
+      $("slideshowRoomInput").readOnly = $("slideshowPassInput").readOnly = false;
       connectBtn.disabled = false;
       connectBtn.textContent = origLabel;
     }
@@ -2574,30 +2488,29 @@ async function verifySlideshowConnection() {
 }
 
 async function disconnectSlideshowRoom() {
-  const room = normalizeRoomCode($("slideshowRoomInput").value) || verifiedConnection.room;
+  const room=verifiedConnection.room;
+  if(!room || !verifiedConnection.unlocked)return;
+  const button=$("disconnectSlideshowBtn");
+  button.disabled=true;
+  button.textContent="Logging out…";
   verifyConnSeq++;
   stopSessionWatch();
-  connectionState("disconnected");
-  $("slideshowPassInput").value = "";
-  updateSlideshowUI();
-  setSlideshowStatus(room ? `Disconnected from Room ${room}.` : "Disconnected.");
-  if (room) {
-    try {
-      const { functions, fnMod } = await getFirebaseClients();
-      await fnMod.httpsCallable(functions, "lockRoom")({ roomCode: room });
-      const previous=roomClient(rememberedLogin()).auth;
-      commitLogin("",false);
-      await previous.signOut();
-      $("slideshowRemember").checked=false;
-      broadcastRoomAuth(room,false);
-    } catch {
-      watchSharedRoomSession(room);
-      return showToast("Could not confirm disconnect. Please retry.");
-    }
+  editingRoom=true;
+  try {
+    const {functions,fnMod,auth}=await getFirebaseClients();
+    await fnMod.httpsCallable(functions,"lockRoom")({roomCode:room});
+    commitLogin("",false);
+    broadcastRoomAuth(room,false);
+    await auth.signOut();
+    location.reload();
+  } catch {
+    editingRoom=false;
+    button.disabled=false;
+    button.textContent="Log out";
+    watchSharedRoomSession(room);
+    showToast("Could not confirm logout. Check your connection and retry.");
   }
-  showToast("Disconnected from slideshow room.", "success");
 }
-
 
 function initSlideshowControls() {
   const roomInput = $("slideshowRoomInput");
@@ -2620,24 +2533,6 @@ function initSlideshowControls() {
     roomInput.value = tabRoom() || DEFAULT_ROOM_CODE;
   }
 
-  rememberBox.addEventListener("change",async()=>{
-    const room=normalizeRoomCode(roomInput.value);
-    if(!verifiedConnection.unlocked || verifiedConnection.room!==room)return;
-    const remember=rememberBox.checked;
-    rememberBox.disabled=connectBtn.disabled=disconnectBtn.disabled=roomInput.disabled=true;
-    stopSessionWatch();
-    connectionState("checking");
-    try {
-      await changeRememberMode(room,remember);
-      showToast(remember?"Sign-in saved until this session expires.":"Sign-in limited to this tab session.");
-    }catch{
-      rememberBox.checked=rememberedLogin();
-      showToast("Could not change Remember me. Check your connection and retry.");
-    }finally{
-      rememberBox.disabled=connectBtn.disabled=disconnectBtn.disabled=roomInput.disabled=false;
-      watchSharedRoomSession(room);
-    }
-  });
   roomInput.addEventListener("input", () => {
     editingRoom=true;
     const pos = roomInput.selectionStart;
@@ -2646,40 +2541,20 @@ function initSlideshowControls() {
     verifyConnSeq++;
     stopSessionWatch();
     connectionState("disconnected");
-    renderLastPushInfo();
-    setSlideshowStatus("Enter your room password and select Connect.");
+    setSlideshowStatus("");
   });
-
-  passInput.addEventListener("input", () => {
-    if (!(verifiedConnection.room === normalizeRoomCode(roomInput.value) && verifiedConnection.unlocked)) {
-      setSlideshowStatus("Click Connect to establish connection with the room details.");
-    }
-  });
+  passInput.addEventListener("input",()=>setSlideshowStatus(""));
 
   $("slideshowLoginForm").addEventListener("submit", e => {
     e.preventDefault();
     if(!connectBtn.disabled) verifySlideshowConnection();
-  });
-  $("changeRoomBtn").addEventListener("click",()=>{
-    roomInput.value="";
-    passInput.value="";
-    roomInput.dispatchEvent(new Event("input"));
-    roomInput.focus();
   });
   disconnectBtn.addEventListener("click", disconnectSlideshowRoom);
   toggleBtn.addEventListener("click", () => {
     const showing = passInput.type === "text";
     passInput.type = showing ? "password" : "text";
     toggleBtn.textContent = showing ? "Show" : "Hide";
-  });
-
-  $("openDisplayLink").addEventListener("click", e => {
-    e.preventDefault();
-    openDisplaySecure(false);
-  });
-  $("openKioskLink").addEventListener("click", e => {
-    e.preventDefault();
-    openDisplaySecure(true);
+    toggleBtn.setAttribute("aria-label",toggleBtn.textContent+" password");
   });
 
   // Sync login/logout immediately when display.html logs in or locks in another tab
@@ -2726,41 +2601,6 @@ function initSlideshowControls() {
   updateSlideshowUI();
 }
 
-async function openDisplaySecure(kioskMode = false) {
-  const room = getActiveRoomCode();
-  if (!room) { showToast("Enter a Slideshow Room Code first."); $("slideshowRoomInput").focus(); return; }
-  const password = $("slideshowLoginForm").hidden ? "" : $("slideshowPassInput").value.trim();
-  const params = new URLSearchParams();
-  params.set("room", room);
-  if (kioskMode) params.set("kiosk", "1");
-
-  // If password is entered, ensure the server-side adminSessions/{uid} doc is minted first.
-  // Because index.html and display.html share the same origin & Firebase Anonymous Auth UID,
-  // display.html automatically sees the active server session without any secret in the URL!
-  if (password && !(verifiedConnection.room === room && verifiedConnection.unlocked)) {
-    try {
-      const res=await loginRoom(room,password);
-      if (res.data && res.data.ok) {
-        if(room===getActiveRoomCode()){ $("slideshowPassInput").value=""; watchSharedRoomSession(room); }
-      }
-    } catch {}
-  }
-
-  const url=SLIDESHOW_DISPLAY_PAGE+"?"+params.toString();
-  // Inherit same-origin session storage, then detach the opener.
-  const child=window.open("about:blank","_blank");
-  if(child){child.opener=null;child.location.replace(url);}
-  else location.assign(url);
-}
-
-const SLIDE_LABELS = {
-  fulfillment: "Fulfillment Metrics",
-  department: "Department Metrics",
-  associate: "Associate Performance",
-  shoutouts: "Customer Shoutouts",
-  title: "Title Slide"
-};
-
 function formatPushTimestamp(ts) {
   const d = new Date(ts);
   if (isNaN(d.getTime())) return "";
@@ -2786,14 +2626,7 @@ function renderLastPushInfo(view = currentView()) {
   const room = getActiveRoomCode();
   const map = loadLastPushMap(room);
   const info = map[view];
-  const slideTitle = SLIDE_LABELS[view] || "Selected Slide";
-  if (info && info.timestamp) {
-    el.textContent = `${slideTitle} (${room}) Last Sent: ${formatPushTimestamp(info.timestamp)}`;
-    el.style.color = "var(--walmart-navy)";
-  } else {
-    el.textContent = `${slideTitle} (${room}) Last Sent: Not sent yet`;
-    el.style.color = "#6b7280";
-  }
+  el.textContent = info?.timestamp ? "Last updated " + formatPushTimestamp(info.timestamp) : "Not sent yet";
   el.hidden = false;
 }
 
@@ -2811,6 +2644,7 @@ async function syncLastPushFromFirestore() {
   try {
     const { db, fsMod } = await getFirebaseClients();
     const map = loadLastPushMap(room);
+    const initial = {...map};
     const entries = Object.entries(SLIDE_EXPORT_MAP);
 
     await Promise.all(entries.map(async ([view, cfg]) => {
@@ -2833,6 +2667,11 @@ async function syncLastPushFromFirestore() {
       }
     }));
 
+    // Preserve a successful send that finished while the initial reads were pending.
+    const latest = loadLastPushMap(room);
+    for(const [view,info] of Object.entries(latest)){
+      if(info?.timestamp && info.timestamp!==initial[view]?.timestamp)map[view]=info;
+    }
     try {
       localStorage.setItem(`${SLIDESHOW_STORAGE_KEYS.lastPush}_${room}`, JSON.stringify(map));
     } catch {}
@@ -2875,20 +2714,16 @@ async function sendToSlideshow() {
   const room = getActiveRoomCode();
   if (!room) { showToast("Enter a Slideshow Room Code first."); $("slideshowRoomInput").focus(); return; }
   $("slideshowRoomInput").value = room;
-  const password = $("slideshowLoginForm").hidden ? "" : $("slideshowPassInput").value.trim();
-  const alreadyConnected = Boolean(navigator.onLine && verifiedConnection.room === room && verifiedConnection.unlocked && verifiedConnection.expiresAt>Date.now());
-
-  if (!password && !alreadyConnected) {
-    $("slideshowDetails").open = true;
-    setSlideshowStatus(`Enter the Admin Password for Room ${room} and click Connect.`, "err");
-    showToast(`Enter the Admin Password for Room ${room}.`);
-    $("slideshowPassInput").focus();
+  if (!navigator.onLine || verifiedConnection.room!==room || !verifiedConnection.unlocked || verifiedConnection.expiresAt<=Date.now()) {
+    connectionState("expired");
+    setSlideshowStatus("Sign in again to send your slide.","err");
     return;
   }
 
   const btn = $("sendSlideBtn");
   const exportBtn = $("exportBtn");
   const origLabel = btn.textContent;
+  $("disconnectSlideshowBtn").disabled=true;
   btn.disabled = true;
   exportBtn.disabled = true;
   btn.textContent = "Rendering Slide...";
@@ -2899,24 +2734,12 @@ async function sendToSlideshow() {
     const blob = await canvasToJpegBlob(canvas, EXPORT_JPEG_QUALITY);
 
     btn.textContent = "Connecting...";
-    setSlideshowStatus(password ? "Verifying room password..." : "Using active room session...");
-
-    if(password) await loginRoom(room,password);
     const { auth, db, storage, functions, fsMod, stMod, fnMod } = await getFirebaseClients();
     const uid = auth.currentUser.uid;
-
-    if (password) {
-
-      if(room===getActiveRoomCode()){ $("slideshowPassInput").value=""; watchSharedRoomSession(room); }
-      broadcastRoomAuth(room, true);
-    } else {
-      const statusFn = fnMod.httpsCallable(functions, "checkRoomStatus");
-      const st = await statusFn({ roomCode: room });
-      if (!st.data || !st.data.unlocked) {
-        if(room===getActiveRoomCode())connectionState("expired");
-        $("slideshowDetails").open = true;
-        throw new Error(`Session expired. Enter Admin Password for Room "${room}".`);
-      }
+    const st = await fnMod.httpsCallable(functions, "checkRoomStatus")({ roomCode: room });
+    if (!st.data?.unlocked) {
+      if(room===getActiveRoomCode())connectionState("expired");
+      throw new Error("Session expired.");
     }
 
     btn.textContent = "Uploading...";
@@ -2940,6 +2763,7 @@ async function sendToSlideshow() {
     const caption = buildSlideCaption(view);
 
     const photoDocRef = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "rooms", room, "photos", exportMeta.docId);
+    const nowTs = Date.now();
     await fsMod.runTransaction(db, async tx=>{
       const snapshot=await tx.get(photoDocRef);
       const {history=[],updatedAt,...previous}=snapshot.data()||{};
@@ -2954,17 +2778,15 @@ async function sendToSlideshow() {
       uid,
       source: "slide-metrics",
       slideType: view,
-      timestamp: Date.now(),
+      timestamp: nowTs,
       updatedAt: fsMod.serverTimestamp()
     }, { merge: true });
     });
 
     if(room===getActiveRoomCode()&&!verifiedConnection.unlocked)watchSharedRoomSession(room);
 
-    const nowTs = Date.now();
     saveLastPushInfo(view, nowTs, caption, room);
-    const fullStr = formatPushTimestamp(nowTs);
-    setSlideshowStatus(`Updated "${exportMeta.fileName}" in Room ${room} on ${fullStr}.`, "ok");
+    setSlideshowStatus("");
     showToast(`Updated ${exportMeta.fileName} on Slideshow!`, "success");
   } catch (err) {
     console.error("Send to Slideshow error:", err);
@@ -2973,13 +2795,12 @@ async function sendToSlideshow() {
     let msg = "Could not send slide. Check your connection and Firebase rules.";
     if (code.includes("not-found") || rawMsg.includes("No Room Available")) {
       msg = "No Room Available";
-      $("slideshowDetails").open = true;
+    } else if(rawMsg==="Session expired.") {
+      msg = "Session expired. Sign in again.";
     } else if (code.includes("permission-denied") || rawMsg.includes("Incorrect Admin Password")) {
-      msg = `Incorrect Admin Password for Room "${room}".`;
-      $("slideshowDetails").open = true;
+      msg = "Permission denied. Check your room access.";
     } else if (code.includes("resource-exhausted")) {
       msg = rawMsg || "Too many failed attempts. Try again later.";
-      $("slideshowDetails").open = true;
     } else if (err && err.name === "SecurityError") {
       msg = "Browser blocked local image export. Re-select the background image at the bottom.";
     } else if (code) {
@@ -2990,6 +2811,7 @@ async function sendToSlideshow() {
   } finally {
     btn.textContent = origLabel;
     btn.disabled = false;
+    $("disconnectSlideshowBtn").disabled=false;
     exportBtn.disabled = false;
   }
 }
@@ -3132,7 +2954,6 @@ function init() {
   });
 
   initSlideshowControls();
-  browseLibrary();
   initPWA();
   initCalendar();
   window.addEventListener("resize", updateContainerFonts);
