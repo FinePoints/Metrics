@@ -919,8 +919,50 @@ body:not(.kiosk-mode) :is(.workspace .card,.room-content .room-card,.room-conten
  body:not(.kiosk-mode) .cast-nav a:not([aria-current]){color:#555965}
  body:not(.kiosk-mode) .cast-nav a[aria-current]{color:#0053e2}
 }
+/* Interface type only. Keep the slide canvas and kiosk typography independent. */
+:root{
+  --cast-font:"Everyday Sans","Bogle",Figtree,Arial,sans-serif;
+  --cast-heading:#252627;
+  --cast-body:#343536;
+  --cast-secondary:#55585c;
+}
+body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.drawer,.modal,.topbar){
+  font-family:var(--cast-font);font-weight:450;color:var(--cast-body)
+}
+body:not(.kiosk-mode) :is(#studioEditor .controls-container,.room-content,.workspace,.topbar,.modal,.drawer,.controls-container) :is(input:not([type=checkbox]),select,textarea){
+  font-family:var(--cast-font);font-weight:500;color:var(--cast-body)
+}
+body:not(.kiosk-mode) :is(#studioEditor .controls-container,.workspace,.room-content,.modal,.controls-container) :is(.field label,.panel-row label,.control-group label,.remember-label,.toggle-chip,.duration-row){
+  font-weight:650;color:var(--cast-heading)
+}
+body:not(.kiosk-mode) :is(#studioLogin h1,.controls-container summary,.room-content .room-section>summary,.room-content h2,.workspace .card-head h2,.workspace #bgLibrary>summary,.topbar .brand-title,.modal h2,.drawer h2){
+  font-family:var(--cast-font);font-weight:800;color:var(--cast-heading);letter-spacing:-.025em;line-height:1.2
+}
+body:not(.kiosk-mode) :is(#studioEditor summary,.room-content .room-section>summary,.room-content h2,.workspace .card-head h2,.workspace #bgLibrary>summary){
+  font-size:clamp(19px,5.5vw,22px)
+}
+body:not(.kiosk-mode) :is(#studioAccount .identity,#displayAccount h1,.workspace .room-item-title,.room-content .gallery-caption,.drawer .gallery-caption,.workspace h3,.player-foot,.room-content .device){
+  color:var(--cast-heading);font-family:var(--cast-font);font-weight:700
+}
+body:not(.kiosk-mode) :is(#studioAccount small,#displayAccount small,#screenNote,#settingsStatus,#slideshowLastPush,.workspace .room-item-sub,.workspace .helper-text,.room-content .helper-text,.modal .helper-text,.gallery-dates){
+  font-family:var(--cast-font);font-size:14px;font-weight:450;color:var(--cast-secondary);line-height:1.4
+}
+body:not(.kiosk-mode) :is(#studioAccount small,#displayAccount small,.workspace .room-item-sub){font-size:13px;font-weight:500}
+body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.drawer,.modal,.topbar) :is(button,a.btn-link,a.btn-yellow){
+  font-family:var(--cast-font);font-weight:750
+}
+body:not(.kiosk-mode) .cast-nav a{font-family:var(--cast-font);font-weight:500}
+body:not(.kiosk-mode) .cast-nav a[aria-current]{font-weight:800}
+@media(max-width:680px){
+  body:not(.kiosk-mode) .cast-nav a{font-size:14px}
+  body:not(.kiosk-mode) #studioEditor .panel-row label{font-size:15px}
+  body:not(.kiosk-mode) .cast-nav a:not([aria-current]){color:#606268}
+}
+body:not(.kiosk-mode) #galleryDrawer .drawer-head h2{color:white}
+body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child h3{color:var(--cast-heading)}
+body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var(--cast-secondary);font-weight:450}
 </style>
-  <script defer src="updates.js?v=1.2.60" data-version="1.2.60"></script>
+  <script defer src="updates.js?v=1.2.61" data-version="1.2.61"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -1212,7 +1254,7 @@ body:not(.kiosk-mode) :is(.workspace .card,.room-content .room-card,.room-conten
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.60";
+    const APP_VERSION = "1.2.61";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
