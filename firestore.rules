@@ -1,0 +1,76 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /artifacts/{appId}/public/data {
+      function signed() { return request.auth != null; }
+      function owner(uid) { return signed() && request.auth.uid == uid; }
+      function active(path) {
+        return exists(path) && get(path).data.expiresAt > request.time.toMillis();
+      }
+      function master() {
+        return signed() && active(/databases/$(database)/documents/artifacts/$(appId)/public/data/system/masterAdmin/sessions/$(request.auth.uid));
+      }
+      function editor(room) {
+        return signed() && (active(/databases/$(database)/documents/artifacts/$(appId)/public/data/rooms/$(room)/adminSessions/$(request.auth.uid)) || master());
+      }
+      function knownRoom(room) {
+        return appId == "opdslide" && exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/roomMeta/$(room));
+      }
+      match /backgroundThemes/{themeId} {
+        allow read: if signed() && appId == "opdslide";
+        allow create, update: if appId == "opdslide" && master()
+          && request.resource.data.keys().hasOnly(["name","images"])
+          && request.resource.data.name is string && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 60 && request.resource.data.images is map;
+        allow delete: if appId == "opdslide" && master() && resource.data.images.size() == 0;
+      }
+      // System, rate limit and room metadata documents remain denied by default.
+      match /system/masterAdmin/sessions/{uid} {
+        allow read: if owner(uid);
+      }
+      match /rooms/{room}/adminSessions/{uid} {
+        allow read: if owner(uid);
+      }
+      function sameRoom(room, epoch) {
+        return knownRoom(room) && get(/databases/$(database)/documents/artifacts/$(appId)/public/data/roomMeta/$(room)).data.kioskEpoch == epoch;
+      }
+      function viewer(room) {
+        let tv = /databases/$(database)/documents/artifacts/$(appId)/public/data/rooms/$(room)/trustedKiosks/$(request.auth.uid);
+        return (editor(room) && knownRoom(room)) || (active(tv) && sameRoom(room, get(tv).data.epoch));
+      }
+      match /rooms/{room}/trustedKiosks/{uid} {
+        allow list: if master();
+        allow get: if master() || (owner(uid) && (resource == null || sameRoom(room,resource.data.epoch)));
+      }
+      match /rooms/{room}/photos/{photo} {
+        allow read: if signed() && viewer(room);
+        allow create, update: if editor(room) && request.resource.data.uid == request.auth.uid;
+        allow delete: if editor(room);
+      }
+      match /rooms/{room}/screens/{uid} {
+        allow read: if editor(room) && knownRoom(room);
+        allow create, update: if owner(uid) && viewer(room)
+          && request.resource.data.keys().hasOnly(['seen','status','slide'])
+          && request.resource.data.seen == request.time
+          && request.resource.data.status is string && request.resource.data.status.size() <= 80
+          && request.resource.data.slide is string && request.resource.data.slide.size() <= 100;
+      }
+      match /rooms/{room}/broadcast/{kind} {
+        function command(d) {
+          return kind == 'command' && d.keys().hasOnly(['sent','target','token','issued','action'])
+            && d.action in ['previous','next','pause','play','reload']
+            && d.target is string && d.target.size() <= 128 && d.token is string && d.token.size() <= 64
+            && d.issued is int && d.issued >= request.time.toMillis()-30000 && d.issued <= request.time.toMillis()+30000;
+        }
+        function notice(d) {
+          return kind == 'notice' && d.keys().hasOnly(['sent','message','until'])
+            && d.message is string && d.message.size() <= 240
+            && d.until is int && d.until >= 0 && d.until <= request.time.toMillis()+3630000;
+        }
+        allow read: if signed() && viewer(room) && kind in ['notice','command'];
+        allow create, update: if editor(room) && knownRoom(room) && request.resource.data.sent == request.time
+          && (command(request.resource.data) || notice(request.resource.data));
+      }
+    }
+  }
+}
