@@ -809,9 +809,14 @@ body .cast-nav a[aria-current]{cursor:default}
 #slideshowRemember{width:18px;height:18px;accent-color:var(--royal)}
 #connectSlideshowBtn{background:var(--royal);font-size:17px;min-height:46px;border-radius:30px}
 #slideshowStatus:empty{display:none}
+#studioAccount{display:flex;align-items:center;gap:10px;margin-bottom:14px;font:700 16px var(--cast-font)}
+#studioAccount .identity{margin-right:auto;overflow-wrap:anywhere;min-width:0}
+#studioAccount .identity:before{content:"";display:inline-block;width:9px;height:9px;background:#138343;border-radius:50%;margin-right:7px}
+#studioAccount small{display:block;color:#526887;font-size:12px;margin:2px 0 0 16px}
+#studioAccount button{padding:10px 12px;border-radius:20px;white-space:nowrap;font-size:14px}
 .action-row{align-items:start}
 #slideshowLastPush{text-align:center;color:#455f82;font-size:14px;font-weight:600;margin-top:8px;line-height:1.4}
-
+@media(max-width:410px){#studioAccount{gap:6px;font-size:15px}#studioAccount button{padding:10px;font-size:13px}}
 html.session-pending,html.session-pending body{background:#f3f7fd}
 html.session-pending body > :not(#sessionWait){display:none!important}
 html.session-pending body #sessionWait:not([hidden]){
@@ -825,138 +830,27 @@ html.session-pending body #sessionWait:not([hidden]){
 #sessionWait button:not([hidden]){background:#ffc220;color:#001e60;border:none;border-radius:30px;padding:12px 24px;font:inherit;cursor:pointer}
 @keyframes wcTurn{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#sessionWait span:before{animation:none}}
-/* WaltonCast signed-in layout */
-:root{--wc-max:1160px;--wc-pad:max(18px,calc((100% - var(--wc-max))/2));--wc-text:#252731}
-body:not(.kiosk-mode) .wc-bar{
- display:flex;align-items:center;justify-content:flex-start;width:100%;height:70px;padding:0 var(--wc-pad);
- box-sizing:border-box;gap:12px;background:var(--royal);border-bottom:1px solid #ffffff3d
-}
-body:not(.kiosk-mode) .wc-bar .toolbar-logo{height:42px;max-width:50vw;object-fit:contain}
-body:not(.kiosk-mode) .wc-bar .wc-hamb{display:grid;place-items:center;padding:0;margin:0 0 0 -8px;background:none;color:white;width:40px;min-height:44px;border:0;box-shadow:none;cursor:pointer}
-.wc-hamb svg{width:25px;height:25px}
-.wc-bar .wc-avatar{margin-left:auto;background:#d3e6ff;color:#082454;display:grid;place-items:center;border-radius:50%;width:40px;height:40px;font:650 15px var(--cast-font)}
-body:not(.kiosk-mode) .wc-bar .nc-info.btn-primary{right:calc(var(--wc-pad) + 46px)!important}
-body:has(#studioLogin:not([hidden])) .wc-bar :is(.wc-avatar,.wc-hamb),
-body:has(#masterGateModal:not([hidden])) :is(.wc-bar,.wc-hero){display:none!important}
-body:has(#studioLogin:not([hidden])) .wc-bar{justify-content:center}
-body:has(#studioLogin:not([hidden])) .wc-bar .nc-info.btn-primary{right:10px!important}
-body:not(.kiosk-mode) .wc-hero{box-sizing:border-box;display:block;width:100%;background:var(--royal);color:white;padding:0 var(--wc-pad);font-family:var(--cast-font);margin:0}
-.wc-grid{display:grid;grid-template-columns:minmax(0,1fr) 245px;align-items:center;grid-template-rows:1fr auto;gap:14px 20px;padding:20px 0 24px}
-.wc-art{grid-area:1/2/3/3;width:100%;max-height:195px;align-self:center}
-.wc-copy{min-width:0;overflow-wrap:anywhere}
-.wc-hero .wc-copy h1{color:white;margin:0 0 12px;font-size:clamp(25px,3vw,34px);line-height:1.12;letter-spacing:-.7px;font-weight:800}
-.wc-hero .wc-role{font-size:18px;line-height:1.35;font-weight:750;margin-bottom:6px}
-.wc-hero .wc-meta{display:flex;align-items:center;gap:8px;font-size:16px;line-height:1.3;margin-top:5px}
-.wc-meta span{min-width:0;overflow-wrap:anywhere}
-.wc-hero .wc-meta svg,.wc-actions svg{width:19px;height:19px;flex:none}
-body .wc-hero .pill{display:inline-flex;vertical-align:middle;padding:0;border:none;margin:0 0 3px 5px;background:transparent;color:white}
-body .wc-hero .pill-dot{box-sizing:border-box;border:2px solid white;background:#ffbd25;width:16px;height:16px;border-radius:50%;box-shadow:none}
-body .wc-hero .live .pill-dot{background:#71c900}
-body .wc-hero .err .pill-dot{background:#d83249}
-body .wc-hero .pill.live #connText{width:1px;height:1px;overflow:hidden;position:absolute;clip-path:inset(50%)}
-body .wc-hero .pill:not(.live) #connText{font:600 13px var(--cast-font);white-space:normal}
-.wc-actions{display:flex;align-items:center;gap:12px}
-body:not(.kiosk-mode) .wc-hero .wc-actions button{
- display:inline-flex;align-items:center;justify-content:center;min-width:0;width:auto;min-height:46px;height:auto;gap:8px;
- padding:10px 22px;background:#001e60;color:white;font:750 16px/1.15 var(--cast-font);
- border-radius:40px;box-shadow:none;border:0;cursor:pointer;white-space:normal;margin:0
-}
-body:not(.kiosk-mode) .wc-hero .wc-actions button:last-child{background:#003ba3;border:1px solid #ffffff69}
-body:not(.kiosk-mode) .wc-hero .wc-actions button:hover{background:#082b78}
-body .wc-hero .wc-actions #kioskBtn:before{display:none}
-body .wc-hero button:focus-visible,body .wc-bar button:focus-visible{outline:3px solid #ffc220;outline-offset:2px}
-#wcMenu{box-sizing:border-box;background:white;color:var(--wc-text);border:none;border-radius:18px;width:min(390px,92vw);max-height:85dvh;padding:20px;font:650 17px var(--cast-font)}
-#wcMenu::backdrop{background:#00143b90}
-#wcMenu header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:23px}
-body #wcMenu button{width:100%;color:var(--ink);text-align:left;justify-content:space-between;display:flex;align-items:center;font:650 16px var(--cast-font);padding:14px 4px;border:none;border-top:1px solid #e3e6ec;background:white;cursor:pointer;border-radius:0}
-body #wcMenu button:hover{color:var(--royal)}
-body #wcMenu header button{width:40px;justify-content:center;padding:5px;border:none;font-size:25px}
-#wcMenu button[data-jump]:after{content:'›';font-size:20px}
-body:not(.kiosk-mode) :is(.room-panel,#studioEditor,.workspace){color:var(--wc-text)}
-body:not(.kiosk-mode):has(.wc-bar){background:#f5f6f8}
-body:not(.kiosk-mode) :is(#studioEditor .controls-container>.panel,#studioEditor .controls-container details,.room-content .room-section,.room-content .room-card,.workspace .card){background:white;border:0;box-shadow:none;border-radius:12px;color:var(--wc-text)}
-body:not(.kiosk-mode) :is(#studioEditor summary,.room-content .room-section>summary,.workspace .card-head h2,.room-content h2,.workspace #bgLibrary>summary,.wc-section-title){font-size:22px;color:var(--wc-text);font-weight:800;letter-spacing:-.5px;line-height:1.2}
-.wc-section-title{margin:0;padding-bottom:14px;border-bottom:1px solid #e0e1e6}
-body .workspace .room-item.selected{color:var(--ink);background:#eff3ff;border:none;box-shadow:inset 4px 0 var(--royal);border-radius:8px}
-body .room-content .cast-preview{background:#eef2ff;color:var(--ink)}
-body .room-content .gallery-title{border-bottom:1px solid #e4e6ec;padding-bottom:12px}
-body .room-content .gallery-title button{background:white;color:var(--wc-text);border:0;text-decoration:underline;font-size:15px;padding-right:0}
-body .room-content .room-section.live-section>summary{background:white}
-body .workspace #controlDeck>.tools:first-child{background:#f1f4ff}
-body .workspace .card-head{border-color:#e1e4e9}
-body .workspace{padding-bottom:95px}
-body .room-panel .room-content{padding-bottom:105px}
-body .cast-nav{box-sizing:border-box}
+
+/* WaltonCast interface palette */
+body:not(.kiosk-mode){background-color:#f5f6f8}
+body:not(.kiosk-mode) :is(.toolbar,.metrics-bar){background-color:#0053e2}
+body:not(.kiosk-mode) :is(.room-content,.workspace,.topbar,#studioEditor .controls-container,.controls-container .panel-row label,.room-content .room-section>summary,.room-content .room-section.live-section>summary,.room-content h2,.controls-container summary,.workspace .card-head h2,.workspace #bgLibrary>summary,.topbar .brand-title){color:#252731}
+body:not(.kiosk-mode) :is(#kioskBtn,#uploadOpenBtn,#sendSlideBtn,#exportBtn,#roomKioskLink,#createRoomForm .btn-primary){background-color:#001e60;color:#fff;border-color:#001e60}
+body:not(.kiosk-mode) :is(#displayAccount #lockAdminBtn,#studioAccount #disconnectSlideshowBtn,#lockMasterBtn){background-color:#003ba3;color:white;border-color:#003ba3}
+body:not(.kiosk-mode) :is(.workspace .room-item.selected,.room-content .cast-preview,.workspace #controlDeck>.tools:first-child){background-color:#eff3ff}
+body:not(.kiosk-mode) :is(.workspace .card,.room-content .room-card,.room-content .room-section,#studioEditor .panel){border-color:#e1e4e9}
 @media(min-width:681px){
- body .cast-nav{width:100%;background:var(--royal);box-shadow:none;border-bottom:1px solid #ffffff35;padding:0 var(--wc-pad)}
- body .cast-nav a,body .cast-nav a[aria-current],body .cast-nav a:hover{color:white;height:48px}
- body .cast-nav a:not([aria-current]){color:#deecff}
- body .cast-nav a[aria-current]::after{background:white;height:3px}
+ body:not(.kiosk-mode) .cast-nav{background-color:#0053e2;border-color:#ffffff35}
+ body:not(.kiosk-mode) .cast-nav a{color:#deecff}
+ body:not(.kiosk-mode) .cast-nav a:is(:hover,[aria-current]){color:white}
+ body:not(.kiosk-mode) .cast-nav a[aria-current]::after{background-color:white}
 }
 @media(max-width:680px){
- body .cast-nav{background:white;box-shadow:0 -3px 10px #0920420c}
- body .cast-nav a{color:#555965;font-size:14px;font-weight:550;gap:4px}
- body .cast-nav a[aria-current]{color:var(--royal);font-weight:800}
- body .cast-nav a[aria-current]::after{height:3px;width:42px;top:-1px}
- body:not(.kiosk-mode) .wc-bar{height:62px;gap:8px}
- body:not(.kiosk-mode) .wc-bar .toolbar-logo{height:36px;max-width:45vw}
- .wc-bar .wc-avatar{height:37px;width:37px}
- .wc-grid{grid-template-columns:minmax(0,1fr) 41%;grid-template-rows:auto auto;gap:14px 5px;padding:14px 0 17px}
- .wc-art{grid-area:1/2;max-height:153px}
- .wc-hero .wc-copy h1{font-size:clamp(20px,5.65vw,25px);letter-spacing:-.4px;margin-bottom:13px}
- .wc-hero .wc-role{font-size:16px}
- .wc-hero .wc-meta{font-size:14px;gap:6px}
- .wc-hero .wc-meta svg,.wc-actions svg{width:16px;height:16px}
- .wc-actions{grid-column:1/-1;gap:8px}
- body:not(.kiosk-mode) .wc-hero .wc-actions button{flex:1 0 auto;min-height:44px;padding:9px 10px;font-size:14px;gap:6px}
- body:not(.kiosk-mode) .wc-hero .wc-actions button:last-child{flex:0 0 auto;padding-inline:12px}
- body #studioEditor .controls-container,body .room-panel .room-content,body .workspace{padding-inline:0;margin-top:0;padding-top:0}
- body:not(.kiosk-mode) :is(#studioEditor .controls-container>.panel,#studioEditor .controls-container details,.room-content .room-card,.room-content .room-section,.workspace .card){border-radius:0;margin:0 0 8px;--pad:17px}
- body .workspace,body .dash-grid,body .dash-side,body .workspace .main-stack{gap:0}
- body .dash-grid{margin-bottom:0}
- body #studioEditor .controls-container .panel,body .room-content .room-card,body .workspace .card,body #studioEditor .controls-grid{padding:20px 17px}
- body .room-content .room-section>summary,body #studioEditor .controls-container summary{padding:18px 17px}
- body .room-content .room-section .panel-body{padding-inline:17px}
- body .workspace #bgLibrary{padding:17px}
- body #studioEditor .controls-container .panel-row label{font-size:15px;color:#272935}
- body .room-content #transport button{border-radius:50%;width:40px}
+ body:not(.kiosk-mode) .cast-nav a:not([aria-current]){color:#555965}
+ body:not(.kiosk-mode) .cast-nav a[aria-current]{color:#0053e2}
 }
-@media(max-width:370px){
- :root{--wc-pad:13px}
- body:not(.kiosk-mode) .wc-hero .wc-actions button{font-size:13px;padding-inline:7px}
- .wc-actions{gap:6px}
- body .wc-actions svg{display:none}
- .wc-hero .wc-meta{font-size:13px}
- body .wc-hero .pill-dot{width:13px;height:13px}
-}
-#roomTools .wc-role small{font:inherit;color:white}
-#studioAccount{--wc-max:870px}
-body:has(#studioEditor) .wc-bar,body:has(#studioEditor) .cast-nav{--wc-max:870px}
-body .wc-bar .wc-avatar{flex:none}
-body .wc-hero .wc-actions button{box-sizing:border-box}
-body:not(.kiosk-mode) .wc-hero .wc-actions button{white-space:nowrap}
-body .wc-hero svg{overflow:hidden}
-body .wc-hero .wc-art{display:block}
-body .wc-hero .wc-grid{position:relative}
-body .wc-hero .wc-actions{min-width:0}
-body .wc-hero .wc-actions svg{flex:none}
-body .wc-hero .pill{margin-right:0}
-body .wc-hero .pill.live{gap:0}
-@media(max-width:435px){
- body:not(.kiosk-mode) #wcAdmin .wc-actions button{padding-inline:8px;font-size:13px;gap:4px}
- body #wcAdmin .wc-actions{gap:6px}
-}
-@media(max-width:399px){body #wcAdmin .wc-actions svg{display:none}}
-@media(max-width:370px){
- body:not(.kiosk-mode) #displayAccount .wc-actions #kioskBtn{flex:1 1 auto;padding-inline:10px}
- body:not(.kiosk-mode) #wcAdmin .wc-actions button{padding-inline:6px;font-size:12.5px}
-}
-body:not(.kiosk-mode) #displayAccount .wc-actions #kioskBtn{flex:1 0 auto;font:750 14px/1.15 var(--cast-font);gap:6px;padding:9px 10px}
-@media(min-width:681px){body:not(.kiosk-mode) #displayAccount .wc-actions #kioskBtn{flex:0 0 auto;font-size:16px;padding:10px 22px}}
-@media(max-width:370px){body:not(.kiosk-mode) #displayAccount .wc-actions #kioskBtn{font-size:13px;padding:9px 7px}}
-
 </style>
-  <script defer src="updates.js?v=1.2.59" data-version="1.2.59"></script>
+  <script defer src="updates.js?v=1.2.60" data-version="1.2.60"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -1004,9 +898,9 @@ body:not(.kiosk-mode) #displayAccount .wc-actions #kioskBtn{flex:1 0 auto;font:7
     Tap here to Install App to Home Screen
   </button>
 
-  <div class="toolbar wc-bar"><button type="button" class="wc-hamb" aria-label="Page shortcuts" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
+  <div class="toolbar">
     <img id="toolbar-logo" src="waltoncast.svg" class="toolbar-logo" alt="WaltonCast"><span class="nc-section">Studio</span>
-  <span id="wcAvatar" class="wc-avatar" aria-hidden="true">RA</span></div>
+  </div>
 
   <nav class="cast-nav" aria-label="WaltonCast"><a href="index.html" aria-current="page" onclick="return false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h18v11H3zM3 9l-1-4 18-3 1 4L3 9m4-5 3 4m3-5 3 4"/></svg>Studio</a><a href="display.html" ><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/></svg>Display</a><a href="admin.html" ><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6h4m4 0h12M2 12h12m4 0h4M2 18h6m4 0h10"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg><span class="long-admin">Control Center</span><span class="mobile-admin">Admin</span></a></nav>
   <section class="controls-container" id="studioLogin" aria-labelledby="loginTitle">
@@ -1028,57 +922,12 @@ body:not(.kiosk-mode) #displayAccount .wc-actions #kioskBtn{flex:1 0 auto;font:7
     </form>
   </section>
   <main id="studioEditor" hidden>
-<header class="wc-hero" id="studioAccount">
- <div class="wc-grid">
-  <div class="wc-copy">
-   <h1>Studio <span class="pill live" role="img" aria-label="Signed in"><span class="pill-dot"></span></span></h1>
-   <div class="wc-role">Room Admin</div>
-   <div class="wc-meta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V4h16v17M2 21h20M9 21v-6h6v6M8 8h2m4 0h2M8 11h2m4 0h2"/></svg><span id="studioUsername"></span></div>
-   <div class="wc-meta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h20v16H2zM3 17l5-6 5 5 3-3 5 5M15 8h1"/></svg><span id="wcSlideType"></span></div>
-  </div>
-  <svg class="wc-art" aria-hidden="true" viewBox="0 0 216 190" xmlns="http://www.w3.org/2000/svg">
-<defs><clipPath id="teamCrop"><circle cx="121" cy="95" r="93"/></clipPath></defs>
-<g clip-path="url(#teamCrop)">
-<path fill="#cbeeff" d="M20 0h199v200H20z"/>
-<circle cx="184" cy="170" r="90" fill="#acdffa"/>
-<path fill="#082553" d="M105 185l5-89q1-20 29-26l26-2q28 5 35 25l21 65-10 45z"/>
-<path fill="#a95f39" d="M139 48h24v22q-12 22-25 0z"/>
-<path fill="#804024" d="M139 52h23v9l-16 9-7-3z"/>
-<path fill="#b97049" d="M132 30q-1-20 18-20 21 0 19 23l-2 14q-3 16-17 16-14-2-17-16z"/>
-<ellipse fill="#b97049" cx="132" cy="39" rx="4" ry="6"/><ellipse fill="#b97049" cx="168" cy="39" rx="4" ry="6"/>
-<path fill="#111e38" d="M131 36q-8-18 3-23 4-10 17-6 10-4 16 5 9 4 2 24l-4-10-2-5q-12 4-25 0l-4 15z"/>
-<g fill="none" stroke="#302020" stroke-width="2" stroke-linecap="round"><path d="M137 32l7-1m10 0 7 1m-20 5v1m16-1v1"/></g>
-<path d="M149 38l-3 7h5" fill="none" stroke="#804024" stroke-width="1.5"/>
-<path fill="#fff" d="M142 50q7 2 14 0-7 10-14 0"/>
-<path d="M134 71l17 18 16-19" stroke="#1784ee" fill="none" stroke-width="3"/>
-<g transform="rotate(-8 171 98)"><rect x="159" y="90" width="26" height="17" rx="2" fill="white"/><path stroke="#1b77cb" stroke-width="4" d="M159 103h26"/><path stroke="#ffc220" stroke-width="3" d="M163 95h10"/></g>
-<path fill="#b97049" d="M183 129l17-9q8 20-4 30l-32 15-5-14 22-11z"/>
-<path fill="#091530" d="M43 119q-9-15 0-30t5-28q-1-36 31-34 24 1 25 33-1 15 6 23 15 19 0 42z"/>
-<path fill="#ffbb90" d="M65 69h20l2 20 10 4-21 19-21-19 9-5z"/>
-<path fill="#e58c67" d="M65 71l20 1v9l-14 5-6-2z"/>
-<path fill="#ffc49e" d="M56 52q14-4 16-14 8 13 24 15v11q-4 16-20 16T56 62z"/>
-<g fill="#ffc49e"><circle cx="56" cy="59" r="5"/><circle cx="96" cy="59" r="5"/></g>
-<g stroke="#292137" stroke-width="2" stroke-linecap="round"><path d="M63 54l6-1m13 0 6 1m-22 5v1m19-1v1"/></g>
-<path d="M68 68q7 3 15 0-7 10-15 0" fill="#fff"/><circle cx="55" cy="65" r="2.5" fill="#ffc220"/><circle cx="97" cy="65" r="2.5" fill="#ffc220"/>
-<path fill="#1a74c9" d="M39 98l20-10q15 15 32 0l22 8 15 35-15 9 4 55H41z"/>
-<path fill="#113e80" d="M56 90l8-3q10 15 22 0l11 5 2 100H50z"/>
-<path fill="#299bf2" d="M36 100l26-14 6 106H40l2-57-18-9zm53-13 20 7 8 97H85z"/>
-<path d="M91 125h16m-13-6h10" stroke="white" stroke-width="3"/>
-<path fill="#ffc49e" d="M107 136l19-6 6 35-17 10z"/>
-<path fill="#405a80" stroke="#728aac" stroke-width="2" d="M111 117l35-6 23 49-35 7z"/>
-<path fill="#b97049" d="M177 142q-9-3-12-8-5-1-3 7l-13 5q-4 10 8 15l20-7z"/>
-</g>
-<path fill="#ffc49e" d="M36 131Q15 116 14 90L7 78q-2-5 2-4l5 5-4-14q0-5 4-2l5 11-1-15q2-5 4-1l2 15 3-11q4-3 4 2l-2 15 5-6q6-3 3 4l-8 14q1 12 18 24z"/>
-<path fill="#299bf2" d="M42 98l-12 13 10 25 14-10-2-20z"/>
-<g fill="none" stroke="#ffce38" stroke-width="3" stroke-linecap="round"><path d="M9 48q6-8 14-9M4 40q5-7 13-10"/></g>
-</svg>
-
-  <div class="wc-actions"><button type="button" data-jump="[data-view-controls]:not([hidden])" ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16 17 3l4 4-13 13-5 1zM14 6l4 4"/></svg>Edit slide</button><button type="button" data-jump=".responsive-viewer" ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12Q12-3 22 12Q12 27 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg>Preview</button><button id="disconnectSlideshowBtn" type="button">Log Out</button></div>
- </div>
-</header>
   <div class="controls-container">
+    <header id="studioAccount">
+      <div class="identity"><span id="studioUsername"></span><small>Room Admin</small></div>
+      <button type="button" id="disconnectSlideshowBtn" class="disconnect-btn">Log Out</button>
+    </header>
     <div class="panel">
-      <h2 class="wc-section-title">Slide setup</h2>
       <div class="panel-row">
         <label for="viewSelect">Slide Selection:</label>
         <select id="viewSelect">
@@ -1194,7 +1043,7 @@ body:not(.kiosk-mode) #displayAccount .wc-actions #kioskBtn{flex:1 0 auto;font:7
   <script>
 "use strict";
 
-const APP_VERSION = "1.2.59";
+const APP_VERSION = "1.2.60";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -2229,7 +2078,6 @@ function updateContainerFonts() {
 }
 
 function toggleView() {
-  $("wcSlideType").textContent=$("viewSelect").selectedOptions[0].textContent;
   const view = currentView();
   const isTitle = view === "title";
 
@@ -2541,7 +2389,6 @@ function updateSlideshowUI() {
   $("studioLogin").hidden=valid;
   $("studioEditor").hidden=!valid;
   $("studioUsername").textContent=valid?room:"";
-  $("wcAvatar").textContent=room.slice(0,2);
   if(valid){
     sessionStart.finish();
     $("slideshowPassInput").value="";
@@ -3187,29 +3034,6 @@ function init() {
 }
 
 init();
-</script>
-<dialog id="wcMenu" aria-labelledby="wcHeading"><header><span id="wcHeading">Studio shortcuts</span><button type="button" aria-label="Close shortcuts">×</button></header><button type="button" data-jump="#studioEditor .panel">Slide setup</button><button type="button" data-jump="[data-view-controls]:not([hidden])">Edit slide</button><button type="button" data-jump=".action-row">Export and send</button><button type="button" data-jump=".responsive-viewer">Preview</button></dialog>
-<script>
-(() => {
- const menu=document.getElementById("wcMenu");
- document.querySelector(".wc-hamb").onclick=()=>menu.showModal();
- menu.querySelector("header button").onclick=()=>menu.close();
- menu.addEventListener("keydown",e=>e.stopPropagation());
- menu.addEventListener("click",e=>{if(e.target===menu)menu.close()});
- for(const button of document.querySelectorAll("[data-jump]")){
-   button.onclick=()=>{
-     menu.close();
-     const target=document.querySelector(button.dataset.jump);
-     if(!target)return;
-     const panel=target.closest("details")||target.querySelector("details");
-     if(panel)panel.open=true;
-     const area=panel||target;
-     if(!area.hasAttribute("tabindex"))area.tabIndex=-1;
-     area.focus({preventScroll:true});
-     area.scrollIntoView({block:"start"});
-   };
- }
-})();
 </script>
 </body>
 </html>
