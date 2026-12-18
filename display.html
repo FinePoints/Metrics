@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="session-pending">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -922,10 +922,61 @@ body :is(.controls-container>.panel,.controls-container details,.room-card,.room
 body .cast-nav a[aria-current]{cursor:default}
 @media(max-width:850px){.dash-heading .dash-actions{justify-content:flex-end}.dash-grid #kioskBtn{width:100%;margin-top:12px}.dash-heading #roomSettings{font-size:13px;min-height:34px}.dash-heading .dash-actions{width:auto}.room-content #remote select{grid-column:auto}}
 @media(max-width:680px){body:has(.controls-container){padding-bottom:80px}.controls-container{padding-bottom:0}.controls-container summary{font-size:17px}.controls-container .panel-row select{max-width:59%}}
+html.session-pending,html.session-pending body{background:#f3f7fd}
+html.session-pending body > :not(#sessionWait){display:none!important}
+html.session-pending body #sessionWait:not([hidden]){
+  display:flex!important;position:fixed;inset:0;flex-direction:column;align-items:center;
+  justify-content:center;gap:22px;background:#0053e2;color:white;text-align:center;
+  padding:24px;font:600 16px Figtree,Arial,sans-serif;z-index:2147483647
+}
+#sessionWait img{max-width:85%}
+#sessionWait span:before{content:"";display:block;width:28px;height:28px;margin:0 auto 16px;
+ border:4px solid #ffffff55;border-top-color:#ffc220;border-radius:50%;animation:wcTurn .85s linear infinite}
+#sessionWait button:not([hidden]){background:#ffc220;color:#001e60;border:none;border-radius:30px;padding:12px 24px;font:inherit;cursor:pointer}
+@keyframes wcTurn{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#sessionWait span:before{animation:none}}
 </style>
-  <script defer src="updates.js?v=1.2.51" data-version="1.2.51"></script>
+  <script defer src="updates.js?v=1.2.52" data-version="1.2.52"></script>
 </head>
 <body class="room-locked">
+  <div id="sessionWait" hidden>
+    <img src="waltoncast.svg" alt="WaltonCast" width="210">
+    <span role="status">Checking your session…</span>
+    <button type="button" hidden>Try again</button>
+  </div>
+  <script>
+  window.sessionStart = (() => {
+    const panel = document.getElementById("sessionWait");
+    const message = panel.querySelector("span"), retry = panel.querySelector("button");
+    let pending = true, slow;
+    function problem() {
+      if (!pending) return;
+      panel.hidden = false;
+      message.textContent = navigator.onLine
+        ? "Session check delayed. Check your connection."
+        : "You’re offline. We’ll retry when you reconnect.";
+      retry.hidden = !navigator.onLine;
+    }
+    const delay = setTimeout(() => { if (pending) panel.hidden = false; }, 300);
+    slow = setTimeout(problem, 15000);
+    retry.onclick = () => location.reload();
+    window.addEventListener("offline", problem);
+    window.addEventListener("online", () => { setTimeout(() => { if (pending && navigator.onLine) location.reload(); }, 500); });
+    if (!navigator.onLine) problem();
+    return {
+      problem,
+      finish() {
+        if (!pending || !navigator.onLine) return;
+        pending = false;
+        clearTimeout(delay);
+        clearTimeout(slow);
+        panel.hidden = true;
+        document.documentElement.classList.remove("session-pending");
+      }
+    };
+  })();
+  </script>
+
   <script>if(new URLSearchParams(location.search).get("trusted")==="1")document.body.classList.add("trusted");</script>
   <div id="toast" role="alert"></div>
 
@@ -1241,7 +1292,7 @@ body .cast-nav a[aria-current]{cursor:default}
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.51";
+    const APP_VERSION = "1.2.52";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -2978,6 +3029,7 @@ async function signIntoRoom(room,password,remember){
         const end=snap.exists()?snap.data().expiresAt:0;
         if(!Number.isFinite(end)||end<=Date.now()||auth.currentUser?.uid!==state.uid){
           if(trusted)$("tvMessage").textContent="Enter a new code to authorize this display.";
+          sessionStart.finish();
           lockDisplay();return;
         }
         if(trusted)renewAt=snap.data().renewAt;
@@ -2990,6 +3042,7 @@ async function signIntoRoom(room,password,remember){
         $("gatePassInput").value="";
         updateAdminUI();
         document.body.classList.remove("room-locked");
+        sessionStart.finish();
         if(first){
           if(trusted || new URLSearchParams(location.search).get("kiosk")==="1")enterKiosk(false);
           else openRoomTools();
@@ -2999,6 +3052,8 @@ async function signIntoRoom(room,password,remember){
       },err=>{
         if(generation!==listenerGeneration)return;
         if(trusted)$("tvMessage").textContent="Could not verify this TV. Check the room link or request a new code.";
+        if(err.code==="permission-denied")sessionStart.finish();
+        else sessionStart.problem();
         lockDisplay();
         if(!closing && err.code!=="permission-denied")scheduleFirebaseReconnect();
       });
@@ -3122,6 +3177,7 @@ async function signIntoRoom(room,password,remember){
         attachRoomListeners();
       } catch (err) {
         if(trusted)$("tvMessage").textContent="Waiting for a connection. Retrying automatically…";
+        sessionStart.problem();
         console.error("Firebase init failed:", err);
         const detail = [err.code, err.message].filter(Boolean).join(": ") || "Unknown error";
         setConn(`Reconnecting (${err.code || "net"})…`, "err");
@@ -3439,6 +3495,7 @@ async function signIntoRoom(room,password,remember){
 
     function bootDisplay() {
       initUI();
+      if(!ROOM_CODE)sessionStart.finish();
       window.addEventListener("pagehide",()=>document.body.classList.add("room-locked"));
       window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
       initFirebase();

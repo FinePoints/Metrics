@@ -1,4 +1,4 @@
-const CACHE_NAME = "slide-metrics-v1.2.40";
+const CACHE_NAME = "slide-metrics-v1.2.41";
 const scope = self.registration.scope;
 
 const sdk = ["app","auth","storage","functions","firestore"].map(name =>
@@ -21,6 +21,19 @@ self.addEventListener("activate", event => {
     await self.clients.claim();
   })());
 });
+
+// Offline navigation fallback contains no room data or admin controls.
+function offlinePage() {
+  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>WaltonCast offline</title>
+    <style>body{display:grid;place-items:center;min-height:100vh;margin:0;background:#0053e2;color:white;text-align:center;font:16px Arial}
+    button{font:inherit;padding:12px 20px;border:0;border-radius:24px;background:#ffc220;color:#001e60}</style>
+    <main><h1>WaltonCast</h1><p>You’re offline. We’ll retry when you reconnect.</p>
+    <button onclick="location.reload()">Try again</button></main>
+    <script>addEventListener("online",()=>setTimeout(()=>location.reload(),500))</script></html>`,
+    {status:503,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
+}
 
 self.addEventListener("fetch", event => {
   const request = event.request;
@@ -49,13 +62,13 @@ self.addEventListener("fetch", event => {
   const asset = /^(figtree\.woff2|updates\.js|favicon\.svg|waltoncast\.svg|555\.jpg|facts\.json|images\/[\w/-]+\.jpg)$/.test(path);
   // Always revalidate Control Center without saving it for offline use.
   if (path === "admin.html" && request.mode === "navigate") {
-    event.respondWith(fetch(request,{cache:"no-cache"}));
+    event.respondWith(fetch(request,{cache:"no-cache"}).catch(offlinePage));
     return;
   }
   if (!display && !asset && path !== "" && path !== "index.html") return;
 
   // Only static files use a shared key. Room and timestamp values stay out of storage.
-  const allowed = display ? ["room", "kiosk", "mode", "v"] : asset ? ["v", "t"] : ["v"];
+  const allowed = display ? ["room", "kiosk", "trusted", "mode", "v"] : asset ? ["v", "t"] : ["v"];
   if (!asset) allowed.push("wcRefresh");
   for (const key of url.searchParams.keys()) if (!allowed.includes(key)) return;
   const applying = request.mode === "navigate" && url.searchParams.has("wcRefresh");
@@ -76,6 +89,7 @@ self.addEventListener("fetch", event => {
       const saved = await cache.match(key);
       if (saved) return saved;
     } catch {}
+    if (request.mode === "navigate") return offlinePage();
     return new Response("Offline. Reconnect and reload WaltonCast.", {
       status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" }
     });

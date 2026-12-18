@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="session-pending">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -17,7 +17,7 @@
   <link rel="manifest" href="site.webmanifest">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://cdnjs.cloudflare.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://*.firebasestorage.app; connect-src 'self' https://www.gstatic.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.cloudfunctions.net https://*.run.app https://firebasestorage.googleapis.com https://*.firebasestorage.app; font-src 'self' data:; object-src 'none'; base-uri 'self';">
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
   <style>
 :root {
   --walmart-navy: #002244;
@@ -817,10 +817,61 @@ body .cast-nav a[aria-current]{cursor:default}
 .action-row{align-items:start}
 #slideshowLastPush{text-align:center;color:#455f82;font-size:14px;font-weight:600;margin-top:8px;line-height:1.4}
 @media(max-width:410px){#studioAccount{gap:6px;font-size:15px}#studioAccount button{padding:10px;font-size:13px}}
+html.session-pending,html.session-pending body{background:#f3f7fd}
+html.session-pending body > :not(#sessionWait){display:none!important}
+html.session-pending body #sessionWait:not([hidden]){
+  display:flex!important;position:fixed;inset:0;flex-direction:column;align-items:center;
+  justify-content:center;gap:22px;background:#0053e2;color:white;text-align:center;
+  padding:24px;font:600 16px Figtree,Arial,sans-serif;z-index:2147483647
+}
+#sessionWait img{max-width:85%}
+#sessionWait span:before{content:"";display:block;width:28px;height:28px;margin:0 auto 16px;
+ border:4px solid #ffffff55;border-top-color:#ffc220;border-radius:50%;animation:wcTurn .85s linear infinite}
+#sessionWait button:not([hidden]){background:#ffc220;color:#001e60;border:none;border-radius:30px;padding:12px 24px;font:inherit;cursor:pointer}
+@keyframes wcTurn{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#sessionWait span:before{animation:none}}
 </style>
-  <script defer src="updates.js?v=1.2.51" data-version="1.2.51"></script>
+  <script defer src="updates.js?v=1.2.52" data-version="1.2.52"></script>
 </head>
 <body>
+  <div id="sessionWait" hidden>
+    <img src="waltoncast.svg" alt="WaltonCast" width="210">
+    <span role="status">Checking your session…</span>
+    <button type="button" hidden>Try again</button>
+  </div>
+  <script>
+  window.sessionStart = (() => {
+    const panel = document.getElementById("sessionWait");
+    const message = panel.querySelector("span"), retry = panel.querySelector("button");
+    let pending = true, slow;
+    function problem() {
+      if (!pending) return;
+      panel.hidden = false;
+      message.textContent = navigator.onLine
+        ? "Session check delayed. Check your connection."
+        : "You’re offline. We’ll retry when you reconnect.";
+      retry.hidden = !navigator.onLine;
+    }
+    const delay = setTimeout(() => { if (pending) panel.hidden = false; }, 300);
+    slow = setTimeout(problem, 15000);
+    retry.onclick = () => location.reload();
+    window.addEventListener("offline", problem);
+    window.addEventListener("online", () => { setTimeout(() => { if (pending && navigator.onLine) location.reload(); }, 500); });
+    if (!navigator.onLine) problem();
+    return {
+      problem,
+      finish() {
+        if (!pending || !navigator.onLine) return;
+        pending = false;
+        clearTimeout(delay);
+        clearTimeout(slow);
+        panel.hidden = true;
+        document.documentElement.classList.remove("session-pending");
+      }
+    };
+  })();
+  </script>
+
   <div id="toast" role="alert"></div>
 
   <button id="installBanner" type="button" class="install-banner" hidden>
@@ -973,7 +1024,7 @@ body .cast-nav a[aria-current]{cursor:default}
   <script>
 "use strict";
 
-const APP_VERSION = "1.2.51";
+const APP_VERSION = "1.2.52";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -2320,6 +2371,7 @@ function updateSlideshowUI() {
   $("studioEditor").hidden=!valid;
   $("studioUsername").textContent=valid?room:"";
   if(valid){
+    sessionStart.finish();
     $("slideshowPassInput").value="";
     $("slideshowPassInput").type="password";
     $("togglePassBtn").textContent="Show";
@@ -2371,6 +2423,7 @@ async function watchSharedRoomSession(roomCode){
   function failed(){
     if(!current())return;
     connectionState("disconnected");
+    sessionStart.problem();
     setSlideshowStatus("Could not verify the room session. Please reconnect.","err");
   }
   try{
@@ -2386,6 +2439,7 @@ async function watchSharedRoomSession(roomCode){
       }
       const expiresAt=snap.exists()?snap.data().expiresAt:0;
       if(!Number.isFinite(expiresAt)||expiresAt<=Date.now()){
+        sessionStart.finish();
         connectionState(expiresAt?"expired":"disconnected");
         setSlideshowStatus((expiresAt?"Session expired. ":"")+"Sign in with your room password.",expiresAt?"err":"");
         return;
@@ -2597,6 +2651,7 @@ function initSlideshowControls() {
   const initialRoom = normalizeRoomCode(roomInput.value);
   if(!navigator.onLine)setSlideshowStatus("Offline.","err");
   if (initialRoom) watchSharedRoomSession(initialRoom);
+  else sessionStart.finish();
   $("sendSlideBtn").addEventListener("click", sendToSlideshow);
   updateSlideshowUI();
 }
@@ -2959,7 +3014,7 @@ function init() {
   window.addEventListener("resize", updateContainerFonts);
 }
 
-window.addEventListener("load", init);
+init();
 </script>
 </body>
 </html>
