@@ -6,7 +6,8 @@ admin.initializeApp();
 const db = admin.firestore();
 
 const APP_ID = "opdslide";
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12-hour server-verified session
+const MASTER_SESSION_MS = 12 * 60 * 60 * 1000;
+const ROOM_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_ATTEMPTS = 8;
 const LOCKOUT_MS = 10 * 60 * 1000; // 10-minute cooldown after 8 failed attempts
 
@@ -120,7 +121,7 @@ exports.unlockMasterAdmin = onCall(async request => {
   }
 
   await clearFailedAttempts(rateRef);
-  const expiresAt = Date.now() + SESSION_TTL_MS;
+  const expiresAt = Date.now() + MASTER_SESSION_MS;
   await db.doc(`artifacts/${APP_ID}/public/data/system/masterAdmin/sessions/${uid}`).set({
     uid,
     expiresAt,
@@ -211,7 +212,7 @@ exports.createRoom = onCall(async request => {
     updatedAt: admin.firestore.FieldValue.serverTimestamp()
   });
 
-  const expiresAt = Date.now() + SESSION_TTL_MS;
+  const expiresAt = Date.now() + ROOM_SESSION_MS;
   await db.doc(`artifacts/${APP_ID}/public/data/rooms/${roomCode}/adminSessions/${uid}`).set({
     uid,
     expiresAt,
@@ -248,7 +249,7 @@ exports.resetRoomPassword = onCall(async request => {
   const sessionsSnap = await db.collection(`artifacts/${APP_ID}/public/data/rooms/${roomCode}/adminSessions`).get();
   const batch = db.batch();
   sessionsSnap.docs.forEach(d => batch.delete(d.ref));
-  const expiresAt = Date.now() + SESSION_TTL_MS;
+  const expiresAt = Date.now() + ROOM_SESSION_MS;
   batch.set(db.doc(`artifacts/${APP_ID}/public/data/rooms/${roomCode}/adminSessions/${uid}`), {
     uid,
     expiresAt,
@@ -287,7 +288,7 @@ exports.renameRoom = onCall(async request => {
     batch.set(db.doc(`artifacts/${APP_ID}/public/data/rooms/${newCode}/photos/${docSnap.id}`), docSnap.data());
     batch.delete(docSnap.ref);
   });
-  const expiresAt = Date.now() + SESSION_TTL_MS;
+  const expiresAt = Date.now() + ROOM_SESSION_MS;
   batch.set(db.doc(`artifacts/${APP_ID}/public/data/rooms/${newCode}/adminSessions/${uid}`), {
     uid,
     expiresAt,
@@ -350,7 +351,7 @@ exports.unlockRoom = onCall(async request => {
   }
 
   await clearFailedAttempts(rateRef);
-  const expiresAt = Date.now() + SESSION_TTL_MS;
+  const expiresAt = Date.now() + ROOM_SESSION_MS;
   await db.doc(`artifacts/${APP_ID}/public/data/rooms/${roomCode}/adminSessions/${uid}`).set({
     uid,
     expiresAt,
@@ -406,7 +407,7 @@ exports.changeRoomPassword = onCall(async request => {
     updatedAt: admin.firestore.FieldValue.serverTimestamp()
   });
 
-  const expiresAt = Date.now() + SESSION_TTL_MS;
+  const expiresAt = Date.now() + ROOM_SESSION_MS;
   await db.doc(`artifacts/${APP_ID}/public/data/rooms/${roomCode}/adminSessions/${uid}`).set({
     uid,
     expiresAt,
@@ -420,6 +421,99 @@ exports.lockRoom = onCall(async request => {
   if (!request.auth) return { ok: true };
   const roomCode = normalizeRoomCode(request.data && request.data.roomCode);
   if (!roomCode) return { ok: true };
-  await db.doc(`artifacts/${APP_ID}/public/data/rooms/${roomCode}/adminSessions/${request.auth.uid}`).delete().catch(() => {});
+  await db.doc(`artifacts/${APP_ID}/public/data/rooms/${roomCode}/adminSessions/${request.auth.uid}`).delete();
   return { ok: true };
+});
+
+// Check only display heartbeats. Missing room parent documents are valid in Firestore.
+const { onSchedule } = require("firebase-functions/v2/scheduler");
+exports.purgeOfflineDisplays = onSchedule({
+  schedule: "0 0,12 * * *",
+  timeZone: "UTC",
+  maxInstances: 1,
+  concurrency: 1,
+  timeoutSeconds: 120
+}, async () => {
+  const cutoff = admin.firestore.Timestamp.fromMillis(Date.now() - 100000 - 30 * 60000);
+  const rooms = await db.collection(`artifacts/${APP_ID}/public/data/rooms`).listDocuments();
+  let removed = 0;
+  async function cleanRoom(room) {
+    const stale = room.collection("screens").where("seen", "<=", cutoff).limit(100);
+    let query = stale;
+    while (true) {
+      const page = await query.get();
+      for (let i = 0; i < page.size; i += 10) {
+        await Promise.all(page.docs.slice(i, i + 10).map(async screen => {
+          if (!(screen.get("seen") instanceof admin.firestore.Timestamp)) return;
+          try {
+            await screen.ref.delete({ lastUpdateTime: screen.updateTime });
+            removed++;
+          } catch (err) {
+            // Another check-in changed the version, or another run already removed it.
+            if (err.code !== 9 && err.code !== 5) throw err;
+          }
+        }));
+      }
+      if (page.size < 100) break;
+      // Advance even if malformed legacy records were skipped.
+      query = stale.startAfter(page.docs[page.size - 1]);
+    }
+  }
+  for (let i = 0; i < rooms.length; i += 5) {
+    await Promise.all(rooms.slice(i, i + 5).map(cleanRoom));
+  }
+  if (removed) console.log("Expired display records removed", removed);
+});
+
+// A TV has its own Firebase identity. Device grants never mint admin sessions.
+const TV_DAY = 86400000;
+const tvDigest = (room, code) => crypto.createHash("sha256").update(room + ":" + code).digest("hex");
+
+exports.manageTrustedKiosk = onCall(async request => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in first.");
+  const {action, roomCode, deviceId, code} = request.data || {};
+  if (typeof roomCode !== "string" || !/^[A-Z0-9_-]{2,128}$/.test(roomCode))
+    throw new HttpsError("invalid-argument", "Enter a valid room code.");
+  const root = "artifacts/" + APP_ID + "/public/data";
+  const metaRef = db.doc(root + "/roomMeta/" + roomCode);
+  const devices = db.collection(root + "/rooms/" + roomCode + "/trustedKiosks");
+  if (action === "issue" || action === "revoke") {
+    await requireActiveMasterSession(uid);
+    if (action === "revoke") {
+      if (typeof deviceId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(deviceId))
+        throw new HttpsError("invalid-argument", "Invalid device.");
+      await devices.doc(deviceId).delete();
+      return {ok:true};
+    }
+    const secret = crypto.randomBytes(8).toString("hex").toUpperCase();
+    const until = Date.now() + 10*60000;
+    await db.runTransaction(async tx => {
+      const meta = await tx.get(metaRef);
+      if (!meta.exists) throw new HttpsError("not-found","Room unavailable.");
+      tx.update(metaRef, {
+        kioskEpoch: meta.data().kioskEpoch || crypto.randomBytes(16).toString("hex"),
+        pairingHash: tvDigest(roomCode,secret), pairingUntil: until
+      });
+    });
+    return {code:secret,until};
+  }
+  if (!["pair","renew"].includes(action)) throw new HttpsError("invalid-argument","Invalid action.");
+  const ref = devices.doc(uid);
+  return db.runTransaction(async tx => {
+    const [meta, device] = await Promise.all([tx.get(metaRef),tx.get(ref)]);
+    const settings = meta.data() || {}, grant = device.data() || {}, now = Date.now();
+    const invalid = () => new HttpsError("permission-denied","Pairing unavailable. Request a new code from Master Admin.");
+    if (!settings.kioskEpoch) throw invalid();
+    if (action === "pair") {
+      if (typeof code !== "string" || !/^[0-9A-F]{16}$/.test(code) ||
+          !(settings.pairingUntil > now) || settings.pairingHash !== tvDigest(roomCode,code)) throw invalid();
+      tx.update(metaRef,{pairingHash:admin.firestore.FieldValue.delete(),pairingUntil:admin.firestore.FieldValue.delete()});
+    } else {
+      if (grant.epoch !== settings.kioskEpoch || !(grant.expiresAt > now)) throw invalid();
+      if (now < grant.renewAt) return {ok:true};
+    }
+    tx.set(ref,{epoch:settings.kioskEpoch,renewAt:now+TV_DAY,expiresAt:now+7*TV_DAY});
+    return {ok:true};
+  });
 });

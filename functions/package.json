@@ -2,7 +2,7 @@
   "name": "opdslide-functions",
   "description": "Server-side authentication & session management for Slide Metrics",
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "main": "index.js",
   "dependencies": {
