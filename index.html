@@ -830,8 +830,27 @@ html.session-pending body #sessionWait:not([hidden]){
 #sessionWait button:not([hidden]){background:#ffc220;color:#001e60;border:none;border-radius:30px;padding:12px 24px;font:inherit;cursor:pointer}
 @keyframes wcTurn{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#sessionWait span:before{animation:none}}
+
+/* WaltonCast interface palette */
+body:not(.kiosk-mode){background-color:#f5f6f8}
+body:not(.kiosk-mode) :is(.toolbar,.metrics-bar){background-color:#0053e2}
+body:not(.kiosk-mode) :is(.room-content,.workspace,.topbar,#studioEditor .controls-container,.controls-container .panel-row label,.room-content .room-section>summary,.room-content .room-section.live-section>summary,.room-content h2,.controls-container summary,.workspace .card-head h2,.workspace #bgLibrary>summary,.topbar .brand-title){color:#252731}
+body:not(.kiosk-mode) :is(#kioskBtn,#uploadOpenBtn,#sendSlideBtn,#exportBtn,#roomKioskLink,#createRoomForm .btn-primary){background-color:#001e60;color:#fff;border-color:#001e60}
+body:not(.kiosk-mode) :is(#displayAccount #lockAdminBtn,#studioAccount #disconnectSlideshowBtn,#lockMasterBtn){background-color:#003ba3;color:white;border-color:#003ba3}
+body:not(.kiosk-mode) :is(.workspace .room-item.selected,.room-content .cast-preview,.workspace #controlDeck>.tools:first-child){background-color:#eff3ff}
+body:not(.kiosk-mode) :is(.workspace .card,.room-content .room-card,.room-content .room-section,#studioEditor .panel){border-color:#e1e4e9}
+@media(min-width:681px){
+ body:not(.kiosk-mode) .cast-nav{background-color:#0053e2;border-color:#ffffff35}
+ body:not(.kiosk-mode) .cast-nav a{color:#deecff}
+ body:not(.kiosk-mode) .cast-nav a:is(:hover,[aria-current]){color:white}
+ body:not(.kiosk-mode) .cast-nav a[aria-current]::after{background-color:white}
+}
+@media(max-width:680px){
+ body:not(.kiosk-mode) .cast-nav a:not([aria-current]){color:#555965}
+ body:not(.kiosk-mode) .cast-nav a[aria-current]{color:#0053e2}
+}
 </style>
-  <script defer src="updates.js?v=1.2.58" data-version="1.2.58"></script>
+  <script defer src="updates.js?v=1.2.60" data-version="1.2.60"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -1024,7 +1043,7 @@ html.session-pending body #sessionWait:not([hidden]){
   <script>
 "use strict";
 
-const APP_VERSION = "1.2.58";
+const APP_VERSION = "1.2.60";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
