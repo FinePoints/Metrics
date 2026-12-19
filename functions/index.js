@@ -105,7 +105,7 @@ async function authenticate(request, room, secret, success, requireMaster = fals
         Math.ceil((until - now) / 60000) + " minute(s).");
 
     const record = account.data();
-    const needsCode = !room && record?.otpSecret && (!requireMaster || request.data?.action === "disable" || request.data?.action === "recovery");
+    const needsCode = !room && record?.otpSecret && (!requireMaster || request.data?.action === "disable");
     const step = needsCode ? otpStep(record.otpSecret,request.data?.code) : null;
     if (!room && !account.exists && !requireMaster && request.auth.token?.bootstrapMaster === true) {
       tx.create(ref, { ...await credentials(password(secret, true)), createdBy: uid, createdAt: timestamp() });
@@ -115,7 +115,7 @@ async function authenticate(request, room, secret, success, requireMaster = fals
       if (account.exists) noteFailure(tx, shared, now, 32);
       return null;
     }
-    const response = await success(tx, ref, uid, step);
+    const response = await success(tx, ref, uid);
     if (needsCode && !requireMaster) tx.update(ref,{otpStep:step});
     audit(tx,requireMaster?"Master verification":"Signed in",uid,room);
     if (personal.exists) tx.delete(personal.ref);
@@ -176,12 +176,6 @@ function audit(tx, action, uid, room = "", detail = "") {
   });
 }
 
-function emailOf(input) {
-  const email = typeof input === "string" ? input.trim().toLowerCase() : "";
-  if (email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
-    throw new HttpsError("invalid-argument","Enter a valid email address.");
-  return email;
-}
 const digest = value => crypto.createHash("sha256").update(value).digest("hex");
 function otpStep(secret, code) {
   if (typeof code !== "string" || !/^\d{6}$/.test(code)) return -1;
@@ -193,8 +187,9 @@ function otpStep(secret, code) {
 }
 
 exports.configureSecurity = onCall(async request => {
-  const {action, email, currentPassword, code} = request.data || {};
-  return authenticate(request,null,password(currentPassword),async (tx,ref,uid,verifiedStep)=>{
+  const {action, currentPassword, code} = request.data || {};
+  if (!["prepare","enable","disable"].includes(action)) throw new HttpsError("permission-denied","Unsupported security option.");
+  return authenticate(request,null,password(currentPassword),async (tx,ref,uid)=>{
     const profile = (await tx.get(ref)).data();
     if (action === "prepare" && !profile.otpSecret) {
       const secret = new (require("otpauth").Secret)({size:20}).base32;
@@ -209,84 +204,36 @@ exports.configureSecurity = onCall(async request => {
       Object.assign(patch,{otpSecret:setup.secret,otpStep:step,setup:remove()});
     } else if (action === "disable" && profile.otpSecret) {
       Object.assign(patch,{otpSecret:remove(),otpStep:remove(),setup:remove()});
-    } else if (action === "recovery") {
-      patch.recovery = email ? emailOf(email) : remove();
-      patch.recoverySet = Date.now();
     } else throw new HttpsError("failed-precondition","Refresh security settings.");
     await revoke(tx,masterPath+"/sessions");
-    if (action==="recovery" && profile.otpSecret) patch.otpStep=verifiedStep;
     tx.update(ref,patch);
     audit(tx,"Security settings changed",uid,null,action);
     return {ok:true};
   },true);
 });
 
-// A separate in-memory Firebase Auth client completes email sign-in. Only a fresh,
-// verified identity can exchange its proof for one browser-specific session.
-exports.emailAccess = onCall(async request=>{
-  const uid = identity(request);
-  const {proof,roomCode,action,newPassword,code} = request.data || {};
-  let token;
-  try { token = await admin.auth().verifyIdToken(proof,true); } catch {}
-  const denied = () => new HttpsError("permission-denied","Access denied. Check your assignment or request a fresh link.");
-  if (!token?.email_verified || token.firebase?.sign_in_provider !== "password" ||
-      !(token.auth_time*1000 > Date.now()-300000)) throw denied();
-  const email = emailOf(token.email);
-  const recovery = action === "recover";
-  const room = recovery ? null : roomName(roomCode);
-  const used = limitRef("proof",token.uid,token.auth_time);
-  const result = await db.runTransaction(async tx=>{
-    if ((await tx.get(used)).exists) throw denied();
-    const ref = recovery ? db.doc(masterPath) : roomMeta(room);
-    const profile = (await tx.get(ref)).data();
-    const assigned = profile?.members?.[digest(email)];
-    const step = recovery && profile?.otpSecret ? otpStep(profile.otpSecret,code) : null;
-    const allowed = recovery
-      ? profile?.recovery === email && token.auth_time*1000 >= profile.recoverySet &&
-        (step === null || step > (profile.otpStep ?? -1))
-      : assigned?.email === email && assigned.until > Date.now() && token.auth_time*1000 >= assigned.since;
-    if (!allowed) {
-      audit(tx,"Email access denied",uid,room);
-      tx.create(used,{at:timestamp()});
-      return null;
-    }
-    let expiresAt;
-    if (recovery) {
-      const update = await credentials(password(newPassword,true));
-      if (step !== null) update.otpStep = step;
-      await revoke(tx,masterPath+"/sessions");
-      tx.update(ref,update);
-      tx.delete(limitRef("target",null));
-    } else {
-      expiresAt = Math.min(assigned.until,Date.now()+ROOM_SESSION_MS);
-      tx.set(db.doc(roomPath(room)+"/adminSessions/"+uid),{uid,email,expiresAt,unlockedAt:timestamp()});
-    }
-    tx.create(used,{at:timestamp()});
-    audit(tx,recovery?"Master password recovered":"Email login",uid,room,email);
-    return {ok:true};
-  });
-  if (!result) throw denied();
-  return result;
+// Replace any earlier deployment so old links cannot create sessions or reset passwords.
+exports.emailAccess = onCall(async ()=>{
+  throw new HttpsError("permission-denied","Email access is disabled.");
 });
 
 exports.accessDesk = onCall(async request=>{
   const uid = identity(request);
   await requireActiveMasterSession(uid);
-  const {action,roomCode,target,scope,email,until} = request.data || {};
+  const {action,roomCode,target,scope} = request.data || {};
   const room = roomCode ? roomName(roomCode) : null;
   const roomSessions = room && roomPath(room)+"/adminSessions";
   if (action === "list") {
     const sessions = async (path,scope) => {
       if (!path) return [];
       const rows = await db.collection(path).where("expiresAt",">",Date.now()).get();
-      return rows.docs.map(d=>({id:d.id,scope,expiresAt:d.data().expiresAt,email:d.data().email||""}));
+      return rows.docs.map(d=>({id:d.id,scope,expiresAt:d.data().expiresAt}));
     };
-    const [master,meta,global,local,events] = await Promise.all([
-      db.doc(masterPath).get(),room && roomMeta(room).get(),sessions(masterPath+"/sessions","Master"),
+    const [master,global,local,events] = await Promise.all([
+      db.doc(masterPath).get(),sessions(masterPath+"/sessions","Master"),
       sessions(roomSessions,"Room"),db.collection(ROOT+"/events").orderBy("at","desc").limit(100).get()
     ]);
-    return {otp:!!master.data().otpSecret,recovery:master.data().recovery||"",
-      members:Object.values(meta?.data()?.members||{}),sessions:[...global,...local],
+    return {otp:!!master.data().otpSecret,sessions:[...global,...local],
       events:events.docs.map(d=>({...d.data(),at:d.data().at.toMillis()}))};
   }
   return db.runTransaction(async tx=>{
@@ -297,24 +244,7 @@ exports.accessDesk = onCall(async request=>{
       const path = scope==="Master"?masterPath+"/sessions":roomSessions;
       tx.delete(db.doc(path+"/"+target));
       audit(tx,"Signed out "+scope,uid,scope==="Master"?null:room,target.slice(-8));
-    } else {
-      if (!room || !["assign","remove"].includes(action)) throw new HttpsError("invalid-argument","Select a room.");
-      const address = emailOf(email);
-      const ref = roomMeta(room);
-      const meta = (await tx.get(ref)).data();
-      if (!meta) throw new HttpsError("not-found","Select an existing room.");
-      const members = {...meta.members};
-      if (action==="assign") {
-        if (until && (!Number.isSafeInteger(until)||until<=Date.now()))
-          throw new HttpsError("invalid-argument","Select a future expiration.");
-        members[digest(address)] = {email:address,until:until||253402300799000,since:Date.now()};
-        if (Object.keys(members).length>100) throw new HttpsError("resource-exhausted","Room has 100 managers.");
-      } else delete members[digest(address)];
-      const existing = await tx.get(db.collection(roomSessions));
-      for (const d of existing.docs) if (d.data().email===address) tx.delete(d.ref);
-      tx.update(ref,{members});
-      audit(tx,action==="assign"?"Access assigned":"Access removed",uid,room,address);
-    }
+    } else throw new HttpsError("permission-denied","Only session management is available.");
     return {ok:true};
   });
 });
@@ -327,11 +257,9 @@ exports.slideActivity = onDocumentWrittenWithAuthContext(ROOT+"/rooms/{room}/pho
     before.order!==after.order?"Reordered":"Edited";
   const uid = event.authId || (after?.uid || "system");
   const room = event.params.room;
-  const member = uid && /^[\w-]{1,128}$/.test(uid) ?
-    (await db.doc(roomPath(room)+"/adminSessions/"+uid).get()).data()?.email : "";
   const detail = String(after?.caption || before?.caption || event.params.slide).slice(0,120);
   await db.doc(ROOT+"/events/"+digest(event.id)).set({at:admin.firestore.Timestamp.fromDate(new Date(event.time)),
-    action,room,detail,uid:member||uid});
+    action,room,detail,uid});
 });
 
 exports.listRooms = onCall(async request => {

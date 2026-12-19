@@ -1,30 +1,5 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.googleapis.com https://*.cloudfunctions.net https://*.run.app; base-uri 'none'; form-action 'none'">
-<title>WaltonCast · Email access</title>
-<style>
-@font-face{font-family:Figtree;src:url(figtree.woff2)}
-*{box-sizing:border-box}body{font:16px/1.5 Figtree,sans-serif;color:#001e60;background:#f2f6ff;margin:0}
-header{background:#0053e2;text-align:center;padding:24px}img{max-width:215px}
-main{max-width:440px;margin:5vh auto;padding:28px;background:white;border-radius:16px}
-h1{font-size:25px}label{display:block;font-weight:700;margin-block:14px}
-input,button{display:block;font:inherit;border:1px solid #64748b;border-radius:8px;padding:11px;width:100%}
-button{background:#0053e2;color:white;border:0;border-radius:40px;font-weight:bold}
-input[type=checkbox]{display:inline;width:auto}button:disabled{opacity:.55}a{color:#0053e2}
-</style></head>
-<body><header><img src="waltoncast.svg" alt="WaltonCast"></header>
-<main><h1 id="title">Manager sign-in</h1>
-<p id="intro">Use the address assigned by Master Admin. Open the sign-in link on the device you want to use.</p>
-<form id="access" method="post">
-<label>Email<input type="email" autocomplete="email" id="email" required></label>
-<div id="manager"><label>Room code<input id="room" maxlength="128" pattern="[A-Za-z0-9_\-]{2,128}" required></label>
-<label><input id="remember" type="checkbox"> Remember this device for up to 30 days</label></div>
-<div id="reset" hidden>
-<label>New Master Password<input type="password" id="password" autocomplete="new-password" minlength="6" maxlength="256"></label>
-<label>Confirm password<input type="password" id="repeat" autocomplete="new-password"></label>
-<label>Authenticator code if enabled<input id="code" autocomplete="one-time-code" inputmode="numeric"></label></div>
-<button id="send">Email me a link</button></form>
-<p id="status" role="status"></p><a id="back" href="index.html">Back to sign-in</a>
-</main><script type="module" src="access.js"></script></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>WaltonCast sign-in</title></head>
+<body><main><h1>WaltonCast</h1><p>Email access is disabled. Use your existing password to sign in.</p>
+<nav><a href="index.html">Studio</a> · <a href="display.html">Display</a> · <a href="admin.html">Control Center</a></nav></main></body></html>

@@ -184,41 +184,20 @@ test("authenticator setup, fresh codes and replay protection",async()=>{
   await login();
 });
 
-test("only assigned verified managers get expiring, revocable room access",async()=>{
-  const {call,legacy,advance,now,get}=fixture();
+test("email endpoints reject even a verified user and an active master",async()=>{
+  const {call,legacy,get,now}=fixture();
   legacy(master,"master");
   legacy("roomMeta/AA","123456");
-  const email="editor@example.org";
-  const proof=()=>({uid:"person",auth_time:Math.floor(now()/1000),email_verified:true,email,firebase:{sign_in_provider:"password"}});
-  const desk=action=>call("accessDesk","owner",{action,email,until:now()+60000,roomCode:"AA"});
-  await assert.rejects(desk("assign"),denied);
   await call("unlockMasterAdmin","owner",{password:"master"});
-  await desk("assign");
-  advance(1000);
-  const grant=token=>call("emailAccess","browser",{roomCode:"AA",proof:token});
-  await assert.rejects(grant({...proof(),email_verified:false}),denied);
-  await grant(proof());
-  assert.equal(get("rooms/AA/adminSessions/browser").expiresAt,now()+59000);
-  await assert.rejects(grant(proof()),denied);
-  await desk("remove");
-  assert(!get("rooms/AA/adminSessions/browser"));
-  await desk("assign");
-  advance(61000);
-  await assert.rejects(grant(proof()),denied);
-});
-
-test("verified recovery address resets master and ends sessions",async()=>{
-  const {call,legacy,advance,now,get}=fixture();
-  legacy(master,"master");
-  await call("unlockMasterAdmin","owner",{password:"master"});
-  const email="owner@example.org";
-  await call("configureSecurity","owner",{currentPassword:"master",action:"recovery",email});
-  await call("unlockMasterAdmin","owner",{password:"master"});
-  advance(1500);
-  const recover=address=>call("emailAccess","browser",{action:"recover",newPassword:"secret",
-    proof:{uid:address,email:address,email_verified:true,auth_time:Math.floor(now()/1000),firebase:{sign_in_provider:"password"}}});
-  await assert.rejects(recover("someone@example.org"),denied);
-  await recover(email);
-  assert(!get(master+"/sessions/owner"));
-  await call("unlockMasterAdmin","owner",{password:"secret"});
+  const email="test@example.org";
+  const proof={uid:"person",auth_time:Math.floor(now()/1000),email_verified:true,email,firebase:{sign_in_provider:"password"}};
+  for (const action of ["recover","login"])
+    await assert.rejects(call("emailAccess","owner",{action,roomCode:"AA",proof,newPassword:"secret"}),denied);
+  await assert.rejects(call("configureSecurity","owner",{currentPassword:"master",action:"recovery",email}),denied);
+  await assert.rejects(call("accessDesk","owner",{action:"assign",roomCode:"AA",email}),denied);
+  assert(!get("rooms/AA/adminSessions/owner"));
+  assert(!get(master).recovery);
+  await call("unlockRoom","user",{roomCode:"AA",password:"123456"});
+  await call("accessDesk","owner",{action:"revoke",scope:"Room",roomCode:"AA",target:"user"});
+  assert(!get("rooms/AA/adminSessions/user"));
 });

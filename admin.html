@@ -759,9 +759,9 @@ body:not(.kiosk-mode) #galleryDrawer .drawer-head h2{color:white}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child h3{color:var(--cast-heading)}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var(--cast-secondary);font-weight:450}
 </style>
-  <script defer src="updates.js?v=1.2.68" data-version="1.2.68"></script>
-  <link rel="stylesheet" href="operations.css?v=1.2.68">
-  <script src="operations.js?v=1.2.68"></script>
+  <script defer src="updates.js?v=1.2.69" data-version="1.2.69"></script>
+  <link rel="stylesheet" href="operations.css?v=1.2.69">
+  <script src="operations.js?v=1.2.69"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -831,7 +831,6 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
         <label id="otpLabel" hidden>Authenticator code if enabled<input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
         <div id="gateErr" class="helper-text" style="color:#b42329;" hidden></div>
         <button type="submit" id="masterSubmitBtn" class="btn-primary">Unlock Control Center</button>
-        <a class="cast-access" href="access.html?to=admin">Recover Master Password</a>
       </form>
     </div>
   </div>
@@ -890,13 +889,8 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
         <summary>Access &amp; Activity · <span id="deskRoom"></span></summary>
         <button type="button" id="refreshDesk">Refresh</button>
         <p id="deskStatus" role="status"></p>
-        <h3>Managers for this room</h3>
-        <small>Managers can edit this room using their email sign-in link. Leave the end blank for ongoing access. Updating an assignment ends its existing sessions.</small>
-        <div class="cast-grid"><label>Email<input type="email" id="memberEmail"></label><label>Access ends<input type="datetime-local" id="memberUntil"></label></div>
-        <button type="button" class="btn-primary" id="assignMember">Save access</button>
-        <div id="members"></div>
         <h3>Active sessions</h3>
-        <small>All Master Admin sessions and this room’s managers. Paired TVs are listed under Live Displays.</small>
+        <small>All Master Admin sessions and this room’s admin sessions. Paired TVs are listed under Live Displays.</small>
         <div id="sessions" class="cast-log"></div>
         <h3>Recent activity · All rooms</h3>
         <small>Latest 100 events. Shared passwords show the device ID.</small>
@@ -909,9 +903,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
         <p id="setupKey"></p>
         <button hidden id="enableOTP">Verify code and enable</button>
         <button hidden id="disableOTP">Disable authenticator</button>
-        <label>Recovery email<input id="recoveryEmail" type="email"></label>
-        <button id="saveRecovery">Save recovery email</button>
-        <p>Leave blank to remove recovery. When two-factor authentication is on, recovery still requires your authenticator. Security changes sign out all Master Admin sessions.</p>
+        <p>Keep a secure backup of your authenticator. Changing this setting ends all Master Admin sessions.</p>
       </details>
       <details class="card" id="bgLibrary">
         <summary>Background library · All rooms</summary>
@@ -1109,7 +1101,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.68";
+    const APP_VERSION = "1.2.69";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -1799,8 +1791,8 @@ const SHOUTOUT_THEMES = {
     let deskGeneration=0;
     function clearDesk(){
       deskGeneration++;
-      for(const id of ["securityPass","securityCode","memberEmail","memberUntil","recoveryEmail"])$(id).value="";
-      for(const id of ["members","sessions","events","deskStatus","securityInfo","setupKey"])$(id).replaceChildren();
+      for(const id of ["securityPass","securityCode"])$(id).value="";
+      for(const id of ["sessions","events","deskStatus","securityInfo","setupKey"])$(id).replaceChildren();
       $("enableOTP").hidden=true;
     }
     function deskRow(id,text,label,click){
@@ -1824,23 +1816,15 @@ const SHOUTOUT_THEMES = {
         const {data}=await httpsCallable(functions,"accessDesk")({roomCode,action,...fields});
         if(stale())return;
         if(action!=="list"){
-          $("memberEmail").value=$("memberUntil").value="";
           return desk();
         }
-        for(const id of ["members","sessions","events"])$(id).replaceChildren();
+        for(const id of ["sessions","events"])$(id).replaceChildren();
         $("deskStatus").textContent="Updated "+new Date().toLocaleTimeString();
         $("securityInfo").textContent=data.otp?"Authenticator enabled. Use a fresh code for security changes.":"Authenticator off";
         $("setupOTP").hidden=!!data.otp;
         $("disableOTP").hidden=!data.otp;
-        $("recoveryEmail").value=data.recovery||"";
-        for(const m of data.members||[]){
-          deskRow("members",m.email+" · "+(m.until>=253402300799000?"Ongoing":(m.until<Date.now()?"Expired ":"Until ")+new Date(m.until).toLocaleString()),"Remove",()=>{
-            if(confirm("Remove "+m.email+" from "+roomCode+" and end their room sessions?"))desk("remove",{email:m.email});
-          });
-        }
-        if(!data.members?.length)$("members").textContent="No individual assignments.";
         for(const s of data.sessions||[]){
-          const label=s.scope+" · "+(s.email||"Device")+" · "+s.id.slice(-8)+(s.id===state.uid?" (this device)":"");
+          const label=s.scope+" · "+"Device"+" · "+s.id.slice(-8)+(s.id===state.uid?" (this device)":"");
           deskRow("sessions",label+" · expires "+new Date(s.expiresAt).toLocaleString(),"Sign out",()=>{
             if(confirm("Sign out "+label+"?"))desk("revoke",{target:s.id,scope:s.scope});
           });
@@ -1854,20 +1838,15 @@ const SHOUTOUT_THEMES = {
     }
     $("desk").ontoggle=()=>{if($("desk").open)desk();else clearDesk()};
     $("refreshDesk").onclick=()=>desk();
-    $("assignMember").onclick=()=>{
-      const email=$("memberEmail").value.trim(), until=Date.parse($("memberUntil").value)||0;
-      if(!email||!$("memberEmail").checkValidity()|| (until&&until<=Date.now()))return showToast("Check email and expiration.","err");
-      if(confirm("Give "+email+" manager access to "+state.selectedRoom+"?"))desk("assign",{email,until});
-    };
-    for(const [id,action] of [["setupOTP","prepare"],["enableOTP","enable"],["disableOTP","disable"],["saveRecovery","recovery"]]){
+    for(const [id,action] of [["setupOTP","prepare"],["enableOTP","enable"],["disableOTP","disable"]]){
       $(id).onclick=async()=>{
-        const currentPassword=$("securityPass").value,code=$("securityCode").value.trim(),email=$("recoveryEmail").value.trim();
+        const currentPassword=$("securityPass").value,code=$("securityCode").value.trim();
         if(!currentPassword)return $("securityPass").focus();
-        if(action!=="prepare"&&!confirm((action==="recovery"?(email?"Set recovery to "+email:"Remove recovery email"):action==="enable"?"Enable authenticator":"Disable authenticator")+" and end all Master Admin sessions?"))return;
+        if(action!=="prepare"&&!confirm((action==="enable"?"Enable authenticator":"Disable authenticator")+" and end all Master Admin sessions?"))return;
         const generation=deskGeneration;
         $(id).disabled=true;
         try{
-          const {data}=await httpsCallable(functions,"configureSecurity")({currentPassword,code,email,action});
+          const {data}=await httpsCallable(functions,"configureSecurity")({currentPassword,code,action});
           if(action==="prepare"){
             if(generation!==deskGeneration||!isMasterUnlocked())return;
             $("setupKey").textContent="Add this time-based key to your authenticator within ten minutes, then enter the six-digit code above. Keep the key private. "+data.secret;

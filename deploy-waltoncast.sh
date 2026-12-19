@@ -29,4 +29,4 @@ if [[ "${1:-}" == "--check" ]]; then
 fi
 if [[ "$#" != 0 ]]; then echo "Usage: bash deploy-waltoncast.sh [--check]" >&2; exit 1; fi
 npx --yes firebase-tools@14.27.0 deploy --project opdslide --only "$only"
-echo "WaltonCast 1.2.68 backend deployment complete. Publish the website and reload TVs."
+echo "WaltonCast 1.2.69 backend deployment complete. Publish the website and reload TVs."
