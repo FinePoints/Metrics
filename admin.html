@@ -759,9 +759,9 @@ body:not(.kiosk-mode) #galleryDrawer .drawer-head h2{color:white}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child h3{color:var(--cast-heading)}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var(--cast-secondary);font-weight:450}
 </style>
-  <script defer src="updates.js?v=1.2.69" data-version="1.2.69"></script>
-  <link rel="stylesheet" href="operations.css?v=1.2.69">
-  <script src="operations.js?v=1.2.69"></script>
+  <script defer src="updates.js?v=1.2.70" data-version="1.2.70"></script>
+  <link rel="stylesheet" href="operations.css?v=1.2.70">
+  <script src="operations.js?v=1.2.70"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -885,6 +885,46 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
 
     <!-- Right Column: Selected Room Controls -->
     <section class="main-stack" id="roomDetailPanel">
+      <details class="card cast-panel" id="accounts">
+        <summary>Individual Accounts · All rooms</summary>
+        <div class="cast-row"><button id="addUser" class="btn-primary">Create account</button><button id="refreshUsers">Refresh</button></div>
+        <div class="cast-grid"><label>Account<select id="userList"><option value="">New account</option></select></label></div>
+        <form id="accountForm" autocomplete="off" method="post" onsubmit="return false">
+          <fieldset id="userFields" disabled>
+            <div class="cast-grid">
+              <label>Username<input id="userName" required autocapitalize="none" spellcheck="false" maxlength="40" placeholder="e.g. casey.s"></label>
+              <label>Role<select id="userRole"><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Room Admin</option><option value="custom">Custom</option></select></label>
+            </div>
+            <small>Every account can view slides in its assigned rooms. Select Custom to adjust the permissions below.</small>
+            <div id="rights" class="cast-checks">
+              <label><input type="checkbox" value="generate"> Generate and send Studio slides</label>
+              <label><input type="checkbox" value="edit"> Upload, edit and reorder slides</label>
+              <label><input type="checkbox" value="delete"> Recycle and permanently delete</label>
+              <label><input type="checkbox" value="approve"> Approve or hold slides</label>
+              <label><input type="checkbox" value="displays"> Manage displays and announcements</label>
+            </div>
+            <h3>Assigned rooms</h3>
+            <div id="userRooms" class="cast-checks"></div>
+            <div class="cast-grid">
+              <label><span id="userPassLabel">Temporary password</span><input id="userPass" type="password" autocomplete="new-password" minlength="6" maxlength="256"></label>
+              <label>Confirm password<input id="userRepeat" type="password" autocomplete="new-password" maxlength="256"></label>
+            </div>
+            <div class="cast-checks">
+              <label><input id="userForce" type="checkbox"> Require password change on next login</label>
+              <label><input id="userDisabled" type="checkbox"> Disable this account</label>
+            </div>
+            <label>Access ends · optional, local time<input id="userUntil" type="datetime-local"></label>
+            <div class="cast-row"><button id="saveUser" class="btn-primary">Create account</button>
+              <button id="signOutUser" type="button">Sign out everywhere</button>
+              <button id="deleteUser" type="button">Delete account</button></div>
+          </fieldset>
+        </form>
+        <p id="userMessage" role="status"></p>
+        <h3>Shared room login</h3>
+        <small>Turning this off signs out shared-password admins in the selected room. Individual accounts and paired TVs keep working.</small>
+        <div class="cast-grid"><label>Room<select id="sharedRoom"></select></label></div>
+        <button id="toggleShared" disabled>Loading…</button>
+      </details>
       <details class="card cast-panel" id="desk">
         <summary>Access &amp; Activity · <span id="deskRoom"></span></summary>
         <button type="button" id="refreshDesk">Refresh</button>
@@ -1101,7 +1141,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.69";
+    const APP_VERSION = "1.2.70";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -1420,6 +1460,7 @@ const SHOUTOUT_THEMES = {
       stopLibrary();
       stopMonitoring();
       if(slidesUnsub){slidesUnsub();slidesUnsub=null;}
+      $("accounts").open=false;closeAccounts();
       $("desk").open=false;clearDesk();
       $("workspace").hidden = true;
       $("masterGateModal").hidden = false;
@@ -1788,6 +1829,118 @@ const SHOUTOUT_THEMES = {
     };
     $("clearNotice").onclick=()=>sendSignal("notice",{message:"",until:0});
 
+    const accountApi=input=>httpsCallable(functions,"manageAccounts")(input);
+    let directory={accounts:[],rooms:[]},userGeneration=0,currentUserRecord=null;
+    const rightsBoxes=[...$("rights").querySelectorAll("input")];
+    const presets={viewer:[],editor:["generate","edit"],admin:rightsBoxes.map(c=>c.value)};
+    function renderRights(){
+      const preset=presets[$("userRole").value];
+      for(const check of rightsBoxes){
+        check.disabled=!!preset;
+        if(preset)check.checked=preset.includes(check.value);
+      }
+    }
+    function renderAccount(name=""){
+      const user=directory.accounts.find(x=>x.username===name);
+      currentUserRecord=user||null;
+      $("userList").value=$("userName").value=user?.username||"";
+      $("userName").readOnly=!!user;
+      $("userRole").value=user?.role||"viewer";
+      rightsBoxes.forEach(c=>c.checked=!!user?.rights.includes(c.value));
+      renderRights();
+      $("userRooms").replaceChildren();
+      for(const {code} of directory.rooms){
+        const label=document.createElement("label"),check=document.createElement("input");
+        check.type="checkbox";check.value=code;
+        check.checked=user?user.rooms.includes(code):code===state.selectedRoom;
+        label.append(check,code);
+        $("userRooms").append(label);
+      }
+      $("userPass").value=$("userRepeat").value="";
+      $("userPass").required=!user;
+      $("userPassLabel").textContent=user?"Reset password · optional":"Initial password";
+      $("userForce").checked=user?user.force:true;
+      $("userDisabled").checked=!!user?.disabled;
+      $("userUntil").value=user?.until?new Date(user.until-new Date(user.until).getTimezoneOffset()*60000).toISOString().slice(0,16):"";
+      $("saveUser").textContent=user?"Save changes":"Create account";
+      $("deleteUser").hidden=$("signOutUser").hidden=!user;
+      $("userMessage").textContent="";
+    }
+    function renderShared(){
+      const room=directory.rooms.find(r=>r.code===$("sharedRoom").value);
+      $("toggleShared").disabled=!room;
+      $("toggleShared").textContent=room?(room.shared?"Disable":"Enable")+" shared login for "+room.code:"Create a room first";
+    }
+    function closeAccounts(){
+      userGeneration++;
+      directory={accounts:[],rooms:[]};
+      $("userList").replaceChildren();$("sharedRoom").replaceChildren();
+      renderAccount();renderShared();$("userFields").disabled=true;
+    }
+    async function loadAccounts(name="",message="",room=state.selectedRoom){
+      const generation=++userGeneration;
+      $("userMessage").textContent="Loading accounts…";
+      $("userFields").disabled=$("toggleShared").disabled=true;
+      try{
+        const {data}=await accountApi({action:"list"});
+        if(generation!==userGeneration||!isMasterUnlocked())return;
+        directory=data;
+        $("userList").replaceChildren(new Option("New account",""),...data.accounts.map(u=>
+          new Option(u.username+" · "+(u.disabled?"Disabled":u.until&&u.until<=Date.now()?"Expired":u.role),u.username)));
+        $("sharedRoom").replaceChildren(...data.rooms.map(r=>new Option(r.code,r.code)));
+        if(data.rooms.some(r=>r.code===room))$("sharedRoom").value=room;
+        renderAccount(name);renderShared();
+        $("userFields").disabled=false;
+        $("userMessage").textContent=message;
+      }catch(e){if(generation===userGeneration)$("userMessage").textContent=e.message}
+    }
+    async function saveAccount(input,message){
+      const generation=++userGeneration;
+      $("userFields").disabled=$("toggleShared").disabled=true;
+      $("userMessage").textContent="Saving…";
+      try{
+        await accountApi(input);
+        if(generation!==userGeneration||!isMasterUnlocked())return;
+        await loadAccounts(input.action==="delete"?"":input.username||$("userList").value,message,input.roomCode||$("sharedRoom").value);
+        if($("desk").open)desk();
+      }catch(e){
+        if(generation===userGeneration){
+          $("userMessage").textContent=e.message;
+          $("userFields").disabled=false;renderShared();
+        }
+      }
+    }
+    $("accounts").ontoggle=()=>{if($("accounts").open)loadAccounts();else closeAccounts()};
+    $("addUser").onclick=()=>{renderAccount();$("userName").focus()};
+    $("refreshUsers").onclick=()=>loadAccounts();
+    $("userList").onchange=e=>renderAccount(e.target.value);
+    $("userRole").onchange=renderRights;
+    $("sharedRoom").onchange=renderShared;
+    $("userPass").oninput=()=>{if($("userPass").value)$("userForce").checked=true};
+    $("accountForm").onsubmit=e=>{
+      e.preventDefault();
+      const username=$("userName").value.trim().toLowerCase(),password=$("userPass").value.trim();
+      if(password!==$("userRepeat").value.trim())return $("userMessage").textContent="Passwords do not match.";
+      const rooms=[...$("userRooms").querySelectorAll("input:checked")].map(c=>c.value);
+      if(!rooms.length)return $("userMessage").textContent="Choose at least one room.";
+      if(currentUserRecord&&!confirm("Save changes to "+username+" and sign them out of all rooms?"))return;
+      saveAccount({action:currentUserRecord?"update":"create",revision:currentUserRecord?.revision||"",username,password,rooms,
+        role:$("userRole").value,rights:rightsBoxes.filter(c=>c.checked).map(c=>c.value),force:$("userForce").checked,
+        disabled:$("userDisabled").checked,until:Date.parse($("userUntil").value)||0},"Account saved.");
+    };
+    for(const [id,action] of [["deleteUser","delete"],["signOutUser","logout"]]){
+      $(id).onclick=()=>{
+        if(!currentUserRecord)return;
+        const {username,revision}=currentUserRecord;
+        if(confirm(action==="delete"?"Permanently delete "+username+" and end all their sessions?":"Sign "+username+" out of all rooms?"))
+          saveAccount({action,username,revision},action==="delete"?"Account deleted.":"Signed out everywhere.");
+      };
+    }
+    $("toggleShared").onclick=()=>{
+      const room=directory.rooms.find(r=>r.code===$("sharedRoom").value);
+      if(room&&confirm($("toggleShared").textContent+"?"+(room.shared?" Current shared logins will end.":"")))
+        saveAccount({action:"shared",roomCode:room.code,enabled:!room.shared},"Shared login updated.");
+    };
     let deskGeneration=0;
     function clearDesk(){
       deskGeneration++;
@@ -1824,13 +1977,13 @@ const SHOUTOUT_THEMES = {
         $("setupOTP").hidden=!!data.otp;
         $("disableOTP").hidden=!data.otp;
         for(const s of data.sessions||[]){
-          const label=s.scope+" · "+"Device"+" · "+s.id.slice(-8)+(s.id===state.uid?" (this device)":"");
+          const label=s.scope+" · "+(s.username||"Device")+" · "+s.id.slice(-8)+(s.id===state.uid?" (this device)":"");
           deskRow("sessions",label+" · expires "+new Date(s.expiresAt).toLocaleString(),"Sign out",()=>{
             if(confirm("Sign out "+label+"?"))desk("revoke",{target:s.id,scope:s.scope});
           });
         }
         for(const event of data.events||[]){
-          const who=event.uid.includes("@")?event.uid:event.uid.slice(-8);
+          const who=event.username||event.uid.slice(-8);
           deskRow("events",[new Date(event.at).toLocaleString(),event.room||"Master",event.action,who,event.detail].filter(Boolean).join(" · "));
         }
         if(!data.events?.length)$("events").textContent="No recent events.";

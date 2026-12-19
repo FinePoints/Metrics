@@ -12,7 +12,7 @@ targets=(
   firestore:rules storage
   functions:getMasterStatus functions:unlockMasterAdmin functions:changeMasterPassword
   functions:lockMasterAdmin functions:configureSecurity functions:emailAccess functions:accessDesk
-  functions:slideActivity functions:listRooms functions:createRoom functions:resetRoomPassword
+  functions:manageAccounts functions:accountLogin functions:listRooms functions:createRoom functions:resetRoomPassword
   functions:renameRoom functions:deleteRoom functions:unlockRoom functions:checkRoomStatus
   functions:changeRoomPassword functions:lockRoom functions:manageTrustedKiosk
 )
@@ -29,4 +29,6 @@ if [[ "${1:-}" == "--check" ]]; then
 fi
 if [[ "$#" != 0 ]]; then echo "Usage: bash deploy-waltoncast.sh [--check]" >&2; exit 1; fi
 npx --yes firebase-tools@14.27.0 deploy --project opdslide --only "$only"
-echo "WaltonCast 1.2.69 backend deployment complete. Publish the website and reload TVs."
+echo "Account functions and rules deployed. Deploying the separate activity log trigger…"
+npx --yes firebase-tools@14.27.0 deploy --project opdslide --only functions:slideActivity
+echo "WaltonCast 1.2.70 backend deployment complete. Publish the website and reload TVs."

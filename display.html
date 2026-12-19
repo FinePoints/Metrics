@@ -962,9 +962,9 @@ body:not(.kiosk-mode) #galleryDrawer .drawer-head h2{color:white}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child h3{color:var(--cast-heading)}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var(--cast-secondary);font-weight:450}
 </style>
-  <script defer src="updates.js?v=1.2.69" data-version="1.2.69"></script>
-  <link rel="stylesheet" href="operations.css?v=1.2.69">
-  <script src="operations.js?v=1.2.69"></script>
+  <script defer src="updates.js?v=1.2.70" data-version="1.2.70"></script>
+  <link rel="stylesheet" href="operations.css?v=1.2.70">
+  <script src="operations.js?v=1.2.70"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -1190,6 +1190,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
         <div class="modal-row">
           <button type="submit" id="gateSubmitBtn" class="btn-primary">Sign in</button>
         </div>
+        <a class="cast-access" id="personalLogin" href="access.html?to=display">Sign in with a username</a>
       </form>
     </div>
   </div>
@@ -1267,7 +1268,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.69";
+    const APP_VERSION = "1.2.70";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1696,6 +1697,12 @@ async function signIntoRoom(room,password,remember){
       return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
     }
 
+    let signedAccount=null;
+    function allowed(permission){
+      if(trusted)return false;
+      if(!signedAccount?.username)return permission!=="approve";
+      return signedAccount.rights?.includes(permission)===true;
+    }
     function isAdminUnlocked() {
       return Boolean(state.roomExists && state.adminUnlocked);
     }
@@ -1753,9 +1760,16 @@ async function signIntoRoom(room,password,remember){
     function updateAdminUI() {
       const unlocked = isAdminUnlocked();
 
-      $("alertStop").hidden=!unlocked;
+      const controls=allowed("displays");
+      $("alertStop").hidden=!unlocked||!controls;
+      $("toolsRoom").nextElementSibling.textContent=signedAccount?.username?
+        signedAccount.username+" · "+({viewer:"Viewer",admin:"Room Admin",editor:"Editor",custom:"Custom"}[signedAccount.role]):"Room Admin";
+      for(const id of ["transport","kioskBtn","remote"])$(id).hidden=!controls;
+      for(const id of ["announce","durationSelect"])$(id).closest(".room-section").hidden=!controls;
+      const studio=document.querySelector('.cast-nav a[href^="index"]');
+      if(studio)studio.hidden=!allowed("generate");
       if(!unlocked && !$("roomTools").hidden)closeModal("roomTools");
-      $("uploadOpenBtn").hidden = !unlocked;
+      $("uploadOpenBtn").hidden = !unlocked||!allowed("edit");
       $("lockAdminBtn").hidden = !unlocked;
       renderGallery();
     }
@@ -1998,7 +2012,7 @@ async function signIntoRoom(room,password,remember){
         return;
       }
 
-      const canManage = isAdminUnlocked();
+      const canManage = isAdminUnlocked() && allowed("edit");
       if (canManage && playlist.length > 1) {
         const hint = document.createElement("div");
         hint.className = "helper-text";
@@ -2051,7 +2065,30 @@ async function signIntoRoom(room,password,remember){
         meta.textContent = p.fileName || p.id;
 
         info.append(cap,badge);
-        if(!canManage)item.append(img,info);
+        const moderate=document.createElement("button");
+        moderate.type="button";
+        moderate.textContent=p.pending?"Approve":"Hold for review";
+        moderate.onclick=async()=>{
+          if(!confirm(moderate.textContent+" · "+(p.caption||p.fileName||p.id)+"?"))return;
+          const ref=doc(db,...roomPath(),"photos",p.id);
+          try{
+            await runTransaction(db,async tx=>{
+              const current=(await tx.get(ref)).data();
+              const fields=["url","caption","description","starts","ends","days","from","to","seconds","countdown","timestamp","pending","trashed"];
+              if(!current||fields.some(k=>JSON.stringify(current[k])!==JSON.stringify(p[k])))
+                throw Error("Slide changed. Review the latest version first.");
+              tx.update(ref,{uid:state.uid,pending:!p.pending});
+            });
+          }catch(e){showToast(e.message,"err")}
+        };
+        if(!canManage){
+          item.append(img,info);
+          if(allowed("approve"))item.append(moderate);
+          if(allowed("delete")){
+            const trash=document.createElement("button");
+            trash.textContent="Move to bin";trash.onclick=()=>deletePhoto(p);item.append(trash);
+          }
+        }
 
         if (canManage) {
           const actions = document.createElement("div");
@@ -2081,7 +2118,9 @@ async function signIntoRoom(room,password,remember){
           del.style.padding = "5px 8px";
           del.addEventListener("click", () => deletePhoto(p));
 
-          actions.append(upBtn, downBtn, del);
+          actions.append(upBtn, downBtn);
+          if(allowed("delete"))actions.append(del);
+          if(allowed("approve"))actions.append(moderate);
           const editor=scheduleEditor(p);
           const summary=editor.querySelector("summary");
           summary.replaceChildren(img,info);
@@ -2211,6 +2250,7 @@ async function signIntoRoom(room,password,remember){
     }
 
     function enterKiosk(tryFullscreen = true) {
+      if(!trusted&&!allowed("displays"))return;
       if (!ROOM_CODE) { openModal("adminGateModal"); return; }
       restoreKioskSettings();
       state.kiosk = true;
@@ -2768,7 +2808,7 @@ async function signIntoRoom(room,password,remember){
           status.style.color=online?"#08783c":"#a44d08";
           status.textContent=online?"● Online":"○ Offline";
           line.append(status,"  "+name+" · "+tv.status+" · "+tv.slide+" · "+(age<60?age+"s":Math.floor(age/60)+"m")+" ago");
-          Cast.health(line,tv,playlist,online,requestSnapshot);
+          Cast.health(line,tv,playlist,online&&allowed("displays"),requestSnapshot);
           receiveSnapshot(tv);
           $("devices").append(line);
           $("target").add(new Option(name,tv.id));
@@ -2804,7 +2844,7 @@ async function signIntoRoom(room,password,remember){
     }
     async function sendSignal(kind,fields){
       const room=ROOM_CODE;
-      if(!room || !navigator.onLine || !isAdminUnlocked()) return showToast("Connect and unlock a room first.","err");
+      if(!room || !navigator.onLine || !isAdminUnlocked() || !allowed("displays")) return showToast("Connect and unlock a room first.","err");
       try{
         await setDoc(doc(db,...roomPath(),"broadcast",kind),{...fields,sent:serverTimestamp()});
         showToast("Sent to "+room,"ok");
@@ -2997,8 +3037,8 @@ async function signIntoRoom(room,password,remember){
           button.onclick=()=>recoveryAction(room,slide,index,purge,button);
           actions.append(button);
         }
-        action(false);
-        if(inBin)action(true);
+        if(allowed("edit")&&(!inBin||allowed("delete")))action(false);
+        if(inBin&&allowed("delete"))action(true);
         line.append(image,info,actions);
         parent.append(line);
       }
@@ -3088,6 +3128,7 @@ async function signIntoRoom(room,password,remember){
         if(trusted)renewAt=snap.data().renewAt;
         validUntil=end;
         checkExpiry();
+        signedAccount=snap.data();
         state.roomExists=true;state.adminUnlocked=!trusted;
         const first=!displayAuthorized;
         displayAuthorized=true;
@@ -3097,7 +3138,7 @@ async function signIntoRoom(room,password,remember){
         document.body.classList.remove("room-locked");
         sessionStart.finish();
         if(first){
-          if(trusted || new URLSearchParams(location.search).get("kiosk")==="1")enterKiosk(false);
+          if(trusted || (allowed("displays") && new URLSearchParams(location.search).get("kiosk")==="1"))enterKiosk(false);
           else openRoomTools();
         }
         if(trusted)renewTV();
@@ -3367,7 +3408,7 @@ async function signIntoRoom(room,password,remember){
       // Admin buttons
 
       $("welcomeAdminBtn").addEventListener("click", () => {
-        if (isAdminUnlocked()) openModal("uploadModal");
+        if (isAdminUnlocked()&&allowed("edit")) openModal("uploadModal");
         else openModal("adminGateModal");
       });
       $("uploadOpenBtn").addEventListener("click", () => openModal("uploadModal"));
@@ -3395,6 +3436,7 @@ async function signIntoRoom(room,password,remember){
           } catch {}
         }
       });
+      $("personalLogin").onclick=()=>{$("personalLogin").href="access.html?to=display&room="+encodeURIComponent($("gateRoomInput").value)};
       $("adminGateForm").addEventListener("submit", async e => {
         e.preventDefault();
         if(trusted)return;

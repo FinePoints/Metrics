@@ -18,17 +18,18 @@ function fixture() {
   };
   const doc = path => ({path, get:()=>snapshot(path), delete:()=>records.delete(path)});
   const db = {
-    doc, collection:path=>({path, doc:id=>doc(path+"/"+id), query:true}),
+    doc, collection:path=>({path, doc:id=>doc(path+"/"+id), query:true,
+      where:(key,op,value)=>{assert.equal(op,"==");return {path,query:true,filter:r=>r[key]===value}}}),
     runTransaction(fn) {
       // Serialize commits, discard writes on exceptions and enforce Firestore read order.
       const operation = tail.then(async () => {
         const staged = new Map();
         const result = await fn({
-          get({path,query}) {
+          get({path,query,filter}) {
             assert.equal(staged.size,0);
             if (!query) return snapshot(path);
             const children = [...records.keys()].filter(k=>k.startsWith(path+"/") && !k.slice(path.length+1).includes("/"));
-            return {docs:children.map(snapshot)};
+            return {docs:children.filter(key=>!filter||filter(records.get(key))).map(snapshot)};
           },
           set:(ref,data)=>staged.set(ref.path,data),
           create(ref,data) { assert(!records.has(ref.path)); staged.set(ref.path,data); },
@@ -200,4 +201,54 @@ test("email endpoints reject even a verified user and an active master",async()=
   await call("unlockRoom","user",{roomCode:"AA",password:"123456"});
   await call("accessDesk","owner",{action:"revoke",scope:"Room",roomCode:"AA",target:"user"});
   assert(!get("rooms/AA/adminSessions/user"));
+});
+
+test("personal accounts enforce expiry, scope, revision checks and revocation",async()=>{
+  const {call,legacy,now,advance,get}=fixture();
+  legacy(master,"master");
+  legacy("roomMeta/AA","roompass");
+  legacy("roomMeta/BB","roompass");
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  const manage=data=>call("manageAccounts","owner",data);
+  const login=(roomCode,password,newPassword)=>call("accountLogin","phone",{roomCode,username:"CASEY",password,newPassword});
+  const spec={username:"casey",password:"initial",force:true,rooms:["AA"],role:"viewer",action:"create"};
+  await assert.rejects(call("manageAccounts","phone",spec),denied);
+  await assert.rejects(manage({...spec,role:"master"}),invalid);
+  await manage(spec);
+  assert((await login("AA","initial")).changeRequired);
+  assert(!get("rooms/AA/adminSessions/phone"));
+  await assert.rejects(login("BB","initial","secret"),denied);
+  await login("AA","initial","secret");
+  const record=(await manage({action:"list"})).accounts[0];
+  assert(!record.passwordHash && !record.salt);
+  assert.equal(get("rooms/AA/adminSessions/phone").rights.length,0);
+  await manage({...record,action:"update",role:"editor",until:now()+30000});
+  assert(!get("rooms/AA/adminSessions/phone"));
+  await assert.rejects(manage({...record,action:"delete"}),{code:"failed-precondition"});
+  assert.equal((await login("AA","secret")).expiresAt,now()+30000);
+  advance(31000);
+  await assert.rejects(login("AA","secret"),denied);
+  assert(!(await call("checkRoomStatus","phone",{roomCode:"AA"})).unlocked);
+});
+
+test("individual password attempts are throttled and shared login can be turned off per room",async()=>{
+  const {call,legacy,get,advance}=fixture();
+  legacy(master,"master");
+  legacy("roomMeta/AA","roompass");
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  const manage=data=>call("manageAccounts","owner",data);
+  await manage({username:"sam",password:"initial",rooms:["AA"],role:"admin",action:"create"});
+  const account=password=>call("accountLogin","phone",{username:"sam",roomCode:"AA",password});
+  for(let n=0;n<8;n++)await assert.rejects(account("wrong!"),denied);
+  await assert.rejects(account("initial"),limited);
+  advance(600001);
+  await account("initial");
+  const shared=()=>call("unlockRoom","other",{roomCode:"AA",password:"roompass"});
+  await shared();
+  await manage({action:"shared",roomCode:"AA",enabled:false});
+  assert(get("rooms/AA/adminSessions/phone"));
+  assert(!get("rooms/AA/adminSessions/other"));
+  await assert.rejects(shared(),denied);
+  await manage({action:"shared",roomCode:"AA",enabled:true});
+  await shared();
 });

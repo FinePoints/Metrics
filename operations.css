@@ -23,3 +23,13 @@
 .gallery-item .cast-options:not([open])>summary::after{transform:rotate(45deg)}
 .cast-panel>summary{font-size:18px}
 #otpLabel input{display:block;width:100%;border-radius:8px;padding:10px;font:inherit;border:1px solid #64748b}
+#userFields{border:0;margin:0;padding:0;min-width:0}
+.cast-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:8px;margin:10px 0}
+.cast-checks label{display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer}
+.cast-checks input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:#0053e2;flex:none}
+#userRooms{max-height:190px;overflow:auto;background:#f2f6ff;padding:10px;border-radius:8px}
+#userName:read-only{background:#eff3f8}
+#deleteUser{background:#ffeaec;color:#a01b2b}
+#userMessage{font-weight:700}
+#toolsTitle small,#studioUsername{overflow-wrap:anywhere}
+body #remote[hidden],body #transport[hidden],body #kioskBtn[hidden],body .room-section[hidden],body .cast-nav a[hidden],body #uploadOpenBtn[hidden]{display:none!important}

@@ -5,18 +5,19 @@ service firebase.storage {
       return firestore.exists(/databases/(default)/documents/artifacts/$(appId)/public/data/system/masterAdmin/sessions/$(request.auth.uid))
         && firestore.get(/databases/(default)/documents/artifacts/$(appId)/public/data/system/masterAdmin/sessions/$(request.auth.uid)).data.expiresAt > request.time.toMillis();
     }
-    function roomAdmin(appId,roomCode) {
-      return firestore.exists(/databases/(default)/documents/artifacts/$(appId)/public/data/rooms/$(roomCode)/adminSessions/$(request.auth.uid))
-        && firestore.get(/databases/(default)/documents/artifacts/$(appId)/public/data/rooms/$(roomCode)/adminSessions/$(request.auth.uid)).data.expiresAt > request.time.toMillis();
+    function allowed(appId,roomCode,permission) {
+      let session = /databases/(default)/documents/artifacts/$(appId)/public/data/rooms/$(roomCode)/adminSessions/$(request.auth.uid);
+      return firestore.exists(session) && firestore.get(session).data.expiresAt > request.time.toMillis() &&
+        (permission == "read" || !("username" in firestore.get(session).data) || permission in firestore.get(session).data.rights);
     }
     match /artifacts/{appId}/public/rooms/{roomCode}/{fileName} {
-      allow read: if request.auth != null && (roomAdmin(appId,roomCode) || master(appId));
+      allow read: if request.auth != null && (allowed(appId,roomCode,"read") || master(appId));
       allow create: if request.auth != null && resource == null
         && request.resource != null
         && request.resource.size < 15 * 1024 * 1024
         && request.resource.contentType.matches('image/.*')
-        && (roomAdmin(appId,roomCode) || master(appId));
-      allow delete: if request.resource == null && request.auth != null && (roomAdmin(appId,roomCode) || master(appId));
+        && (allowed(appId,roomCode,"edit") || (fileName.matches("[a-f0-9-]+_WaltonCast_[A-Za-z_]+[.]jpg") && allowed(appId,roomCode,"generate")) || master(appId));
+      allow delete: if request.resource == null && request.auth != null && (allowed(appId,roomCode,"delete") || master(appId));
     }
     match /artifacts/opdslide/public/backgrounds/{themeId}/{imageId} {
       allow read: if request.auth != null;

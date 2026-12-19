@@ -10,8 +10,14 @@ service cloud.firestore {
       function master() {
         return signed() && active(/databases/$(database)/documents/artifacts/$(appId)/public/data/system/masterAdmin/sessions/$(request.auth.uid));
       }
-      function editor(room) {
+      function roomSession(room) {
         return signed() && (active(/databases/$(database)/documents/artifacts/$(appId)/public/data/rooms/$(room)/adminSessions/$(request.auth.uid)) || master());
+      }
+      function can(room, permission) {
+        let session = /databases/$(database)/documents/artifacts/$(appId)/public/data/rooms/$(room)/adminSessions/$(request.auth.uid);
+        return signed() && (master() || (active(session) &&
+          (permission in get(session).data.get("rights", []) ||
+          (!("username" in get(session).data) && permission != "approve"))));
       }
       function knownRoom(room) {
         return appId == "opdslide" && exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/roomMeta/$(room));
@@ -36,7 +42,7 @@ service cloud.firestore {
       }
       function viewer(room) {
         let tv = /databases/$(database)/documents/artifacts/$(appId)/public/data/rooms/$(room)/trustedKiosks/$(request.auth.uid);
-        return (editor(room) && knownRoom(room)) || (active(tv) && sameRoom(room, get(tv).data.epoch));
+        return (roomSession(room) && knownRoom(room)) || (active(tv) && sameRoom(room, get(tv).data.epoch));
       }
       match /rooms/{room}/trustedKiosks/{uid} {
         allow list: if master();
@@ -48,18 +54,35 @@ service cloud.firestore {
           let policy = /databases/$(database)/documents/artifacts/$(appId)/public/data/rooms/$(room)/broadcast/policy;
           return exists(policy) && get(policy).data.review == true;
         }
-        function publishable() {
-          return master() || request.resource.data.get("pending", false) == true ||
-            (!reviewRequired() && (resource == null || resource.data.get("pending", false) == false)) ||
-            (resource != null && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["order","uid"]));
+        function content() {
+          return can(room,"edit") || (photo in ["slide_fulfillment","slide_department","slide_associate","slide_shoutouts","slide_title"]
+            && request.resource.data.get("source","") == "slide-metrics" && can(room,"generate"));
         }
-        allow create, update: if editor(room) && knownRoom(room)
-          && request.resource.data.uid == request.auth.uid && publishable();
-        allow delete: if editor(room);
+        function publishable() {
+          return master() || request.resource.data.get("pending",false) == true ||
+            (!reviewRequired() && (resource == null || resource.data.get("pending",false) == false));
+        }
+        function changedOnly(keys) {
+          return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+        }
+        function validWrite() {
+          return signed() && knownRoom(room) && request.resource.data.uid == request.auth.uid;
+        }
+        allow create: if validWrite() && content() && publishable()
+          && request.resource.data.get("trashed",0) == 0;
+        allow update: if validWrite() && (
+          (changedOnly(["pending","uid"]) && can(room,"approve") && request.resource.data.pending is bool) ||
+          (changedOnly(["order","uid"]) && can(room,"edit")) ||
+          (changedOnly(["trashed","uid"]) && can(room,"delete") && request.resource.data.trashed > 0) ||
+          (content() && publishable() &&
+            (request.resource.data.get("trashed",0) == resource.data.get("trashed",0) ||
+            can(room,"delete")))
+        );
+        allow delete: if can(room,"delete") && resource.data.get("trashed",0) > 0;
       }
       match /rooms/{room}/screens/{uid} {
-        allow read: if editor(room) && knownRoom(room);
-        allow create, update: if owner(uid) && viewer(room)
+        allow read: if roomSession(room) && knownRoom(room);
+        allow create, update: if owner(uid) && viewer(room) && (can(room,"displays") || !roomSession(room))
           && request.resource.data.keys().hasOnly(['seen','status','slide','version','day','stats','capture','preview'])
           && request.resource.data.get('version','') is string && request.resource.data.get('version','').size() <= 24
           && request.resource.data.get('day','') is string && request.resource.data.get('day','').size() <= 16
@@ -91,7 +114,7 @@ service cloud.firestore {
         allow read: if signed() && viewer(room) && kind in ['notice','command','playback','policy'];
         allow create, update: if kind == 'policy' && master() && knownRoom(room)
           && request.resource.data.keys().hasOnly(['review']) && request.resource.data.review is bool;
-        allow create, update: if editor(room) && knownRoom(room) && request.resource.data.sent == request.time
+        allow create, update: if can(room,"displays") && knownRoom(room) && request.resource.data.sent == request.time
           && (command(request.resource.data) || notice(request.resource.data) || playback(request.resource.data));
       }
     }

@@ -1,14 +1,32 @@
-# WaltonCast v1.2.69
+# WaltonCast v1.2.70
 
-This combined release covers the six planned updates after v1.2.62. Studio uses the original static slide templates, generator IDs and positions. Existing room passwords, sessions, TV pairings and schedules carry forward.
+This release includes the v1.2.69 features and adds individual accounts without email. Studio uses the original static slide templates, generator IDs and positions. Existing room passwords, sessions, TV pairings and schedules carry forward.
 
 ## Publish in this order
 
 1. In a Cloud Shell signed in to the Firebase project owner account, use Node.js 22. From the repository root or extracted backend folder run `bash deploy-waltoncast.sh --check` to install dependencies and run offline checks. For Firebase CLI authorization if needed use `npx --yes firebase-tools@14.27.0 login --no-localhost`.
 2. Run `bash deploy-waltoncast.sh` for the Firebase project `opdslide`. This updates Firestore and Storage rules, callable functions and a Firestore activity trigger. It leaves Hosting, CORS and the existing 12-hour display cleanup job alone. Use this script for this release in place of the older auth-only script. The first Eventarc deployment can require service activation and time for IAM permissions to propagate.
-3. Merge the web update on GitHub or publish the supplied website files alongside your existing images and assets. Keep the existing domain and path. Reload Studio, Control Center and each kiosk. **Check for v1.2.69 in Live Displays before enabling approval or recurring schedules. Older clients do not interpret those fields.** Offline kiosks may continue their last synchronized playlist until reconnected.
+   The script deploys the activity trigger separately after the account functions and rules. If only that step reports an Eventarc service agent error, wait a few minutes and retry from the same folder with `npx --yes firebase-tools@14.27.0 deploy --project opdslide --only functions:slideActivity`. If permission errors persist, check the Eventarc Service Agent role in Google Cloud IAM.
+3. Merge the web update on GitHub or publish the supplied website files alongside your existing images and assets. Keep the existing domain and path. Reload Studio, Control Center and each kiosk. **Check for v1.2.70 in Live Displays before enabling approval or recurring schedules. Older clients do not interpret those fields.** Offline kiosks may continue their last synchronized playlist until reconnected.
 4. Keep Firebase anonymous sign-in enabled. Leave email providers disabled. This release retires manager email links, temporary email assignments and email recovery. The app does not send mail. The deployment does not change Firebase provider settings.
 5. Test in a pilot room. A web rollback should first disable review and resolve pending slides on the current version. Do not roll back to functions without authenticator support while 2FA is enabled.
+
+## Individual Accounts
+
+1. In Control Center open **Individual Accounts → Create account**. Use a unique username of 3–40 letters, digits, dots, underscores or hyphens, beginning with a letter or digit. Usernames are case insensitive and fixed after creation. Choose 1–100 rooms. The same permissions apply in each selected room. Only the separate Master Admin login can administer accounts or manage all rooms.
+2. Enter an initial password of six or more characters. Use a long, unique password and deliver it privately. First-login change is selected by default. An optional cutoff uses the time zone of the browser saving the account.
+3. In Studio or Display choose **Sign in with a username**, enter room code, username and password. Use **Change password** to rotate the password. A temporary password cannot open a room until changed. Remember Me lasts up to 30 days or the account cutoff. Log out and enter another assigned room to switch.
+4. Use the account selector to change permissions, disable, reset a password, sign out all devices or delete an account. Saving an existing account ends its current sessions. Password reset requires a new password on next login by default. No email recovery is used. Deleting an account leaves slides and event records intact.
+5. **Shared room passwords remain enabled by default.** Anyone with that password can still use the shared room permissions. Test an individual admin first. Then use **Shared room login** to disable shared access in each room where personal permissions must be mandatory. This signs out that room's shared sessions. Named accounts and trusted TVs stay connected. The separate room password reset still invalidates all room sessions and pairings.
+
+| Role | Permissions |
+| --- | --- |
+| Viewer | Read the room gallery, history and display status |
+| Editor | Viewer plus Studio publishing, uploads, edits, restores of prior versions and reordering |
+| Room Admin | Editor plus recycle, delete, approve, kiosk controls, announcements and display management |
+| Custom | Viewer plus selected permissions. To restore from the bin enable both edit and delete. |
+
+Individual account logins use Firebase anonymous authentication for the device and server-side password verification for the username. All permissions are enforced by Firebase rules. Room renames preserve assignments. Reusing a deleted room code does not restore old access. Session expiry and revocation stop online access. Previously downloaded content cannot be remotely erased. Event attribution may fall back to a device ID if the session is no longer available when the trigger runs.
 
 ## Access and activity
 
