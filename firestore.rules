@@ -10,8 +10,14 @@ service cloud.firestore {
       function master() {
         return signed() && active(/databases/$(database)/documents/artifacts/$(appId)/public/data/system/masterAdmin/sessions/$(request.auth.uid));
       }
-      function editor(room) {
+      function roomSession(room) {
         return signed() && (active(/databases/$(database)/documents/artifacts/$(appId)/public/data/rooms/$(room)/adminSessions/$(request.auth.uid)) || master());
+      }
+      function can(room, permission) {
+        let session = /databases/$(database)/documents/artifacts/$(appId)/public/data/rooms/$(room)/adminSessions/$(request.auth.uid);
+        return signed() && (master() || (active(session) &&
+          (permission in get(session).data.get("rights", []) ||
+          (!("username" in get(session).data) && permission != "approve"))));
       }
       function knownRoom(room) {
         return appId == "opdslide" && exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/roomMeta/$(room));
@@ -36,7 +42,7 @@ service cloud.firestore {
       }
       function viewer(room) {
         let tv = /databases/$(database)/documents/artifacts/$(appId)/public/data/rooms/$(room)/trustedKiosks/$(request.auth.uid);
-        return (editor(room) && knownRoom(room)) || (active(tv) && sameRoom(room, get(tv).data.epoch));
+        return (roomSession(room) && knownRoom(room)) || (active(tv) && sameRoom(room, get(tv).data.epoch));
       }
       match /rooms/{room}/trustedKiosks/{uid} {
         allow list: if master();
@@ -44,13 +50,45 @@ service cloud.firestore {
       }
       match /rooms/{room}/photos/{photo} {
         allow read: if signed() && viewer(room);
-        allow create, update: if editor(room) && request.resource.data.uid == request.auth.uid;
-        allow delete: if editor(room);
+        function reviewRequired() {
+          let policy = /databases/$(database)/documents/artifacts/$(appId)/public/data/rooms/$(room)/broadcast/policy;
+          return exists(policy) && get(policy).data.review == true;
+        }
+        function content() {
+          return can(room,"edit") || (photo in ["slide_fulfillment","slide_department","slide_associate","slide_shoutouts","slide_title"]
+            && request.resource.data.get("source","") == "slide-metrics" && can(room,"generate"));
+        }
+        function publishable() {
+          return master() || request.resource.data.get("pending",false) == true ||
+            (!reviewRequired() && (resource == null || resource.data.get("pending",false) == false));
+        }
+        function changedOnly(keys) {
+          return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+        }
+        function validWrite() {
+          return signed() && knownRoom(room) && request.resource.data.uid == request.auth.uid;
+        }
+        allow create: if validWrite() && content() && publishable()
+          && request.resource.data.get("trashed",0) == 0;
+        allow update: if validWrite() && (
+          (changedOnly(["pending","uid"]) && can(room,"approve") && request.resource.data.pending is bool) ||
+          (changedOnly(["order","uid"]) && can(room,"edit")) ||
+          (changedOnly(["trashed","uid"]) && can(room,"delete") && request.resource.data.trashed > 0) ||
+          (content() && publishable() &&
+            (request.resource.data.get("trashed",0) == resource.data.get("trashed",0) ||
+            can(room,"delete")))
+        );
+        allow delete: if can(room,"delete") && resource.data.get("trashed",0) > 0;
       }
       match /rooms/{room}/screens/{uid} {
-        allow read: if editor(room) && knownRoom(room);
-        allow create, update: if owner(uid) && viewer(room)
-          && request.resource.data.keys().hasOnly(['seen','status','slide'])
+        allow read: if roomSession(room) && knownRoom(room);
+        allow create, update: if owner(uid) && viewer(room) && (can(room,"displays") || !roomSession(room))
+          && request.resource.data.keys().hasOnly(['seen','status','slide','version','day','stats','capture','preview'])
+          && request.resource.data.get('version','') is string && request.resource.data.get('version','').size() <= 24
+          && request.resource.data.get('day','') is string && request.resource.data.get('day','').size() <= 16
+          && request.resource.data.get('stats',{}) is map && request.resource.data.get('stats',{}).size() <= 200
+          && request.resource.data.get('capture','') is string && request.resource.data.get('capture','').size() <= 64
+          && request.resource.data.get('preview','') is string && request.resource.data.get('preview','').size() <= 110000
           && request.resource.data.seen == request.time
           && request.resource.data.status is string && request.resource.data.status.size() <= 80
           && request.resource.data.slide is string && request.resource.data.slide.size() <= 100;
@@ -58,18 +96,26 @@ service cloud.firestore {
       match /rooms/{room}/broadcast/{kind} {
         function command(d) {
           return kind == 'command' && d.keys().hasOnly(['sent','target','token','issued','action'])
-            && d.action in ['previous','next','pause','play','reload']
+            && d.action in ['previous','next','pause','play','reload','snapshot']
             && d.target is string && d.target.size() <= 128 && d.token is string && d.token.size() <= 64
             && d.issued is int && d.issued >= request.time.toMillis()-30000 && d.issued <= request.time.toMillis()+30000;
+        }
+        function playback(d) {
+          return kind == 'playback' && d.keys().hasOnly(['sent','transition','sleepAt','wakeAt'])
+            && d.transition in ['fade','cut','slide']
+            && ((d.sleepAt == '' && d.wakeAt == '') || (d.sleepAt != d.wakeAt
+              && d.sleepAt.matches('([01][0-9]|2[0-3]):[0-5][0-9]') && d.wakeAt.matches('([01][0-9]|2[0-3]):[0-5][0-9]')));
         }
         function notice(d) {
           return kind == 'notice' && d.keys().hasOnly(['sent','message','until'])
             && d.message is string && d.message.size() <= 240
             && d.until is int && d.until >= 0 && d.until <= request.time.toMillis()+3630000;
         }
-        allow read: if signed() && viewer(room) && kind in ['notice','command'];
-        allow create, update: if editor(room) && knownRoom(room) && request.resource.data.sent == request.time
-          && (command(request.resource.data) || notice(request.resource.data));
+        allow read: if signed() && viewer(room) && kind in ['notice','command','playback','policy'];
+        allow create, update: if kind == 'policy' && master() && knownRoom(room)
+          && request.resource.data.keys().hasOnly(['review']) && request.resource.data.review is bool;
+        allow create, update: if can(room,"displays") && knownRoom(room) && request.resource.data.sent == request.time
+          && (command(request.resource.data) || notice(request.resource.data) || playback(request.resource.data));
       }
     }
   }

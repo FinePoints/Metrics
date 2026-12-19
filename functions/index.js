@@ -104,20 +104,26 @@ async function authenticate(request, room, secret, success, requireMaster = fals
       throw new HttpsError("resource-exhausted", "Too many attempts. Try again in " +
         Math.ceil((until - now) / 60000) + " minute(s).");
 
+    const record = account.data();
+    const needsCode = !room && record?.otpSecret && (!requireMaster || request.data?.action === "disable");
+    const step = needsCode ? otpStep(record.otpSecret,request.data?.code) : null;
     if (!room && !account.exists && !requireMaster && request.auth.token?.bootstrapMaster === true) {
       tx.create(ref, { ...await credentials(password(secret, true)), createdBy: uid, createdAt: timestamp() });
-    } else if (!await matches(secret, account.data())) {
+    } else if ((room && record?.sharedDisabled) || !await matches(secret, record) || (needsCode && step <= (record.otpStep ?? -1))) {
+      audit(tx,requireMaster?"Reauthentication failed":"Login failed",uid,room);
       noteFailure(tx, personal, now, MAX_ATTEMPTS);
       if (account.exists) noteFailure(tx, shared, now, 32);
       return null;
     }
     const response = await success(tx, ref, uid);
+    if (needsCode && !requireMaster) tx.update(ref,{otpStep:step});
+    audit(tx,requireMaster?"Master verification":"Signed in",uid,room);
     if (personal.exists) tx.delete(personal.ref);
     if (requireMaster && shared.exists) tx.delete(shared.ref);
     return response;
   });
   if (!result) throw new HttpsError("permission-denied",
-    room ? "Incorrect room code or password." : "Incorrect Master Admin password.");
+    room ? "Incorrect room code or password." : "Check your Master Password and authenticator code.");
   return result;
 }
 
@@ -136,7 +142,7 @@ exports.getMasterStatus = onCall(async request => {
   const uid = identity(request);
   const [master, session] = await Promise.all([db.doc(masterPath).get(), masterSession(uid).get()]);
   const initialized = Boolean(master.data()?.passwordHash);
-  return { initialized, sessionValid: initialized && active(session),
+  return { initialized, otp:!!master.data()?.otpSecret, sessionValid: initialized && active(session),
     canInitialize: !master.exists && request.auth.token?.bootstrapMaster === true };
 });
 
@@ -153,6 +159,7 @@ exports.changeMasterPassword = onCall(async request => {
     await requireActiveMasterSession(uid, tx);
     await revoke(tx, masterPath + "/sessions");
     tx.update(ref, update);
+    audit(tx,"Master password changed",uid);
     return { ok: true };
   }, true);
 });
@@ -160,6 +167,237 @@ exports.changeMasterPassword = onCall(async request => {
 exports.lockMasterAdmin = onCall(async request => {
   await masterSession(identity(request)).delete();
   return { ok: true };
+});
+
+// Events and account assignments are server-only. Keep credentials and image URLs out of logs.
+function audit(tx, action, uid, room = "", detail = "") {
+  tx.set(db.doc(ROOT + "/events/" + randomHex()), {
+    action, uid, room:room || "", detail:String(detail).slice(0,160), at:timestamp()
+  });
+}
+
+const digest = value => crypto.createHash("sha256").update(value).digest("hex");
+function otpStep(secret, code) {
+  if (typeof code !== "string" || !/^\d{6}$/.test(code)) return -1;
+  const {TOTP} = require("otpauth");
+  const token = new TOTP({secret});
+  const now = Date.now();
+  const delta = token.validate({token:code, timestamp:now, window:1});
+  return delta === null ? -1 : Math.floor(now/30000)+delta;
+}
+
+exports.configureSecurity = onCall(async request => {
+  const {action, currentPassword, code} = request.data || {};
+  if (!["prepare","enable","disable"].includes(action)) throw new HttpsError("permission-denied","Unsupported security option.");
+  return authenticate(request,null,password(currentPassword),async (tx,ref,uid)=>{
+    const profile = (await tx.get(ref)).data();
+    if (action === "prepare" && !profile.otpSecret) {
+      const secret = new (require("otpauth").Secret)({size:20}).base32;
+      tx.update(ref,{setup:{secret,uid,until:Date.now()+600000}});
+      return {secret};
+    }
+    const patch = {};
+    if (action === "enable" && !profile.otpSecret) {
+      const setup = profile.setup;
+      const step = setup?.uid === uid && setup.until>Date.now() ? otpStep(setup.secret,code) : -1;
+      if (step < 0) throw new HttpsError("invalid-argument","Check the setup key and authenticator code.");
+      Object.assign(patch,{otpSecret:setup.secret,otpStep:step,setup:remove()});
+    } else if (action === "disable" && profile.otpSecret) {
+      Object.assign(patch,{otpSecret:remove(),otpStep:remove(),setup:remove()});
+    } else throw new HttpsError("failed-precondition","Refresh security settings.");
+    await revoke(tx,masterPath+"/sessions");
+    tx.update(ref,patch);
+    audit(tx,"Security settings changed",uid,null,action);
+    return {ok:true};
+  },true);
+});
+
+// Replace any earlier deployment so old links cannot create sessions or reset passwords.
+exports.emailAccess = onCall(async ()=>{
+  throw new HttpsError("permission-denied","Email access is disabled.");
+});
+
+// Individual identities are app accounts. Firebase anonymous auth identifies one device.
+const accountCollection = ROOT+"/accounts";
+const roles = {
+  viewer: [],
+  editor: ["generate","edit"],
+  admin: ["generate","edit","delete","approve","displays"]
+};
+function accountName(raw) {
+  const name = typeof raw==="string" ? raw.trim().toLowerCase() : "";
+  if (!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(name))
+    throw new HttpsError("invalid-argument","Use 3–40 letters, numbers, dots, underscores or hyphens. Start with a letter or number.");
+  return name;
+}
+function accountRights(role, requested) {
+  if (typeof role==="string" && Object.hasOwn(roles,role)) return roles[role];
+  if (role!=="custom" || !Array.isArray(requested) || !requested.every(v=>roles.admin.includes(v)))
+    throw new HttpsError("invalid-argument","Choose valid permissions.");
+  return [...new Set(requested)];
+}
+const sessionsFor = code=>db.collection(roomPath(code)+"/adminSessions");
+async function assignedSessions(tx, rooms, name) {
+  const groups=await Promise.all(rooms.map(room=>tx.get(sessionsFor(room).where("username","==",name))));
+  return groups.flatMap(group=>group.docs);
+}
+exports.manageAccounts = onCall(async request=>{
+  const uid=identity(request);
+  const input=request.data||{};
+  const {action}=input;
+  return db.runTransaction(async tx=>{
+    await requireActiveMasterSession(uid,tx);
+    if(action==="shared"){
+      const room=roomName(input.roomCode);
+      const ref=roomMeta(room);
+      if(!(await tx.get(ref)).exists || typeof input.enabled!=="boolean")
+        throw new HttpsError("invalid-argument","Select a room and login setting.");
+      if(!input.enabled){
+        const sessions=await tx.get(sessionsFor(room));
+        for(const row of sessions.docs)if(!row.data().username)tx.delete(row.ref);
+      }
+      tx.update(ref,{sharedDisabled:!input.enabled});
+      audit(tx,input.enabled?"Shared login enabled":"Shared login disabled",uid,room);
+      return {ok:true};
+    }
+    const meta=await tx.get(db.collection(ROOT+"/roomMeta"));
+    // Room identity survives renaming but cannot be inherited by reusing a deleted code.
+    const rooms=new Map(meta.docs.map(d=>[d.id,d.data()]));
+    const assigned=record=>[...rooms].filter(([,r])=>r.accountKey && record.keys.includes(r.accountKey)).map(([code])=>code);
+    if(action==="list"){
+      const users=await tx.get(db.collection(accountCollection));
+      return {
+        rooms:[...rooms].map(([code,r])=>({code,shared:!r.sharedDisabled})),
+        accounts:users.docs.map(d=>{
+          const {role,rights,until,disabled,force,revision}=d.data();
+          return {username:d.id,role,rights,until,disabled,force,revision,rooms:assigned(d.data())};
+        })
+      };
+    }
+    const username=accountName(input.username);
+    const ref=db.doc(accountCollection+"/"+username);
+    const existing=(await tx.get(ref)).data();
+    if(action==="create" && existing)throw new HttpsError("already-exists","Username already in use.");
+    if(action!=="create" && (!existing || input.revision!==existing.revision))
+      throw new HttpsError("failed-precondition","Account changed. Refresh and try again.");
+    const sessions=existing?await assignedSessions(tx,assigned(existing),username):[];
+    if(action==="create"||action==="update"){
+      const rights=accountRights(input.role,input.rights);
+      const until=input.until??0;
+      if(until!==0 && (!Number.isSafeInteger(until)||until<=Date.now()||until>253402300799000))
+        throw new HttpsError("invalid-argument","Choose a future expiration or leave it blank.");
+      if(!Array.isArray(input.rooms)||!input.rooms.length||input.rooms.length>100)
+        throw new HttpsError("invalid-argument","Select 1–100 rooms.");
+      const selected=[...new Set(input.rooms.map(roomName))];
+      if(selected.some(code=>!rooms.has(code)))throw new HttpsError("invalid-argument","Refresh the room list.");
+      const passwordUpdate=!existing||input.password?await credentials(password(input.password,true)):{};
+      const keys=selected.map(code=>{
+        const key=rooms.get(code).accountKey;
+        if(key)return key;
+        const created=randomHex();
+        tx.update(roomMeta(code),{accountKey:created});
+        return created;
+      });
+      tx.set(ref,{...existing,...passwordUpdate,keys,role:input.role,rights,until,disabled:input.disabled===true,
+        force:input.force===true,revision:randomHex(),updatedAt:timestamp()});
+      if(passwordUpdate.passwordHash)tx.delete(limitRef("account",username));
+    }else if(action==="delete")tx.delete(ref);
+    else if(action!=="logout")throw new HttpsError("invalid-argument","Invalid action.");
+    for(const session of sessions)tx.delete(session.ref);
+    audit(tx,"Account "+action,uid,null,username);
+    return {ok:true};
+  });
+});
+
+exports.accountLogin = onCall(async request=>{
+  const uid=identity(request);
+  const input=request.data||{};
+  const username=accountName(input.username),room=roomName(input.roomCode);
+  const secret=password(input.password);
+  const ref=db.doc(accountCollection+"/"+username);
+  const result=await db.runTransaction(async tx=>{
+    const [user,meta,personal,shared]=await Promise.all([
+      tx.get(ref),tx.get(roomMeta(room)),tx.get(limitRef("user","accounts",uid)),tx.get(limitRef("account",username))
+    ]);
+    const now=Date.now(), account=user.data(), key=meta.data()?.accountKey;
+    if(personal.data()?.lockedUntil>now||shared.data()?.lockedUntil>now)
+      throw new HttpsError("resource-exhausted","Too many attempts. Try again in ten minutes.");
+    if(!account || account.disabled || (account.until && account.until<=now) ||
+        !key || !account.keys.includes(key) || !await matches(secret,account)){
+      noteFailure(tx,personal,now,MAX_ATTEMPTS);
+      if(account)noteFailure(tx,shared,now,32);
+      audit(tx,"Account login failed",uid,room,username);
+      return null;
+    }
+    if(account.force&&!input.newPassword)return {changeRequired:true};
+    const changing=!!input.newPassword;
+    let prior=[];
+    if(changing){
+      const next=password(input.newPassword,true);
+      if(next===secret)throw new HttpsError("invalid-argument","Choose a different password.");
+      const all=await tx.get(db.collection(ROOT+"/roomMeta"));
+      prior=await assignedSessions(tx,all.docs.filter(d=>account.keys.includes(d.data().accountKey)).map(d=>d.id),username);
+      tx.update(ref,{...await credentials(next),force:false,revision:randomHex()});
+      audit(tx,"Account password changed",uid,room,username);
+    }
+    const expiresAt=Math.min(Date.now()+ROOM_SESSION_MS,account.until||Infinity);
+    if(expiresAt<=Date.now())throw new HttpsError("permission-denied","Account expired.");
+    const session=sessionsFor(room).doc(uid);
+    for(const row of prior)if(row.ref.path!==session.path)tx.delete(row.ref);
+    tx.set(session,{uid,username,role:account.role,rights:account.rights,expiresAt,unlockedAt:timestamp()});
+    if(personal.exists)tx.delete(personal.ref);
+    audit(tx,"Account login",uid,room,username);
+    return {ok:true,username,rights:account.rights,roomCode:room,expiresAt};
+  });
+  if(!result)throw new HttpsError("permission-denied","Check your login details and room access.");
+  return result;
+});
+
+exports.accessDesk = onCall(async request=>{
+  const uid = identity(request);
+  await requireActiveMasterSession(uid);
+  const {action,roomCode,target,scope} = request.data || {};
+  const room = roomCode ? roomName(roomCode) : null;
+  const roomSessions = room && roomPath(room)+"/adminSessions";
+  if (action === "list") {
+    const sessions = async (path,scope) => {
+      if (!path) return [];
+      const rows = await db.collection(path).where("expiresAt",">",Date.now()).get();
+      return rows.docs.map(d=>({id:d.id,scope,username:d.data().username||"",expiresAt:d.data().expiresAt}));
+    };
+    const [master,global,local,events] = await Promise.all([
+      db.doc(masterPath).get(),sessions(masterPath+"/sessions","Master"),
+      sessions(roomSessions,"Room"),db.collection(ROOT+"/events").orderBy("at","desc").limit(100).get()
+    ]);
+    return {otp:!!master.data().otpSecret,sessions:[...global,...local],
+      events:events.docs.map(d=>({...d.data(),at:d.data().at.toMillis()}))};
+  }
+  return db.runTransaction(async tx=>{
+    await requireActiveMasterSession(uid,tx);
+    if (action === "revoke") {
+      if (!/^[a-zA-Z0-9_-]{1,128}$/.test(target) || typeof target !== "string" ||
+          !(scope==="Master" || (scope==="Room" && room))) throw new HttpsError("invalid-argument","Select a session.");
+      const path = scope==="Master"?masterPath+"/sessions":roomSessions;
+      tx.delete(db.doc(path+"/"+target));
+      audit(tx,"Signed out "+scope,uid,scope==="Master"?null:room,target.slice(-8));
+    } else throw new HttpsError("permission-denied","Only session management is available.");
+    return {ok:true};
+  });
+});
+
+const {onDocumentWrittenWithAuthContext} = require("firebase-functions/v2/firestore");
+exports.slideActivity = onDocumentWrittenWithAuthContext(ROOT+"/rooms/{room}/photos/{slide}",async event=>{
+  const before = event.data.before.data(), after = event.data.after.data();
+  const action = !after?"Permanently deleted":!before?"Uploaded":after.trashed?"Recycled":before.trashed?"Restored":
+    after.url!==before.url?"Replaced":after.pending!==before.pending?(after.pending?"Held":"Approved"):
+    before.order!==after.order?"Reordered":"Edited";
+  const uid = event.authId || (after?.uid || "system");
+  const room = event.params.room;
+  const username = /^[a-zA-Z0-9_-]{1,128}$/.test(uid) ?
+    (await sessionsFor(room).doc(uid).get()).data()?.username || "" : "";
+  const detail = String(after?.caption || before?.caption || event.params.slide).slice(0,120);
+  await db.doc(ROOT+"/events/"+digest(event.id)).set({at:admin.firestore.Timestamp.fromDate(new Date(event.time)),
+    action,room,detail,uid,username});
 });
 
 exports.listRooms = onCall(async request => {
@@ -204,6 +442,7 @@ exports.resetRoomPassword = onCall(async request => {
     await revoke(tx, roomPath(room) + "/adminSessions", roomPath(room) + "/trustedKiosks");
     tx.update(ref, { ...update, kioskEpoch: randomHex(), pairingHash: remove(), pairingUntil: remove() });
     tx.delete(limitRef("target", room));
+    audit(tx,"Room password reset",uid,room);
     return { ok: true };
   }, true);
 });
@@ -216,9 +455,11 @@ exports.renameRoom = onCall(async request => {
   if (oldCode === newCode) throw new HttpsError("invalid-argument", "Choose a different room code.");
   return db.runTransaction(async tx => {
     await requireActiveMasterSession(uid, tx);
-    const [old, target, photos] = await Promise.all([
+    const [old, target, photos, policy, playback] = await Promise.all([
       tx.get(roomMeta(oldCode)), tx.get(roomMeta(newCode)),
-      tx.get(db.collection(roomPath(oldCode) + "/photos"))
+      tx.get(db.collection(roomPath(oldCode) + "/photos")),
+      tx.get(db.doc(roomPath(oldCode)+"/broadcast/policy")),
+      tx.get(db.doc(roomPath(oldCode)+"/broadcast/playback"))
     ]);
     if (!old.exists) throw new HttpsError("not-found", "Room unavailable.");
     if (target.exists) throw new HttpsError("already-exists", "Room already exists.");
@@ -228,6 +469,11 @@ exports.renameRoom = onCall(async request => {
     await revoke(tx, ...[oldCode, newCode].flatMap(code =>
       [roomPath(code) + "/adminSessions", roomPath(code) + "/trustedKiosks"]));
     tx.create(roomMeta(newCode), record);
+    for (const [kind,snap] of [["policy",policy],["playback",playback]]) {
+      const dest=db.doc(roomPath(newCode)+"/broadcast/"+kind);
+      if (snap.exists) { tx.set(dest,snap.data()); tx.delete(snap.ref); }
+      else tx.delete(dest);
+    }
     for (const photo of photos.docs) {
       tx.create(db.doc(roomPath(newCode) + "/photos/" + photo.id), photo.data());
       tx.delete(photo.ref);
@@ -258,6 +504,7 @@ exports.deleteRoom = onCall(async request => {
   const batch = db.batch();
   photosSnap.docs.forEach(d => batch.delete(d.ref));
   sessionsSnap.docs.forEach(d => batch.delete(d.ref));
+  for (const kind of ["policy","playback"]) batch.delete(db.doc(roomPath(roomCode)+"/broadcast/"+kind));
   batch.delete(db.doc(`artifacts/${APP_ID}/public/data/roomMeta/${roomCode}`));
   await batch.commit();
 
@@ -279,7 +526,8 @@ exports.checkRoomStatus = onCall(async request => {
   const room = roomName(request.data?.roomCode);
   const session = await db.doc(roomPath(room) + "/adminSessions/" + uid).get();
   const unlocked = active(session) && Boolean((await roomMeta(room).get()).data()?.passwordHash);
-  return { exists: unlocked, unlocked };
+  const review = unlocked && !!(await db.doc(roomPath(room)+"/broadcast/policy").get()).data()?.review;
+  return { exists: unlocked, unlocked, review, canGenerate:unlocked && (!session.data().username || session.data().rights.includes("generate")) };
 });
 
 // Replace the previously deployed callable so old clients cannot bypass Control Center.

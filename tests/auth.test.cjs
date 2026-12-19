@@ -18,17 +18,18 @@ function fixture() {
   };
   const doc = path => ({path, get:()=>snapshot(path), delete:()=>records.delete(path)});
   const db = {
-    doc, collection:path=>({path, doc:id=>doc(path+"/"+id), query:true}),
+    doc, collection:path=>({path, doc:id=>doc(path+"/"+id), query:true,
+      where:(key,op,value)=>{assert.equal(op,"==");return {path,query:true,filter:r=>r[key]===value}}}),
     runTransaction(fn) {
       // Serialize commits, discard writes on exceptions and enforce Firestore read order.
       const operation = tail.then(async () => {
         const staged = new Map();
         const result = await fn({
-          get({path,query}) {
+          get({path,query,filter}) {
             assert.equal(staged.size,0);
             if (!query) return snapshot(path);
             const children = [...records.keys()].filter(k=>k.startsWith(path+"/") && !k.slice(path.length+1).includes("/"));
-            return {docs:children.map(snapshot)};
+            return {docs:children.filter(key=>!filter||filter(records.get(key))).map(snapshot)};
           },
           set:(ref,data)=>staged.set(ref.path,data),
           create(ref,data) { assert(!records.has(ref.path)); staged.set(ref.path,data); },
@@ -55,7 +56,9 @@ function fixture() {
     constructor(code,message) {super(message); this.code=code;}
   }
   const mocks = {
-    "firebase-admin":{initializeApp(){},firestore},
+    "firebase-admin":{initializeApp(){},firestore,auth:()=>({verifyIdToken:async proof=>proof})},
+    "otpauth":require("../functions/node_modules/otpauth"),
+    "firebase-functions/v2/firestore":{onDocumentWrittenWithAuthContext:(_,fn)=>fn},
     "firebase-functions/v2/https":{onCall:f=>f,HttpsError},
     "firebase-functions/v2/scheduler":{onSchedule:()=>{}}
   };
@@ -66,7 +69,7 @@ function fixture() {
     records.set(root+path,{salt:salt.toString("hex"),
       passwordHash:crypto.pbkdf2Sync(password,salt,120000,32,"sha512").toString("hex")});
   }
-  return {call,legacy,seed:(key,data)=>records.set(root+key,data),advance:ms=>now+=ms,get:key=>records.get(root+key)};
+  return {call,legacy,now:()=>now,seed:(key,data)=>records.set(root+key,data),advance:ms=>now+=ms,get:key=>records.get(root+key)};
 }
 
 const denied = {code:"permission-denied"};
@@ -158,4 +161,94 @@ test("renaming a room preserves the latest password and slides without copying g
   assert(!get("roomMeta/AA"));
   assert.equal(get("rooms/BB/photos/slide").caption,"Slide");
   await call("unlockRoom","user",{roomCode:"BB",password:"123456"});
+});
+
+test("authenticator setup, fresh codes and replay protection",async()=>{
+  const {call,legacy,advance,now,get}=fixture();
+  const {TOTP}=require("../functions/node_modules/otpauth");
+  legacy(master,"master");
+  const login=code=>call("unlockMasterAdmin","device",{password:"master",code});
+  await login();
+  const configure=(action,code)=>call("configureSecurity","device",{currentPassword:"master",action,code});
+  const {secret}=await configure("prepare");
+  const next=()=>new TOTP({secret}).generate({timestamp:now()});
+  await assert.rejects(configure("enable","invalid"),invalid);
+  await configure("enable",next());
+  assert(!get(master+"/sessions/device"));
+  await assert.rejects(login(),denied);
+  await assert.rejects(login(next()),denied);
+  advance(30000);
+  await login(next());
+  await assert.rejects(login(next()),denied);
+  advance(30000);
+  await configure("disable",next());
+  await login();
+});
+
+test("email endpoints reject even a verified user and an active master",async()=>{
+  const {call,legacy,get,now}=fixture();
+  legacy(master,"master");
+  legacy("roomMeta/AA","123456");
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  const email="test@example.org";
+  const proof={uid:"person",auth_time:Math.floor(now()/1000),email_verified:true,email,firebase:{sign_in_provider:"password"}};
+  for (const action of ["recover","login"])
+    await assert.rejects(call("emailAccess","owner",{action,roomCode:"AA",proof,newPassword:"secret"}),denied);
+  await assert.rejects(call("configureSecurity","owner",{currentPassword:"master",action:"recovery",email}),denied);
+  await assert.rejects(call("accessDesk","owner",{action:"assign",roomCode:"AA",email}),denied);
+  assert(!get("rooms/AA/adminSessions/owner"));
+  assert(!get(master).recovery);
+  await call("unlockRoom","user",{roomCode:"AA",password:"123456"});
+  await call("accessDesk","owner",{action:"revoke",scope:"Room",roomCode:"AA",target:"user"});
+  assert(!get("rooms/AA/adminSessions/user"));
+});
+
+test("personal accounts enforce expiry, scope, revision checks and revocation",async()=>{
+  const {call,legacy,now,advance,get}=fixture();
+  legacy(master,"master");
+  legacy("roomMeta/AA","roompass");
+  legacy("roomMeta/BB","roompass");
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  const manage=data=>call("manageAccounts","owner",data);
+  const login=(roomCode,password,newPassword)=>call("accountLogin","phone",{roomCode,username:"CASEY",password,newPassword});
+  const spec={username:"casey",password:"initial",force:true,rooms:["AA"],role:"viewer",action:"create"};
+  await assert.rejects(call("manageAccounts","phone",spec),denied);
+  await assert.rejects(manage({...spec,role:"master"}),invalid);
+  await manage(spec);
+  assert((await login("AA","initial")).changeRequired);
+  assert(!get("rooms/AA/adminSessions/phone"));
+  await assert.rejects(login("BB","initial","secret"),denied);
+  await login("AA","initial","secret");
+  const record=(await manage({action:"list"})).accounts[0];
+  assert(!record.passwordHash && !record.salt);
+  assert.equal(get("rooms/AA/adminSessions/phone").rights.length,0);
+  await manage({...record,action:"update",role:"editor",until:now()+30000});
+  assert(!get("rooms/AA/adminSessions/phone"));
+  await assert.rejects(manage({...record,action:"delete"}),{code:"failed-precondition"});
+  assert.equal((await login("AA","secret")).expiresAt,now()+30000);
+  advance(31000);
+  await assert.rejects(login("AA","secret"),denied);
+  assert(!(await call("checkRoomStatus","phone",{roomCode:"AA"})).unlocked);
+});
+
+test("individual password attempts are throttled and shared login can be turned off per room",async()=>{
+  const {call,legacy,get,advance}=fixture();
+  legacy(master,"master");
+  legacy("roomMeta/AA","roompass");
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  const manage=data=>call("manageAccounts","owner",data);
+  await manage({username:"sam",password:"initial",rooms:["AA"],role:"admin",action:"create"});
+  const account=password=>call("accountLogin","phone",{username:"sam",roomCode:"AA",password});
+  for(let n=0;n<8;n++)await assert.rejects(account("wrong!"),denied);
+  await assert.rejects(account("initial"),limited);
+  advance(600001);
+  await account("initial");
+  const shared=()=>call("unlockRoom","other",{roomCode:"AA",password:"roompass"});
+  await shared();
+  await manage({action:"shared",roomCode:"AA",enabled:false});
+  assert(get("rooms/AA/adminSessions/phone"));
+  assert(!get("rooms/AA/adminSessions/other"));
+  await assert.rejects(shared(),denied);
+  await manage({action:"shared",roomCode:"AA",enabled:true});
+  await shared();
 });

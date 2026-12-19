@@ -892,7 +892,8 @@ body:not(.kiosk-mode) #galleryDrawer .drawer-head h2{color:white}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child h3{color:var(--cast-heading)}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var(--cast-secondary);font-weight:450}
 </style>
-  <script defer src="updates.js?v=1.2.62" data-version="1.2.62"></script>
+  <script defer src="updates.js?v=1.2.70" data-version="1.2.70"></script>
+  <link rel="stylesheet" href="operations.css?v=1.2.70">
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -961,7 +962,8 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
       <label class="remember-label"><input type="checkbox" id="slideshowRemember"> Remember me for 30 days</label>
       <div id="slideshowStatus" class="slideshow-status" role="status"></div>
       <button type="submit" id="connectSlideshowBtn" class="connect-btn">Sign in</button>
-    </form>
+        <a class="cast-access" id="personalLogin" href="access.html?to=studio">Sign in with a username</a>
+      </form>
   </section>
   <main id="studioEditor" hidden>
   <div class="controls-container">
@@ -1085,7 +1087,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
   <script>
 "use strict";
 
-const APP_VERSION = "1.2.62";
+const APP_VERSION = "1.2.70";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -2423,6 +2425,7 @@ function broadcastRoomAuth(roomCode, unlocked) {
   } catch {}
 }
 
+let signedAccount=null;
 function updateSlideshowUI() {
   const rawRoom = normalizeRoomCode($("slideshowRoomInput").value);
   const room = rawRoom || DEFAULT_ROOM_CODE;
@@ -2430,7 +2433,8 @@ function updateSlideshowUI() {
     verifiedConnection.unlocked && verifiedConnection.expiresAt>Date.now());
   $("studioLogin").hidden=valid;
   $("studioEditor").hidden=!valid;
-  $("studioUsername").textContent=valid?room:"";
+  $("studioUsername").textContent=valid?(signedAccount?.username||room):"";
+  $("studioUsername").nextElementSibling.textContent=signedAccount?.username?room+" · "+signedAccount.role:"Room Admin";
   if(valid){
     sessionStart.finish();
     $("slideshowPassInput").value="";
@@ -2504,6 +2508,10 @@ async function watchSharedRoomSession(roomCode){
         connectionState(expiresAt?"expired":"disconnected");
         setSlideshowStatus((expiresAt?"Session expired. ":"")+"Sign in with your room password.",expiresAt?"err":"");
         return;
+      }
+      signedAccount=snap.data();
+      if(signedAccount.username&&!signedAccount.rights?.includes("generate")){
+        location.replace("display.html?room="+encodeURIComponent(room));return;
       }
       const changed=!verifiedConnection.unlocked;
       $("slideshowRemember").checked=rememberedLogin();
@@ -2629,6 +2637,7 @@ async function disconnectSlideshowRoom() {
 
 function initSlideshowControls() {
   const roomInput = $("slideshowRoomInput");
+  $("personalLogin").onclick=()=>{$("personalLogin").href="access.html?to=studio&room="+encodeURIComponent(roomInput.value)};
   const passInput = $("slideshowPassInput");
   const rememberBox = $("slideshowRemember");
   const toggleBtn = $("togglePassBtn");
@@ -2853,6 +2862,7 @@ async function sendToSlideshow() {
     const { auth, db, storage, functions, fsMod, stMod, fnMod } = await getFirebaseClients();
     const uid = auth.currentUser.uid;
     const st = await fnMod.httpsCallable(functions, "checkRoomStatus")({ roomCode: room });
+    if(st.data?.canGenerate===false&&st.data.unlocked)throw Error("Studio access required.");
     if (!st.data?.unlocked) {
       if(room===getActiveRoomCode())connectionState("expired");
       throw new Error("Session expired.");
@@ -2880,11 +2890,14 @@ async function sendToSlideshow() {
 
     const photoDocRef = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "rooms", room, "photos", exportMeta.docId);
     const nowTs = Date.now();
+    let awaitingReview=false;
     await fsMod.runTransaction(db, async tx=>{
       const snapshot=await tx.get(photoDocRef);
       const {history=[],updatedAt,...previous}=snapshot.data()||{};
       const versions=snapshot.exists()?[{...previous,saved:Date.now()},...history].slice(0,10):[];
+      awaitingReview=!!(st.data.review||previous.pending);
       tx.set(photoDocRef, {
+      pending:awaitingReview,
       history:versions,
       trashed:0,
       url: downloadUrl,
@@ -2903,7 +2916,7 @@ async function sendToSlideshow() {
 
     saveLastPushInfo(view, nowTs, caption, room);
     setSlideshowStatus("");
-    showToast(`Updated ${exportMeta.fileName} on Slideshow!`, "success");
+    showToast(awaitingReview?"Sent for Master Admin approval.":`Updated ${exportMeta.fileName} on Slideshow!`, "success");
   } catch (err) {
     console.error("Send to Slideshow error:", err);
     const code = (err && err.code) || "";

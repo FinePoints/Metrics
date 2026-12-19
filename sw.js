@@ -1,4 +1,4 @@
-const CACHE_NAME = "slide-metrics-v1.2.51";
+const CACHE_NAME = "slide-metrics-v1.2.54";
 const scope = self.registration.scope;
 
 const sdk = ["app","auth","storage","functions","firestore"].map(name =>
@@ -6,7 +6,7 @@ const sdk = ["app","auth","storage","functions","firestore"].map(name =>
 self.addEventListener("install", event => {
   event.waitUntil((async()=>{
     const cache=await caches.open(CACHE_NAME);
-    await cache.addAll([...sdk,new Request(new URL("display.html",scope),{cache:"reload"})]);
+    await cache.addAll([...sdk,new URL("operations.js",scope).href,new URL("operations.css",scope).href,new Request(new URL("display.html",scope),{cache:"reload"})]);
     await cache.add(new Request(new URL("updates.js",scope),{cache:"reload"})).catch(()=>{});
     await self.skipWaiting();
   })());
@@ -59,7 +59,7 @@ self.addEventListener("fetch", event => {
   const url = new URL(request.url);
   const path = url.pathname.slice(new URL(scope).pathname.length);
   const display = path === "display.html";
-  const asset = /^(figtree\.woff2|updates\.js|favicon\.svg|waltoncast\.svg|555\.jpg|facts\.json|images\/[\w/-]+\.jpg)$/.test(path);
+  const asset = /^(operations\.(js|css)|figtree\.woff2|updates\.js|favicon\.svg|waltoncast\.svg|555\.jpg|facts\.json|images\/[\w/-]+\.jpg)$/.test(path);
   // Always revalidate Control Center without saving it for offline use.
   if (path === "admin.html" && request.mode === "navigate") {
     event.respondWith(fetch(request,{cache:"no-cache"}).catch(offlinePage));

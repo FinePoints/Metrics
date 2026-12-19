@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.googleapis.com https://*.cloudfunctions.net https://*.run.app; base-uri 'none'; form-action 'none'">
+<title>WaltonCast · Account sign-in</title>
+<link rel="icon" href="favicon.svg">
+<style>
+@font-face{font-family:Figtree;src:url(figtree.woff2)}
+*{box-sizing:border-box}body{font:16px/1.45 Figtree,sans-serif;color:#001e60;background:#f2f6ff;margin:0}
+header{background:#0053e2;text-align:center;padding:20px}img{width:205px}
+main{max-width:440px;margin:4vh auto;padding:24px;background:white;border-radius:16px;box-shadow:0 2px 10px #001e6012}
+h1{font-size:24px;margin:0}label{display:block;font-weight:700;margin-block:13px}
+input,button{display:block;font:inherit;border:1px solid #64748b;border-radius:8px;padding:10px;width:100%}
+button{background:#0053e2;color:white;border:0;border-radius:40px;font-weight:bold}
+input[type=checkbox]{display:inline;width:auto;accent-color:#0053e2}button:disabled{opacity:.55}
+a,summary{color:#0053e2;font-weight:700;cursor:pointer}#error{color:#9d161c}small{color:#485770}
+</style></head>
+<body><header><img src="waltoncast.svg" alt="WaltonCast"></header>
+<main><h1>Sign in with an account</h1>
+<small>Use the username assigned by Master Admin.</small>
+<form id="login" method="post">
+<label>Room code<input id="room" maxlength="128" autocomplete="off" autocapitalize="characters" required></label>
+<label>Username<input id="username" maxlength="40" name="username" autocomplete="username" spellcheck="false" autocapitalize="none" required></label>
+<label>Password<input type="password" id="password" name="password" autocomplete="current-password" required></label>
+<details id="change"><summary>Change password</summary>
+<small>Changing your password signs out all your other sessions.</small>
+<label>New password<input type="password" id="next" autocomplete="new-password" minlength="6" maxlength="256"></label>
+<label>Confirm new password<input type="password" id="repeat" autocomplete="new-password" maxlength="256"></label></details>
+<label><input id="remember" type="checkbox"> Remember me for up to 30 days</label>
+<p id="error" role="alert"></p>
+<button id="send" disabled>Sign in</button></form>
+<p><a id="back" href="index.html">Use a shared room password</a></p>
+<small>Forgot your password? Ask Master Admin for a reset.</small>
+</main><script type="module" src="access.js?v=1.2.70"></script></body></html>

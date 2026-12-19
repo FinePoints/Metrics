@@ -759,7 +759,9 @@ body:not(.kiosk-mode) #galleryDrawer .drawer-head h2{color:white}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child h3{color:var(--cast-heading)}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var(--cast-secondary);font-weight:450}
 </style>
-  <script defer src="updates.js?v=1.2.62" data-version="1.2.62"></script>
+  <script defer src="updates.js?v=1.2.70" data-version="1.2.70"></script>
+  <link rel="stylesheet" href="operations.css?v=1.2.70">
+  <script src="operations.js?v=1.2.70"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -826,6 +828,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
           <input type="checkbox" id="rememberMasterCheck" checked style="accent-color:var(--wm-yellow);">
           Stay signed in on this device
         </label>
+        <label id="otpLabel" hidden>Authenticator code if enabled<input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
         <div id="gateErr" class="helper-text" style="color:#b42329;" hidden></div>
         <button type="submit" id="masterSubmitBtn" class="btn-primary">Unlock Control Center</button>
       </form>
@@ -882,6 +885,66 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
 
     <!-- Right Column: Selected Room Controls -->
     <section class="main-stack" id="roomDetailPanel">
+      <details class="card cast-panel" id="accounts">
+        <summary>Individual Accounts · All rooms</summary>
+        <div class="cast-row"><button id="addUser" class="btn-primary">Create account</button><button id="refreshUsers">Refresh</button></div>
+        <div class="cast-grid"><label>Account<select id="userList"><option value="">New account</option></select></label></div>
+        <form id="accountForm" autocomplete="off" method="post" onsubmit="return false">
+          <fieldset id="userFields" disabled>
+            <div class="cast-grid">
+              <label>Username<input id="userName" required autocapitalize="none" spellcheck="false" maxlength="40" placeholder="e.g. casey.s"></label>
+              <label>Role<select id="userRole"><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Room Admin</option><option value="custom">Custom</option></select></label>
+            </div>
+            <small>Every account can view slides in its assigned rooms. Select Custom to adjust the permissions below.</small>
+            <div id="rights" class="cast-checks">
+              <label><input type="checkbox" value="generate"> Generate and send Studio slides</label>
+              <label><input type="checkbox" value="edit"> Upload, edit and reorder slides</label>
+              <label><input type="checkbox" value="delete"> Recycle and permanently delete</label>
+              <label><input type="checkbox" value="approve"> Approve or hold slides</label>
+              <label><input type="checkbox" value="displays"> Manage displays and announcements</label>
+            </div>
+            <h3>Assigned rooms</h3>
+            <div id="userRooms" class="cast-checks"></div>
+            <div class="cast-grid">
+              <label><span id="userPassLabel">Temporary password</span><input id="userPass" type="password" autocomplete="new-password" minlength="6" maxlength="256"></label>
+              <label>Confirm password<input id="userRepeat" type="password" autocomplete="new-password" maxlength="256"></label>
+            </div>
+            <div class="cast-checks">
+              <label><input id="userForce" type="checkbox"> Require password change on next login</label>
+              <label><input id="userDisabled" type="checkbox"> Disable this account</label>
+            </div>
+            <label>Access ends · optional, local time<input id="userUntil" type="datetime-local"></label>
+            <div class="cast-row"><button id="saveUser" class="btn-primary">Create account</button>
+              <button id="signOutUser" type="button">Sign out everywhere</button>
+              <button id="deleteUser" type="button">Delete account</button></div>
+          </fieldset>
+        </form>
+        <p id="userMessage" role="status"></p>
+        <h3>Shared room login</h3>
+        <small>Turning this off signs out shared-password admins in the selected room. Individual accounts and paired TVs keep working.</small>
+        <div class="cast-grid"><label>Room<select id="sharedRoom"></select></label></div>
+        <button id="toggleShared" disabled>Loading…</button>
+      </details>
+      <details class="card cast-panel" id="desk">
+        <summary>Access &amp; Activity · <span id="deskRoom"></span></summary>
+        <button type="button" id="refreshDesk">Refresh</button>
+        <p id="deskStatus" role="status"></p>
+        <h3>Active sessions</h3>
+        <small>All Master Admin sessions and this room’s admin sessions. Paired TVs are listed under Live Displays.</small>
+        <div id="sessions" class="cast-log"></div>
+        <h3>Recent activity · All rooms</h3>
+        <small>Latest 100 events. Shared passwords show the device ID.</small>
+        <div id="events" class="cast-log"></div>
+        <h3>Master Admin security</h3>
+        <p id="securityInfo"></p>
+        <div class="cast-grid"><label>Current Master Password<input type="password" autocomplete="current-password" id="securityPass"></label>
+          <label>Authenticator code<input id="securityCode" autocomplete="one-time-code" inputmode="numeric" maxlength="6"></label></div>
+        <button id="setupOTP">Set up authenticator</button>
+        <p id="setupKey"></p>
+        <button hidden id="enableOTP">Verify code and enable</button>
+        <button hidden id="disableOTP">Disable authenticator</button>
+        <p>Keep a secure backup of your authenticator. Changing this setting ends all Master Admin sessions.</p>
+      </details>
       <details class="card" id="bgLibrary">
         <summary>Background library · All rooms</summary>
         <p class="helper-text">Create themes for WaltonCast Studio. Legacy files stay in place. Use 16:9 artwork for the fixed text positions. Images within 2% of 16:9 are resized to fit without cropping.</p>
@@ -928,7 +991,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
         <div class="divider"></div>
 
         <section id="controlDeck">
-          <div class="tools"><h3>Live displays</h3><small>Check-in every 40 seconds · Offline after 100 seconds · Cleanup runs every 12 hours for displays offline 30+ minutes</small></div>
+          <div class="tools"><h3>Live Displays</h3><small>Check-in every 40 seconds · Offline after 100 seconds · Cleanup runs every 12 hours for displays offline 30+ minutes</small></div>
           <details><summary>Trusted kiosks · Display only</summary>
             <p class="helper-text">On the TV, open this link in a dedicated browser profile. Set it as the startup page.</p>
             <a id="tvLink" class="helper-text" style="overflow-wrap:anywhere;color:#005fae" target="_blank" rel="noopener"></a>
@@ -937,6 +1000,10 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
             <small>One use within 10 minutes. A new code replaces the previous unused code. Each online TV renews daily.</small>
             <div id="pairedTVs"></div>
           </details>
+          <div id="castAlerts" role="status" hidden></div>
+          <button type="button" id="castNotify" title="While this dashboard is open">Enable browser alerts</button>
+          <small>Offline and 24-hour expiration alerts while this room is open.</small>
+          <div id="snapshotStatus" role="status"></div><img id="castSnapshot" hidden alt="Requested kiosk preview">
           <div id="devices" class="helper-text"></div>
           <div class="tools" id="remote">
             <select id="target" aria-label="Target display"><option value="*">All displays</option></select>
@@ -1028,6 +1095,8 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
         </div>
 
         <input type="file" id="replaceFileInput" accept="image/*" hidden>
+        <label><input type="checkbox" id="review" disabled> Require Master Admin approval for room submissions and edits</label>
+        <p class="helper-text">Held slides stay in the gallery and stop playing until approved. Existing slides keep playing until edited.</p>
         <div id="slideEditorList" class="slide-editor-list"></div>
       </div>
 
@@ -1072,7 +1141,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.62";
+    const APP_VERSION = "1.2.70";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -1356,6 +1425,8 @@ const SHOUTOUT_THEMES = {
     let stopMasterWatch, masterTimer, masterGeneration = 0;
     function closeControlCenter() {
       state.masterUnlocked = false;
+      $("otp").value="";
+      $("otpLabel").hidden=false;
       updateGateUI();
     }
     function watchMasterSession() {
@@ -1389,6 +1460,8 @@ const SHOUTOUT_THEMES = {
       stopLibrary();
       stopMonitoring();
       if(slidesUnsub){slidesUnsub();slidesUnsub=null;}
+      $("accounts").open=false;closeAccounts();
+      $("desk").open=false;clearDesk();
       $("workspace").hidden = true;
       $("masterGateModal").hidden = false;
 
@@ -1457,6 +1530,9 @@ const SHOUTOUT_THEMES = {
       }
       if (state.selectedRoom !== roomCode) clearResetFields();
       state.selectedRoom = roomCode;
+      clearDesk();
+      $("deskRoom").textContent=roomCode;
+      if($("desk").open)desk();
       $("selectedRoomHeading").textContent = `Room: ${roomCode}`;
       if ($("renameRoomInput")) $("renameRoomInput").value = roomCode;
       const dispHref = `display.html?room=${encodeURIComponent(roomCode)}`;
@@ -1569,6 +1645,7 @@ const SHOUTOUT_THEMES = {
           stopMonitoring();
           if(slidesUnsub){slidesUnsub();slidesUnsub=null;}
           drawHistory([]);
+          clearDesk();$("deskRoom").textContent="No room";
           state.selectedRoom = "";
           state.slides = [];
           renderSlideEditor();
@@ -1581,18 +1658,50 @@ const SHOUTOUT_THEMES = {
 
     /* ---------------- Slideshow Editor & Video/Image Uploads ---------------- */
     // Save the previous image and editable metadata atomically with the change.
-    function revise(ref,patch,uid){
+    function revise(ref,patch,uid,reviewed){
       return runTransaction(db,async tx=>{
         const snapshot=await tx.get(ref);
         if(!snapshot.exists())throw new Error("Slide no longer exists.");
         const {history=[],updatedAt,...old}=snapshot.data();
+        if(reviewed && (!old.pending || old.url!==reviewed.url || old.timestamp!==reviewed.timestamp ||
+            updatedAt?.toMillis?.()!==reviewed.updatedAt?.toMillis?.() ||
+            JSON.stringify([old.caption,old.description,old.starts,old.ends,old.countdown,old.seconds,old.days,old.from,old.to])!==
+            JSON.stringify([reviewed.caption,reviewed.description,reviewed.starts,reviewed.ends,reviewed.countdown,reviewed.seconds,reviewed.days,reviewed.from,reviewed.to])))
+          throw Error("Slide changed. Review the latest version first.");
         const versions=old.trashed||patch.trashed?history:[{...old,saved:Date.now()},...history].slice(0,10);
         tx.update(ref,{...patch,uid,history:versions,updatedAt:serverTimestamp()});
       });
     }
     let monitors = [], screens = [], screenTimer;
     function roomPath(code) { return ["artifacts",APP_ID,"public","data","rooms",code]; }
+    Cast.notifications();
+    let snapshotRequest=null;
+    function requestSnapshot(target){
+      const token=crypto.randomUUID();
+      snapshotRequest={token,target};
+      $("castSnapshot").hidden=true;
+      $("snapshotStatus").textContent="Waiting for TV "+target.slice(-6)+"…";
+      sendSignal("command",{action:"snapshot",target,token,issued:Date.now()});
+      setTimeout(()=>{
+        if(snapshotRequest?.token===token){
+          $("snapshotStatus").textContent="No response. Check the TV connection and version.";
+          snapshotRequest=null;
+        }
+      },30000);
+    }
+    function receiveSnapshot(tv){
+      if(!snapshotRequest || tv.id!==snapshotRequest.target || tv.capture!==snapshotRequest.token)return;
+      snapshotRequest=null;
+      const ok=tv.preview?.startsWith("data:image/jpeg;base64,");
+      $("snapshotStatus").textContent="TV "+tv.id.slice(-6)+(ok?" · Kiosk preview at "+new Date().toLocaleTimeString():" · Snapshot unavailable");
+      if(ok){$("castSnapshot").src=tv.preview;$("castSnapshot").hidden=false}
+    }
     function stopMonitoring(){
+      snapshotRequest=null;
+      $("castSnapshot").hidden=true;
+      $("castSnapshot").removeAttribute("src");
+      $("snapshotStatus").textContent="";
+      $("castAlerts").hidden=true;
       monitors.splice(0).forEach(fn=>fn());
       clearInterval(screenTimer);
       screens=[];
@@ -1617,6 +1726,11 @@ const SHOUTOUT_THEMES = {
       }catch(e){showToast(e.message,"err")}
       finally{$("issueTV").disabled=false}
     };
+    $("review").onchange=async()=>{
+      const room=state.selectedRoom,review=$("review").checked;
+      try{await setDoc(doc(db,...roomPath(room),"broadcast","policy"),{review})}
+      catch(e){$("review").checked=!review;showToast(e.message,"err")}
+    };
     function monitor(code){
       stopMonitoring();
       function draw(){
@@ -1624,6 +1738,7 @@ const SHOUTOUT_THEMES = {
         $("target").replaceChildren(new Option("All displays","*"));
         $("devices").replaceChildren();
         const now=Date.now();
+        Cast.alerts(code,state.slides,screens);
         const visible=screens.filter(tv=>now-tv.seen.toMillis() < 100000 + 30*60000);
         for(const tv of visible){
           const age=Math.max(0,Math.floor((now-tv.seen.toMillis())/1000));
@@ -1635,6 +1750,8 @@ const SHOUTOUT_THEMES = {
           status.style.color=online?"#08783c":"#974600";
           status.textContent=online?"● Online":"○ Offline";
           line.append(status,"  "+name+" · "+tv.status+" · "+tv.slide+" · "+(age<60?age+"s":Math.floor(age/60)+"m")+" ago");
+          Cast.health(line,tv,state.slides,online,requestSnapshot);
+          receiveSnapshot(tv);
           $("devices").append(line);
           $("target").add(new Option(name,tv.id));
         }
@@ -1647,6 +1764,12 @@ const SHOUTOUT_THEMES = {
           $("target").value="";
         }else $("target").value=selected;
       }
+      $("review").disabled=true;
+      monitors.push(onSnapshot(doc(db,...roomPath(code),"broadcast","policy"),snap=>{
+        if(code!==state.selectedRoom)return;
+        $("review").checked=!!snap.data()?.review;
+        $("review").disabled=false;
+      },()=>showToast("Review settings unavailable.","err")));
       const link=new URL("display.html",location.href);
       link.searchParams.set("room",code);
       link.searchParams.set("trusted","1");
@@ -1706,10 +1829,248 @@ const SHOUTOUT_THEMES = {
     };
     $("clearNotice").onclick=()=>sendSignal("notice",{message:"",until:0});
 
+    const accountApi=input=>httpsCallable(functions,"manageAccounts")(input);
+    let directory={accounts:[],rooms:[]},userGeneration=0,currentUserRecord=null;
+    const rightsBoxes=[...$("rights").querySelectorAll("input")];
+    const presets={viewer:[],editor:["generate","edit"],admin:rightsBoxes.map(c=>c.value)};
+    function renderRights(){
+      const preset=presets[$("userRole").value];
+      for(const check of rightsBoxes){
+        check.disabled=!!preset;
+        if(preset)check.checked=preset.includes(check.value);
+      }
+    }
+    function renderAccount(name=""){
+      const user=directory.accounts.find(x=>x.username===name);
+      currentUserRecord=user||null;
+      $("userList").value=$("userName").value=user?.username||"";
+      $("userName").readOnly=!!user;
+      $("userRole").value=user?.role||"viewer";
+      rightsBoxes.forEach(c=>c.checked=!!user?.rights.includes(c.value));
+      renderRights();
+      $("userRooms").replaceChildren();
+      for(const {code} of directory.rooms){
+        const label=document.createElement("label"),check=document.createElement("input");
+        check.type="checkbox";check.value=code;
+        check.checked=user?user.rooms.includes(code):code===state.selectedRoom;
+        label.append(check,code);
+        $("userRooms").append(label);
+      }
+      $("userPass").value=$("userRepeat").value="";
+      $("userPass").required=!user;
+      $("userPassLabel").textContent=user?"Reset password · optional":"Initial password";
+      $("userForce").checked=user?user.force:true;
+      $("userDisabled").checked=!!user?.disabled;
+      $("userUntil").value=user?.until?new Date(user.until-new Date(user.until).getTimezoneOffset()*60000).toISOString().slice(0,16):"";
+      $("saveUser").textContent=user?"Save changes":"Create account";
+      $("deleteUser").hidden=$("signOutUser").hidden=!user;
+      $("userMessage").textContent="";
+    }
+    function renderShared(){
+      const room=directory.rooms.find(r=>r.code===$("sharedRoom").value);
+      $("toggleShared").disabled=!room;
+      $("toggleShared").textContent=room?(room.shared?"Disable":"Enable")+" shared login for "+room.code:"Create a room first";
+    }
+    function closeAccounts(){
+      userGeneration++;
+      directory={accounts:[],rooms:[]};
+      $("userList").replaceChildren();$("sharedRoom").replaceChildren();
+      renderAccount();renderShared();$("userFields").disabled=true;
+    }
+    async function loadAccounts(name="",message="",room=state.selectedRoom){
+      const generation=++userGeneration;
+      $("userMessage").textContent="Loading accounts…";
+      $("userFields").disabled=$("toggleShared").disabled=true;
+      try{
+        const {data}=await accountApi({action:"list"});
+        if(generation!==userGeneration||!isMasterUnlocked())return;
+        directory=data;
+        $("userList").replaceChildren(new Option("New account",""),...data.accounts.map(u=>
+          new Option(u.username+" · "+(u.disabled?"Disabled":u.until&&u.until<=Date.now()?"Expired":u.role),u.username)));
+        $("sharedRoom").replaceChildren(...data.rooms.map(r=>new Option(r.code,r.code)));
+        if(data.rooms.some(r=>r.code===room))$("sharedRoom").value=room;
+        renderAccount(name);renderShared();
+        $("userFields").disabled=false;
+        $("userMessage").textContent=message;
+      }catch(e){if(generation===userGeneration)$("userMessage").textContent=e.message}
+    }
+    async function saveAccount(input,message){
+      const generation=++userGeneration;
+      $("userFields").disabled=$("toggleShared").disabled=true;
+      $("userMessage").textContent="Saving…";
+      try{
+        await accountApi(input);
+        if(generation!==userGeneration||!isMasterUnlocked())return;
+        await loadAccounts(input.action==="delete"?"":input.username||$("userList").value,message,input.roomCode||$("sharedRoom").value);
+        if($("desk").open)desk();
+      }catch(e){
+        if(generation===userGeneration){
+          $("userMessage").textContent=e.message;
+          $("userFields").disabled=false;renderShared();
+        }
+      }
+    }
+    $("accounts").ontoggle=()=>{if($("accounts").open)loadAccounts();else closeAccounts()};
+    $("addUser").onclick=()=>{renderAccount();$("userName").focus()};
+    $("refreshUsers").onclick=()=>loadAccounts();
+    $("userList").onchange=e=>renderAccount(e.target.value);
+    $("userRole").onchange=renderRights;
+    $("sharedRoom").onchange=renderShared;
+    $("userPass").oninput=()=>{if($("userPass").value)$("userForce").checked=true};
+    $("accountForm").onsubmit=e=>{
+      e.preventDefault();
+      const username=$("userName").value.trim().toLowerCase(),password=$("userPass").value.trim();
+      if(password!==$("userRepeat").value.trim())return $("userMessage").textContent="Passwords do not match.";
+      const rooms=[...$("userRooms").querySelectorAll("input:checked")].map(c=>c.value);
+      if(!rooms.length)return $("userMessage").textContent="Choose at least one room.";
+      if(currentUserRecord&&!confirm("Save changes to "+username+" and sign them out of all rooms?"))return;
+      saveAccount({action:currentUserRecord?"update":"create",revision:currentUserRecord?.revision||"",username,password,rooms,
+        role:$("userRole").value,rights:rightsBoxes.filter(c=>c.checked).map(c=>c.value),force:$("userForce").checked,
+        disabled:$("userDisabled").checked,until:Date.parse($("userUntil").value)||0},"Account saved.");
+    };
+    for(const [id,action] of [["deleteUser","delete"],["signOutUser","logout"]]){
+      $(id).onclick=()=>{
+        if(!currentUserRecord)return;
+        const {username,revision}=currentUserRecord;
+        if(confirm(action==="delete"?"Permanently delete "+username+" and end all their sessions?":"Sign "+username+" out of all rooms?"))
+          saveAccount({action,username,revision},action==="delete"?"Account deleted.":"Signed out everywhere.");
+      };
+    }
+    $("toggleShared").onclick=()=>{
+      const room=directory.rooms.find(r=>r.code===$("sharedRoom").value);
+      if(room&&confirm($("toggleShared").textContent+"?"+(room.shared?" Current shared logins will end.":"")))
+        saveAccount({action:"shared",roomCode:room.code,enabled:!room.shared},"Shared login updated.");
+    };
+    let deskGeneration=0;
+    function clearDesk(){
+      deskGeneration++;
+      for(const id of ["securityPass","securityCode"])$(id).value="";
+      for(const id of ["sessions","events","deskStatus","securityInfo","setupKey"])$(id).replaceChildren();
+      $("enableOTP").hidden=true;
+    }
+    function deskRow(id,text,label,click){
+      const row=document.createElement("div");
+      row.className="cast-row";
+      row.textContent=text;
+      if(label){
+        const button=document.createElement("button");
+        button.textContent=label;
+        button.type="button";
+        button.onclick=click;
+        row.append(button);
+      }
+      $(id).append(row);
+    }
+    async function desk(action="list",fields={}){
+      const generation=++deskGeneration, roomCode=state.selectedRoom;
+      const stale=()=>generation!==deskGeneration || !isMasterUnlocked() || state.selectedRoom!==roomCode;
+      $("deskStatus").textContent="Loading…";
+      try{
+        const {data}=await httpsCallable(functions,"accessDesk")({roomCode,action,...fields});
+        if(stale())return;
+        if(action!=="list"){
+          return desk();
+        }
+        for(const id of ["sessions","events"])$(id).replaceChildren();
+        $("deskStatus").textContent="Updated "+new Date().toLocaleTimeString();
+        $("securityInfo").textContent=data.otp?"Authenticator enabled. Use a fresh code for security changes.":"Authenticator off";
+        $("setupOTP").hidden=!!data.otp;
+        $("disableOTP").hidden=!data.otp;
+        for(const s of data.sessions||[]){
+          const label=s.scope+" · "+(s.username||"Device")+" · "+s.id.slice(-8)+(s.id===state.uid?" (this device)":"");
+          deskRow("sessions",label+" · expires "+new Date(s.expiresAt).toLocaleString(),"Sign out",()=>{
+            if(confirm("Sign out "+label+"?"))desk("revoke",{target:s.id,scope:s.scope});
+          });
+        }
+        for(const event of data.events||[]){
+          const who=event.username||event.uid.slice(-8);
+          deskRow("events",[new Date(event.at).toLocaleString(),event.room||"Master",event.action,who,event.detail].filter(Boolean).join(" · "));
+        }
+        if(!data.events?.length)$("events").textContent="No recent events.";
+      }catch(e){if(!stale())$("deskStatus").textContent=e.message}
+    }
+    $("desk").ontoggle=()=>{if($("desk").open)desk();else clearDesk()};
+    $("refreshDesk").onclick=()=>desk();
+    for(const [id,action] of [["setupOTP","prepare"],["enableOTP","enable"],["disableOTP","disable"]]){
+      $(id).onclick=async()=>{
+        const currentPassword=$("securityPass").value,code=$("securityCode").value.trim();
+        if(!currentPassword)return $("securityPass").focus();
+        if(action!=="prepare"&&!confirm((action==="enable"?"Enable authenticator":"Disable authenticator")+" and end all Master Admin sessions?"))return;
+        const generation=deskGeneration;
+        $(id).disabled=true;
+        try{
+          const {data}=await httpsCallable(functions,"configureSecurity")({currentPassword,code,action});
+          if(action==="prepare"){
+            if(generation!==deskGeneration||!isMasterUnlocked())return;
+            $("setupKey").textContent="Add this time-based key to your authenticator within ten minutes, then enter the six-digit code above. Keep the key private. "+data.secret;
+            $("enableOTP").hidden=false;
+          }else {closeControlCenter();location.reload()}
+        }catch(e){showToast(e.message,"err")}
+        finally{$(id).disabled=false;$("securityCode").value="";if(action!=="prepare")$("securityPass").value=""}
+      };
+    }
+
+    function publishing(slide) {
+      const options=document.createElement("details");
+      options.className="cast-options";
+      const summary=document.createElement("summary");
+      summary.textContent=slide.pending?"Pending review · Review slide":"Publish to more rooms";
+      if(slide.pending)summary.className="review-flag";
+      options.append(summary);
+      const review=document.createElement("button");
+      review.textContent=slide.pending?"Approve for playback":"Hold for review";
+      review.type="button";
+      review.onclick=()=>{
+        if(confirm(review.textContent+" in "+state.selectedRoom+"?"))editSlide(slide,{pending:!slide.pending});
+      };
+      options.append(review);
+      if(slide.pending)return options;
+      const source=state.selectedRoom;
+      const targets=[];
+      for(const {id} of state.rooms){
+        if(id===source)continue;
+        const field=document.createElement("label"), check=document.createElement("input");
+        check.type="checkbox";field.style.display="block";field.append(check," "+id);
+        options.append(field);targets.push({id,check});
+      }
+      if(!targets.length){summary.textContent="Publishing options";return options;}
+      const send=document.createElement("button");
+      send.type="button";send.textContent="Publish independent copies";
+      send.onclick=async()=>{
+        const selected=targets.filter(t=>t.check.checked);
+        if(!selected.length||!confirm("Publish a new copy with this schedule to "+selected.map(t=>t.id).join(", ")+"?"))return;
+        send.disabled=true;
+        let sent=0;
+        try{
+          const url=new URL(slide.url);
+          if(url.origin!=="https://firebasestorage.googleapis.com"||!url.pathname.startsWith("/v0/b/"+FIREBASE_CONFIG.storageBucket+"/o/"))throw Error("Check source image.");
+          const response=await fetch(url,{referrerPolicy:"no-referrer"});
+          if(!response.ok)throw Error("Cannot load source image.");
+          const blob=await response.blob();
+          for(const target of selected){
+            if(!isMasterUnlocked()||state.selectedRoom!==source)throw Error("Source room changed.");
+            const storagePath="artifacts/"+APP_ID+"/public/rooms/"+target.id+"/"+crypto.randomUUID()+"_copy";
+            const ref=storageRef(storage,storagePath);
+            await uploadBytesResumable(ref,blob,{contentType:blob.type});
+            const copy={};
+            for(const key of ["caption","description","fileName","starts","ends","from","to","days","seconds","countdown"])
+              if(slide[key]!==undefined)copy[key]=slide[key];
+            await addDoc(collection(db,...roomPath(target.id),"photos"),{...copy,url:await getDownloadURL(ref),
+              storagePath,source:"master-copy",uid:state.uid,timestamp:Date.now(),createdAt:serverTimestamp()});
+            target.check.checked=false;sent++;
+          }
+          showToast("Published to "+sent+" rooms.","ok");
+        }catch(e){showToast("Published to "+sent+" of "+selected.length+". "+e.message,"err")}
+        finally{send.disabled=false}
+      };
+      options.append(send);
+      return options;
+    }
+
     function scheduleEditor(slide){
       const box=document.createElement("details");
       const start=slide.starts||0,end=slide.ends||0;
-      const label=end&&end<=Date.now()?"Expired":start>Date.now()?"Scheduled":end?"Ends "+new Date(end).toLocaleString():"Always on";
+      const label=slide.pending?"Pending review":Cast.status(slide)==="Scheduled"?"Scheduled":end&&end<=Date.now()?"Expired":start>Date.now()?"Scheduled":end?"Ends "+new Date(end).toLocaleString():"Always on";
       box.innerHTML='<summary>Description &amp; schedule · </summary><label>Description<textarea class="edit-description" rows="2" maxlength="500"></textarea></label><div class="tools"><label>Start <input type="datetime-local"></label><label>End <input type="datetime-local"></label><button type="button">Save details</button></div><small>Local time · Leave blank for no limit</small>';
       box.firstChild.append(label);
       const description=box.querySelector("textarea");
@@ -1717,10 +2078,13 @@ const SHOUTOUT_THEMES = {
       const [a,b]=box.querySelectorAll("input");
       function local(t){return t?new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16):""}
       a.value=local(start); b.value=local(end);
+      const readOptions=Cast.options(box,slide);
       box.querySelector("button").onclick=()=>{
         const starts=a.value?Date.parse(a.value):0, ends=b.value?Date.parse(b.value):0;
         if(!a.validity.valid||!b.validity.valid||(ends&&starts>=ends))return showToast("Check the start and end times.","err");
-        editSlide(slide,{starts,ends,description:description.value.trim()});
+        let extra;
+        try{extra=readOptions()}catch(e){return showToast(e.message,"err")}
+        editSlide(slide,{...extra,starts,ends,description:description.value.trim()});
       };
       if(end && end<=Date.now()){
         const resume=document.createElement("button");
@@ -1733,7 +2097,7 @@ const SHOUTOUT_THEMES = {
     }
     function editSlide(slide,patch){
       const ref=doc(db,...roomPath(state.selectedRoom),"photos",slide.id);
-      return revise(ref,patch,state.uid).then(()=>showToast("Slide updated","ok")).catch(e=>showToast(e.message,"err"));
+      return revise(ref,patch,state.uid,patch.pending===false?slide:null).then(()=>showToast("Slide updated","ok")).catch(e=>showToast(e.message,"err"));
     }
     const recoveryRoom = () => state.selectedRoom;
     const revisionsOf = item => Array.isArray(item.history) ? item.history : [];
@@ -1799,7 +2163,7 @@ const SHOUTOUT_THEMES = {
             const {history:ignored,updatedAt,...current} = data;
             const {history:nested,id,saved,order,...fields} = selected;
             patch.history = [{...current,trashed:0,saved:Date.now()},...history].slice(0,10);
-            tx.update(ref,{starts:0,ends:0,description:"",caption:"",...fields,...patch});
+            tx.update(ref,{days:[],from:"",to:"",seconds:0,countdown:0,starts:0,ends:0,description:"",caption:"",...fields,...patch});
           } else tx.update(ref,patch);
         });
         if (!purge) return showToast("Slide restored with its saved schedule.","ok");
@@ -2056,7 +2420,7 @@ const SHOUTOUT_THEMES = {
         infoText.textContent = `#${idx + 1} · ${slide.fileName || slide.id}${tsStr ? ` · Updated ${tsStr}` : ""}`;
 
         meta.append(typeBadge, infoText);
-        fields.append(capRow, meta, scheduleEditor(slide));
+        fields.append(capRow, meta, scheduleEditor(slide), publishing(slide));
 
         // Action Buttons (Move Up, Move Down, Replace Media, Delete)
         const controls = document.createElement("div");
@@ -2125,6 +2489,7 @@ const SHOUTOUT_THEMES = {
         card.innerHTML='<legend></legend><div class="image-head"><img alt=""><button type="button">Remove</button></div><label>Title<input type="text" class="image-title"></label><label>Description<textarea rows="2" maxlength="500" placeholder="Optional slide description"></textarea></label><div class="upload-times"><label>Start<input type="datetime-local"></label><label>End<input type="datetime-local"></label></div><button type="button" class="copy-times">Apply these times to all</button>';
         const [title,start,end]=card.querySelectorAll("input");
         const item={file,card,title,start,end,description:card.querySelector("textarea"),heading:card.querySelector("legend"),copy:card.querySelector(".copy-times"),preview:URL.createObjectURL(file)};
+        item.readOptions=Cast.options(card);
         title.placeholder=file.name.replace(/\.[^.]+$/,"");
         const img=card.querySelector("img");
         img.loading="lazy";
@@ -2167,7 +2532,9 @@ const SHOUTOUT_THEMES = {
         field.setCustomValidity("");
         return null;
       }
-      return {starts,ends,caption:item.title.value.trim()||item.title.placeholder,description:item.description.value.trim()};
+      let extra;
+      try{extra=item.readOptions()}catch(e){$("scheduleError").textContent=e.message;$("scheduleError").hidden=false;return null}
+      return {...extra,starts,ends,caption:item.title.value.trim()||item.title.placeholder,description:item.description.value.trim()};
     }
     async function uploadMediaFiles(fileList, replaceTarget = null) {
       if(!isMasterUnlocked())return showToast("Unlock Control Center first.","err");
@@ -2322,6 +2689,7 @@ const SHOUTOUT_THEMES = {
 
         // Check Master Admin initialization & session status via Cloud Function
         const statusRes = await httpsCallable(functions, "getMasterStatus")({});
+        $("otpLabel").hidden=!statusRes.data?.otp;
         state.canInitialize = statusRes.data?.canInitialize === true;
         state.masterInitialized = Boolean(statusRes.data && statusRes.data.initialized);
         state.masterUnlocked = Boolean(statusRes.data && statusRes.data.sessionValid);
@@ -2368,7 +2736,8 @@ const SHOUTOUT_THEMES = {
         btn.disabled = true;
         try {
           await setPersistence(auth, $("rememberMasterCheck").checked ? browserLocalPersistence : browserSessionPersistence);
-          await httpsCallable(functions, "unlockMasterAdmin")({ password: pass });
+          await httpsCallable(functions, "unlockMasterAdmin")({ password: pass,code:$("otp").value.trim() });
+          $("otp").value="";
           const wasInit = state.masterInitialized;
           state.masterInitialized = true;
           state.masterUnlocked = true;
