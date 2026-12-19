@@ -962,7 +962,7 @@ body:not(.kiosk-mode) #galleryDrawer .drawer-head h2{color:white}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child h3{color:var(--cast-heading)}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var(--cast-secondary);font-weight:450}
 </style>
-  <script defer src="updates.js?v=1.2.61" data-version="1.2.61"></script>
+  <script defer src="updates.js?v=1.2.62" data-version="1.2.62"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -1254,7 +1254,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.61";
+    const APP_VERSION = "1.2.62";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -3262,8 +3262,8 @@ async function signIntoRoom(room,password,remember){
         } catch (err) {
           const code = err.code || "";
           const raw = err.message || "";
-          errEl.textContent = code.includes("not-found") || raw.includes("No Room Available") ? `Room "${room}" was not found.` :
-            code.includes("permission-denied") || raw.includes("Incorrect Admin Password") ? `Incorrect Admin Password for Room "${room}".` :
+          errEl.textContent = code.includes("not-found") || raw.includes("No Room Available") ? "Incorrect room code or password." :
+            code.includes("permission-denied") || raw.includes("Incorrect Admin Password") ? "Incorrect room code or password." :
             code.includes("resource-exhausted") ? (raw || "Too many failed attempts. Try again later.") :
             code ? `Connection error (${code}).` : raw || "Could not connect.";
           errEl.hidden = false;

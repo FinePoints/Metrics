@@ -759,7 +759,7 @@ body:not(.kiosk-mode) #galleryDrawer .drawer-head h2{color:white}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child h3{color:var(--cast-heading)}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var(--cast-secondary);font-weight:450}
 </style>
-  <script defer src="updates.js?v=1.2.61" data-version="1.2.61"></script>
+  <script defer src="updates.js?v=1.2.62" data-version="1.2.62"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -820,7 +820,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
         </div>
         <div class="field" id="masterConfirmWrap" hidden>
           <label for="masterConfirmInput">Confirm Master Password</label>
-          <input type="password" id="masterConfirmInput" placeholder="Re-enter master password" autocomplete="new-password">
+          <input type="password" id="masterConfirmInput" placeholder="Re-enter master password" maxlength="256" autocomplete="new-password">
         </div>
         <label style="display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); cursor:pointer;">
           <input type="checkbox" id="rememberMasterCheck" checked style="accent-color:var(--wm-yellow);">
@@ -866,8 +866,12 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
         </div>
         <div class="field">
           <label for="newRoomPassInput">Room Admin Password</label>
-          <input type="password" id="newRoomPassInput" placeholder="Min 4 characters" autocomplete="new-password" required>
+          <input type="password" id="newRoomPassInput" placeholder="Min 6 characters" maxlength="256" autocomplete="new-password" required>
         </div>
+          <div class="field">
+            <label for="confirmRoom">Confirm Room Password</label>
+            <input type="password" id="confirmRoom" maxlength="256" autocomplete="new-password" required>
+          </div>
         <button type="submit" class="btn-primary">+ Create Room</button>
       </form></details>
 
@@ -965,7 +969,15 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
         <div class="grid-2" style="align-items:end;">
           <div class="field">
             <label for="resetRoomPassInput">Reset Room Admin Password</label>
-            <input type="password" id="resetRoomPassInput" placeholder="Enter new password for this room" autocomplete="new-password">
+            <input type="password" id="resetRoomPassInput" placeholder="Min 6 characters" maxlength="256" autocomplete="new-password">
+          </div>
+          <div class="field">
+            <label for="confirmReset">Confirm New Room Password</label>
+            <input type="password" id="confirmReset" maxlength="256" autocomplete="new-password" required>
+          </div>
+          <div class="field">
+            <label for="resetMaster">Current Master Password</label>
+            <input type="password" id="resetMaster" autocomplete="current-password" required>
           </div>
           <div class="row-actions">
             <button id="resetRoomPassBtn" type="button" class="btn-primary" style="flex:1;">Reset Password</button>
@@ -1031,7 +1043,11 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
           </div>
           <div class="field">
             <label for="newMasterPassInput">New Master Admin Password</label>
-            <input type="password" id="newMasterPassInput" placeholder="Enter new master password" autocomplete="new-password">
+            <input type="password" id="newMasterPassInput" placeholder="Min 6 characters" maxlength="256" autocomplete="new-password">
+          </div>
+          <div class="field">
+            <label for="confirmMaster">Confirm New Master Password</label>
+            <input type="password" id="confirmMaster" maxlength="256" autocomplete="new-password" required>
           </div>
         </div>
         <div class="row-actions">
@@ -1043,7 +1059,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getAuth, setPersistence, browserLocalPersistence, browserSessionPersistence, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import {
       getFirestore, deleteField, runTransaction, doc, getDoc, getDocs, getDocsFromServer, setDoc, addDoc, updateDoc, deleteDoc,
       collection, onSnapshot, serverTimestamp, writeBatch
@@ -1056,7 +1072,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.61";
+    const APP_VERSION = "1.2.62";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -1337,13 +1353,38 @@ const SHOUTOUT_THEMES = {
       });
     };
 
+    let stopMasterWatch, masterTimer, masterGeneration = 0;
+    function closeControlCenter() {
+      state.masterUnlocked = false;
+      updateGateUI();
+    }
+    function watchMasterSession() {
+      const generation = masterGeneration;
+      const ref = doc(db, "artifacts", APP_ID, "public", "data", "system", "masterAdmin", "sessions", state.uid);
+      const lock = () => {
+        if (generation === masterGeneration) closeControlCenter();
+      };
+      stopMasterWatch = onSnapshot(ref, {includeMetadataChanges:true}, snap => {
+        if (generation !== masterGeneration || snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
+        const end = snap.exists() ? snap.data().expiresAt : 0;
+        clearTimeout(masterTimer);
+        if (!Number.isFinite(end) || end <= Date.now() || auth.currentUser?.uid !== state.uid) return lock();
+        masterTimer = setTimeout(lock, end - Date.now());
+      }, lock);
+    }
+
     function updateGateUI() {
+      masterGeneration++;
+      stopMasterWatch?.();
+      clearTimeout(masterTimer);
       if (isMasterUnlocked()) {
         $("masterGateModal").hidden = true;
         $("workspace").hidden = false;
+        watchMasterSession();
         return;
       }
 
+      document.querySelectorAll('input[type="password"]').forEach(input => input.value = "");
       clearUploadDraft();
       stopLibrary();
       stopMonitoring();
@@ -1351,7 +1392,12 @@ const SHOUTOUT_THEMES = {
       $("workspace").hidden = true;
       $("masterGateModal").hidden = false;
 
-      if (!state.masterInitialized) {
+      const ownerRequired = !state.masterInitialized && !state.canInitialize;
+      $("masterGateForm").hidden = ownerRequired;
+      if (ownerRequired) {
+        $("gateTitle").textContent = "Control Center setup required";
+        $("gateSubtitle").textContent = "Contact the Firebase project owner to initialize Master Admin.";
+      } else if (!state.masterInitialized) {
         $("gateTitle").textContent = "Create Master Admin Password";
         $("gateSubtitle").textContent = "First-time setup: create a Master Admin Password (min 6 characters) to manage rooms, reset passwords, upload slides, and edit slideshows.";
         $("masterPassLabel").textContent = "New Master Password";
@@ -1409,6 +1455,7 @@ const SHOUTOUT_THEMES = {
         drawHistory([]);
         $("slideEditorList").replaceChildren();
       }
+      if (state.selectedRoom !== roomCode) clearResetFields();
       state.selectedRoom = roomCode;
       $("selectedRoomHeading").textContent = `Room: ${roomCode}`;
       if ($("renameRoomInput")) $("renameRoomInput").value = roomCode;
@@ -1429,14 +1476,14 @@ const SHOUTOUT_THEMES = {
       if (!code || code.length < 2) {
         return showToast("Room code must be at least 2 letters/numbers.", "err");
       }
-      if (!password || password.length < 4) {
-        return showToast("Room password must be at least 4 characters.", "err");
+      if (!password || Array.from(password).length < 6) {
+        return showToast("Room password must be at least 6 characters.", "err");
       }
 
       try {
         await httpsCallable(functions, "createRoom")({ roomCode: code, password });
         $("newRoomCodeInput").value = "";
-        $("newRoomPassInput").value = "";
+        $("newRoomPassInput").value = $("confirmRoom").value = "";
         await refreshRoomListFromServer();
         await selectRoom(code);
         showToast(`Created room "${code}"!`, "ok");
@@ -1446,22 +1493,33 @@ const SHOUTOUT_THEMES = {
       }
     }
 
+    function clearResetFields() {
+      $("resetRoomPassInput").value = $("confirmReset").value = $("resetMaster").value = "";
+    }
+
     async function resetSelectedRoomPassword() {
       const roomCode = state.selectedRoom;
-      const newPass = $("resetRoomPassInput").value.trim();
-      if (!roomCode) return;
-      if (newPass.length < 4) {
-        return showToast("New password must be at least 4 characters.", "err");
-      }
-
+      const newPassword = $("resetRoomPassInput").value.trim();
+      const currentPassword = $("resetMaster").value.trim();
+      const btn = $("resetRoomPassBtn");
+      if (!roomCode || btn.disabled) return;
+      if (Array.from(newPassword).length < 6) return showToast("Use at least 6 characters.", "err");
+      if (newPassword !== $("confirmReset").value.trim()) return showToast("Room passwords do not match.", "err");
+      if (!currentPassword) return showToast("Enter your Master Password.", "err");
+      if (!confirm(`Reset the password for ${roomCode}? All room admins will be signed out. Every TV in this room must pair again. Unused pairing codes will expire.`)) return;
+      btn.disabled = true;
       try {
-        await httpsCallable(functions, "resetRoomPassword")({ roomCode, newPassword: newPass });
-        $("resetRoomPassInput").value = "";
-        await refreshRoomListFromServer();
-        showToast(`Password reset for room "${roomCode}"!`, "ok");
+        await httpsCallable(functions, "resetRoomPassword")({ roomCode, currentPassword, newPassword });
+        if (roomCode === state.selectedRoom) {
+          clearResetFields();
+          $("pairOutput").textContent = "";
+        }
+        showToast(`Password reset for ${roomCode}. Pair its TVs again.`, "ok");
       } catch (err) {
-        console.error("Reset password error:", err);
         showToast(err.message || "Could not reset password.", "err");
+      } finally {
+        $("resetMaster").value = "";
+        btn.disabled = false;
       }
     }
 
@@ -1476,6 +1534,7 @@ const SHOUTOUT_THEMES = {
         return showToast("Enter a different room code to rename.", "err");
       }
 
+      if (!confirm(`Rename ${oldCode} to ${newCode}? Sign in again with the new room code and re-pair its TVs.`)) return;
       const btn = $("renameRoomBtn");
       btn.disabled = true;
       btn.textContent = "Renaming…";
@@ -2263,6 +2322,7 @@ const SHOUTOUT_THEMES = {
 
         // Check Master Admin initialization & session status via Cloud Function
         const statusRes = await httpsCallable(functions, "getMasterStatus")({});
+        state.canInitialize = statusRes.data?.canInitialize === true;
         state.masterInitialized = Boolean(statusRes.data && statusRes.data.initialized);
         state.masterUnlocked = Boolean(statusRes.data && statusRes.data.sessionValid);
         updateGateUI();
@@ -2307,6 +2367,7 @@ const SHOUTOUT_THEMES = {
         const btn = $("masterSubmitBtn");
         btn.disabled = true;
         try {
+          await setPersistence(auth, $("rememberMasterCheck").checked ? browserLocalPersistence : browserSessionPersistence);
           await httpsCallable(functions, "unlockMasterAdmin")({ password: pass });
           const wasInit = state.masterInitialized;
           state.masterInitialized = true;
@@ -2331,7 +2392,9 @@ const SHOUTOUT_THEMES = {
         updateGateUI();
         try {
           await httpsCallable(functions, "lockMasterAdmin")({});
-        } catch {}
+        } catch {
+          return showToast("Server sign-out failed. Reconnect and try again.", "err");
+        }
         showToast("Control Center locked.");
       });
 
@@ -2340,7 +2403,11 @@ const SHOUTOUT_THEMES = {
         const curPass = $("curMasterPassInput").value.trim();
         const newPass = $("newMasterPassInput").value.trim();
         if (!curPass) return showToast("Enter your current Master Password first.", "err");
-        if (newPass.length < 6) return showToast("New master password must be at least 6 characters.", "err");
+        if (Array.from(newPass).length < 6) return showToast("New master password must be at least 6 characters.", "err");
+        if (newPass !== $("confirmMaster").value.trim()) return showToast("Master passwords do not match.", "err");
+        if (newPass === curPass) return showToast("Choose a different password.", "err");
+        if (!confirm("Change the Master Password and sign out all Control Center sessions, including this one?")) return;
+        $("saveMasterPassBtn").disabled = true;
         try {
           await httpsCallable(functions, "changeMasterPassword")({
             currentPassword: curPass,
@@ -2348,16 +2415,22 @@ const SHOUTOUT_THEMES = {
           });
           $("curMasterPassInput").value = "";
           $("newMasterPassInput").value = "";
-          showToast("Master Admin password updated!", "ok");
+          closeControlCenter();
+          showToast("Master Password updated. Sign in again.", "ok");
         } catch (err) {
           console.error(err);
           showToast(err.message || "Failed to update Master Password.", "err");
+        } finally {
+          $("curMasterPassInput").value = "";
+          $("saveMasterPassBtn").disabled = false;
         }
       });
 
       // Rooms
       $("createRoomForm").addEventListener("submit", async e => {
         e.preventDefault();
+        if ($("newRoomPassInput").value.trim() !== $("confirmRoom").value.trim())
+          return showToast("Room passwords do not match.", "err");
         await createRoom($("newRoomCodeInput").value, $("newRoomPassInput").value.trim());
       });
       $("renameRoomBtn").addEventListener("click", renameSelectedRoom);

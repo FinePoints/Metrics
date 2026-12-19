@@ -892,7 +892,7 @@ body:not(.kiosk-mode) #galleryDrawer .drawer-head h2{color:white}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child h3{color:var(--cast-heading)}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var(--cast-secondary);font-weight:450}
 </style>
-  <script defer src="updates.js?v=1.2.61" data-version="1.2.61"></script>
+  <script defer src="updates.js?v=1.2.62" data-version="1.2.62"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -1085,7 +1085,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
   <script>
 "use strict";
 
-const APP_VERSION = "1.2.61";
+const APP_VERSION = "1.2.62";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -2581,9 +2581,9 @@ async function verifySlideshowConnection() {
       const rawMsg = (err && err.message) || "";
       let msg = "Could not connect. Check your room code and password.";
       if (code.includes("not-found") || rawMsg.includes("No Room Available")) {
-        msg = `Room "${rawRoom}" was not found.`;
+        msg = "Incorrect room code or password.";
       } else if (code.includes("permission-denied") || rawMsg.includes("Incorrect Admin Password")) {
-        msg = `Incorrect password for Room "${rawRoom}".`;
+        msg = "Incorrect room code or password.";
       } else if (code.includes("resource-exhausted")) {
         msg = rawMsg || "Too many failed attempts. Try again later.";
       } else if (code) {
