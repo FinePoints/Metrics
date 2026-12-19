@@ -11,12 +11,12 @@ service firebase.storage {
     }
     match /artifacts/{appId}/public/rooms/{roomCode}/{fileName} {
       allow read: if request.auth != null && (roomAdmin(appId,roomCode) || master(appId));
-      allow create, update: if request.auth != null
+      allow create: if request.auth != null && resource == null
         && request.resource != null
         && request.resource.size < 15 * 1024 * 1024
         && request.resource.contentType.matches('image/.*')
         && (roomAdmin(appId,roomCode) || master(appId));
-      allow delete: if request.auth != null && (roomAdmin(appId,roomCode) || master(appId));
+      allow delete: if request.resource == null && request.auth != null && (roomAdmin(appId,roomCode) || master(appId));
     }
     match /artifacts/opdslide/public/backgrounds/{themeId}/{imageId} {
       allow read: if request.auth != null;

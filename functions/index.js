@@ -104,20 +104,26 @@ async function authenticate(request, room, secret, success, requireMaster = fals
       throw new HttpsError("resource-exhausted", "Too many attempts. Try again in " +
         Math.ceil((until - now) / 60000) + " minute(s).");
 
+    const record = account.data();
+    const needsCode = !room && record?.otpSecret && (!requireMaster || request.data?.action === "disable" || request.data?.action === "recovery");
+    const step = needsCode ? otpStep(record.otpSecret,request.data?.code) : null;
     if (!room && !account.exists && !requireMaster && request.auth.token?.bootstrapMaster === true) {
       tx.create(ref, { ...await credentials(password(secret, true)), createdBy: uid, createdAt: timestamp() });
-    } else if (!await matches(secret, account.data())) {
+    } else if (!await matches(secret, record) || (needsCode && step <= (record.otpStep ?? -1))) {
+      audit(tx,requireMaster?"Reauthentication failed":"Login failed",uid,room);
       noteFailure(tx, personal, now, MAX_ATTEMPTS);
       if (account.exists) noteFailure(tx, shared, now, 32);
       return null;
     }
-    const response = await success(tx, ref, uid);
+    const response = await success(tx, ref, uid, step);
+    if (needsCode && !requireMaster) tx.update(ref,{otpStep:step});
+    audit(tx,requireMaster?"Master verification":"Signed in",uid,room);
     if (personal.exists) tx.delete(personal.ref);
     if (requireMaster && shared.exists) tx.delete(shared.ref);
     return response;
   });
   if (!result) throw new HttpsError("permission-denied",
-    room ? "Incorrect room code or password." : "Incorrect Master Admin password.");
+    room ? "Incorrect room code or password." : "Check your Master Password and authenticator code.");
   return result;
 }
 
@@ -136,7 +142,7 @@ exports.getMasterStatus = onCall(async request => {
   const uid = identity(request);
   const [master, session] = await Promise.all([db.doc(masterPath).get(), masterSession(uid).get()]);
   const initialized = Boolean(master.data()?.passwordHash);
-  return { initialized, sessionValid: initialized && active(session),
+  return { initialized, otp:!!master.data()?.otpSecret, sessionValid: initialized && active(session),
     canInitialize: !master.exists && request.auth.token?.bootstrapMaster === true };
 });
 
@@ -153,6 +159,7 @@ exports.changeMasterPassword = onCall(async request => {
     await requireActiveMasterSession(uid, tx);
     await revoke(tx, masterPath + "/sessions");
     tx.update(ref, update);
+    audit(tx,"Master password changed",uid);
     return { ok: true };
   }, true);
 });
@@ -160,6 +167,171 @@ exports.changeMasterPassword = onCall(async request => {
 exports.lockMasterAdmin = onCall(async request => {
   await masterSession(identity(request)).delete();
   return { ok: true };
+});
+
+// Events and account assignments are server-only. Keep credentials and image URLs out of logs.
+function audit(tx, action, uid, room = "", detail = "") {
+  tx.set(db.doc(ROOT + "/events/" + randomHex()), {
+    action, uid, room:room || "", detail:String(detail).slice(0,160), at:timestamp()
+  });
+}
+
+function emailOf(input) {
+  const email = typeof input === "string" ? input.trim().toLowerCase() : "";
+  if (email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
+    throw new HttpsError("invalid-argument","Enter a valid email address.");
+  return email;
+}
+const digest = value => crypto.createHash("sha256").update(value).digest("hex");
+function otpStep(secret, code) {
+  if (typeof code !== "string" || !/^\d{6}$/.test(code)) return -1;
+  const {TOTP} = require("otpauth");
+  const token = new TOTP({secret});
+  const now = Date.now();
+  const delta = token.validate({token:code, timestamp:now, window:1});
+  return delta === null ? -1 : Math.floor(now/30000)+delta;
+}
+
+exports.configureSecurity = onCall(async request => {
+  const {action, email, currentPassword, code} = request.data || {};
+  return authenticate(request,null,password(currentPassword),async (tx,ref,uid,verifiedStep)=>{
+    const profile = (await tx.get(ref)).data();
+    if (action === "prepare" && !profile.otpSecret) {
+      const secret = new (require("otpauth").Secret)({size:20}).base32;
+      tx.update(ref,{setup:{secret,uid,until:Date.now()+600000}});
+      return {secret};
+    }
+    const patch = {};
+    if (action === "enable" && !profile.otpSecret) {
+      const setup = profile.setup;
+      const step = setup?.uid === uid && setup.until>Date.now() ? otpStep(setup.secret,code) : -1;
+      if (step < 0) throw new HttpsError("invalid-argument","Check the setup key and authenticator code.");
+      Object.assign(patch,{otpSecret:setup.secret,otpStep:step,setup:remove()});
+    } else if (action === "disable" && profile.otpSecret) {
+      Object.assign(patch,{otpSecret:remove(),otpStep:remove(),setup:remove()});
+    } else if (action === "recovery") {
+      patch.recovery = email ? emailOf(email) : remove();
+      patch.recoverySet = Date.now();
+    } else throw new HttpsError("failed-precondition","Refresh security settings.");
+    await revoke(tx,masterPath+"/sessions");
+    if (action==="recovery" && profile.otpSecret) patch.otpStep=verifiedStep;
+    tx.update(ref,patch);
+    audit(tx,"Security settings changed",uid,null,action);
+    return {ok:true};
+  },true);
+});
+
+// A separate in-memory Firebase Auth client completes email sign-in. Only a fresh,
+// verified identity can exchange its proof for one browser-specific session.
+exports.emailAccess = onCall(async request=>{
+  const uid = identity(request);
+  const {proof,roomCode,action,newPassword,code} = request.data || {};
+  let token;
+  try { token = await admin.auth().verifyIdToken(proof,true); } catch {}
+  const denied = () => new HttpsError("permission-denied","Access denied. Check your assignment or request a fresh link.");
+  if (!token?.email_verified || token.firebase?.sign_in_provider !== "password" ||
+      !(token.auth_time*1000 > Date.now()-300000)) throw denied();
+  const email = emailOf(token.email);
+  const recovery = action === "recover";
+  const room = recovery ? null : roomName(roomCode);
+  const used = limitRef("proof",token.uid,token.auth_time);
+  const result = await db.runTransaction(async tx=>{
+    if ((await tx.get(used)).exists) throw denied();
+    const ref = recovery ? db.doc(masterPath) : roomMeta(room);
+    const profile = (await tx.get(ref)).data();
+    const assigned = profile?.members?.[digest(email)];
+    const step = recovery && profile?.otpSecret ? otpStep(profile.otpSecret,code) : null;
+    const allowed = recovery
+      ? profile?.recovery === email && token.auth_time*1000 >= profile.recoverySet &&
+        (step === null || step > (profile.otpStep ?? -1))
+      : assigned?.email === email && assigned.until > Date.now() && token.auth_time*1000 >= assigned.since;
+    if (!allowed) {
+      audit(tx,"Email access denied",uid,room);
+      tx.create(used,{at:timestamp()});
+      return null;
+    }
+    let expiresAt;
+    if (recovery) {
+      const update = await credentials(password(newPassword,true));
+      if (step !== null) update.otpStep = step;
+      await revoke(tx,masterPath+"/sessions");
+      tx.update(ref,update);
+      tx.delete(limitRef("target",null));
+    } else {
+      expiresAt = Math.min(assigned.until,Date.now()+ROOM_SESSION_MS);
+      tx.set(db.doc(roomPath(room)+"/adminSessions/"+uid),{uid,email,expiresAt,unlockedAt:timestamp()});
+    }
+    tx.create(used,{at:timestamp()});
+    audit(tx,recovery?"Master password recovered":"Email login",uid,room,email);
+    return {ok:true};
+  });
+  if (!result) throw denied();
+  return result;
+});
+
+exports.accessDesk = onCall(async request=>{
+  const uid = identity(request);
+  await requireActiveMasterSession(uid);
+  const {action,roomCode,target,scope,email,until} = request.data || {};
+  const room = roomCode ? roomName(roomCode) : null;
+  const roomSessions = room && roomPath(room)+"/adminSessions";
+  if (action === "list") {
+    const sessions = async (path,scope) => {
+      if (!path) return [];
+      const rows = await db.collection(path).where("expiresAt",">",Date.now()).get();
+      return rows.docs.map(d=>({id:d.id,scope,expiresAt:d.data().expiresAt,email:d.data().email||""}));
+    };
+    const [master,meta,global,local,events] = await Promise.all([
+      db.doc(masterPath).get(),room && roomMeta(room).get(),sessions(masterPath+"/sessions","Master"),
+      sessions(roomSessions,"Room"),db.collection(ROOT+"/events").orderBy("at","desc").limit(100).get()
+    ]);
+    return {otp:!!master.data().otpSecret,recovery:master.data().recovery||"",
+      members:Object.values(meta?.data()?.members||{}),sessions:[...global,...local],
+      events:events.docs.map(d=>({...d.data(),at:d.data().at.toMillis()}))};
+  }
+  return db.runTransaction(async tx=>{
+    await requireActiveMasterSession(uid,tx);
+    if (action === "revoke") {
+      if (!/^[a-zA-Z0-9_-]{1,128}$/.test(target) || typeof target !== "string" ||
+          !(scope==="Master" || (scope==="Room" && room))) throw new HttpsError("invalid-argument","Select a session.");
+      const path = scope==="Master"?masterPath+"/sessions":roomSessions;
+      tx.delete(db.doc(path+"/"+target));
+      audit(tx,"Signed out "+scope,uid,scope==="Master"?null:room,target.slice(-8));
+    } else {
+      if (!room || !["assign","remove"].includes(action)) throw new HttpsError("invalid-argument","Select a room.");
+      const address = emailOf(email);
+      const ref = roomMeta(room);
+      const meta = (await tx.get(ref)).data();
+      if (!meta) throw new HttpsError("not-found","Select an existing room.");
+      const members = {...meta.members};
+      if (action==="assign") {
+        if (until && (!Number.isSafeInteger(until)||until<=Date.now()))
+          throw new HttpsError("invalid-argument","Select a future expiration.");
+        members[digest(address)] = {email:address,until:until||253402300799000,since:Date.now()};
+        if (Object.keys(members).length>100) throw new HttpsError("resource-exhausted","Room has 100 managers.");
+      } else delete members[digest(address)];
+      const existing = await tx.get(db.collection(roomSessions));
+      for (const d of existing.docs) if (d.data().email===address) tx.delete(d.ref);
+      tx.update(ref,{members});
+      audit(tx,action==="assign"?"Access assigned":"Access removed",uid,room,address);
+    }
+    return {ok:true};
+  });
+});
+
+const {onDocumentWrittenWithAuthContext} = require("firebase-functions/v2/firestore");
+exports.slideActivity = onDocumentWrittenWithAuthContext(ROOT+"/rooms/{room}/photos/{slide}",async event=>{
+  const before = event.data.before.data(), after = event.data.after.data();
+  const action = !after?"Permanently deleted":!before?"Uploaded":after.trashed?"Recycled":before.trashed?"Restored":
+    after.url!==before.url?"Replaced":after.pending!==before.pending?(after.pending?"Held":"Approved"):
+    before.order!==after.order?"Reordered":"Edited";
+  const uid = event.authId || (after?.uid || "system");
+  const room = event.params.room;
+  const member = uid && /^[\w-]{1,128}$/.test(uid) ?
+    (await db.doc(roomPath(room)+"/adminSessions/"+uid).get()).data()?.email : "";
+  const detail = String(after?.caption || before?.caption || event.params.slide).slice(0,120);
+  await db.doc(ROOT+"/events/"+digest(event.id)).set({at:admin.firestore.Timestamp.fromDate(new Date(event.time)),
+    action,room,detail,uid:member||uid});
 });
 
 exports.listRooms = onCall(async request => {
@@ -204,6 +376,7 @@ exports.resetRoomPassword = onCall(async request => {
     await revoke(tx, roomPath(room) + "/adminSessions", roomPath(room) + "/trustedKiosks");
     tx.update(ref, { ...update, kioskEpoch: randomHex(), pairingHash: remove(), pairingUntil: remove() });
     tx.delete(limitRef("target", room));
+    audit(tx,"Room password reset",uid,room);
     return { ok: true };
   }, true);
 });
@@ -216,9 +389,11 @@ exports.renameRoom = onCall(async request => {
   if (oldCode === newCode) throw new HttpsError("invalid-argument", "Choose a different room code.");
   return db.runTransaction(async tx => {
     await requireActiveMasterSession(uid, tx);
-    const [old, target, photos] = await Promise.all([
+    const [old, target, photos, policy, playback] = await Promise.all([
       tx.get(roomMeta(oldCode)), tx.get(roomMeta(newCode)),
-      tx.get(db.collection(roomPath(oldCode) + "/photos"))
+      tx.get(db.collection(roomPath(oldCode) + "/photos")),
+      tx.get(db.doc(roomPath(oldCode)+"/broadcast/policy")),
+      tx.get(db.doc(roomPath(oldCode)+"/broadcast/playback"))
     ]);
     if (!old.exists) throw new HttpsError("not-found", "Room unavailable.");
     if (target.exists) throw new HttpsError("already-exists", "Room already exists.");
@@ -228,6 +403,11 @@ exports.renameRoom = onCall(async request => {
     await revoke(tx, ...[oldCode, newCode].flatMap(code =>
       [roomPath(code) + "/adminSessions", roomPath(code) + "/trustedKiosks"]));
     tx.create(roomMeta(newCode), record);
+    for (const [kind,snap] of [["policy",policy],["playback",playback]]) {
+      const dest=db.doc(roomPath(newCode)+"/broadcast/"+kind);
+      if (snap.exists) { tx.set(dest,snap.data()); tx.delete(snap.ref); }
+      else tx.delete(dest);
+    }
     for (const photo of photos.docs) {
       tx.create(db.doc(roomPath(newCode) + "/photos/" + photo.id), photo.data());
       tx.delete(photo.ref);
@@ -258,6 +438,7 @@ exports.deleteRoom = onCall(async request => {
   const batch = db.batch();
   photosSnap.docs.forEach(d => batch.delete(d.ref));
   sessionsSnap.docs.forEach(d => batch.delete(d.ref));
+  for (const kind of ["policy","playback"]) batch.delete(db.doc(roomPath(roomCode)+"/broadcast/"+kind));
   batch.delete(db.doc(`artifacts/${APP_ID}/public/data/roomMeta/${roomCode}`));
   await batch.commit();
 
@@ -279,7 +460,8 @@ exports.checkRoomStatus = onCall(async request => {
   const room = roomName(request.data?.roomCode);
   const session = await db.doc(roomPath(room) + "/adminSessions/" + uid).get();
   const unlocked = active(session) && Boolean((await roomMeta(room).get()).data()?.passwordHash);
-  return { exists: unlocked, unlocked };
+  const review = unlocked && !!(await db.doc(roomPath(room)+"/broadcast/policy").get()).data()?.review;
+  return { exists: unlocked, unlocked, review };
 });
 
 // Replace the previously deployed callable so old clients cannot bypass Control Center.

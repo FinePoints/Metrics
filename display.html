@@ -962,7 +962,9 @@ body:not(.kiosk-mode) #galleryDrawer .drawer-head h2{color:white}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child h3{color:var(--cast-heading)}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var(--cast-secondary);font-weight:450}
 </style>
-  <script defer src="updates.js?v=1.2.62" data-version="1.2.62"></script>
+  <script defer src="updates.js?v=1.2.68" data-version="1.2.68"></script>
+  <link rel="stylesheet" href="operations.css?v=1.2.68">
+  <script src="operations.js?v=1.2.68"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -1065,6 +1067,11 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
       <details class="room-section live-section" open>
         <summary>Live Displays</summary>
         <div class="panel-body">
+          <div class="review-flag" id="reviewNotice" hidden>New and edited slides require Master Admin approval.</div>
+          <div id="castAlerts" role="status" hidden></div>
+          <button type="button" id="castNotify" title="While this dashboard is open">Enable browser alerts</button>
+          <small>Offline and 24-hour expiration alerts while this room is open.</small>
+          <div id="snapshotStatus" role="status"></div><img id="castSnapshot" hidden alt="Requested kiosk preview">
           <div id="devices" class="helper-text"></div>
           <div class="tools" id="remote">
             <select id="target" aria-label="Target display"><option value="*">All TVs in this room</option></select>
@@ -1104,6 +1111,11 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
 
       </div>
     </footer>
+        <details class="cast-panel"><summary>Transitions &amp; quiet hours · All TVs in this room</summary>
+          <div class="cast-grid"><label>Transition<select id="transition"><option value="cut">Cut</option><option value="fade">Fade</option><option value="slide">Slide</option></select></label>
+          <label>Sleep<input id="sleepAt" type="time"></label><label>Wake<input id="wakeAt" type="time"></label></div>
+          <small>Quiet hours pause slides and black out the kiosk in TV local time. Announcements still appear. Leave both times blank to disable.</small>
+          <button type="button" id="savePlayback">Apply to room</button></details>
         <small id="settingsStatus" role="status">Saved automatically for this room on this device.</small>
         </div>
       </details>
@@ -1178,6 +1190,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
         <div class="modal-row">
           <button type="submit" id="gateSubmitBtn" class="btn-primary">Sign in</button>
         </div>
+        <a class="cast-access" href="access.html?to=display">Sign in with manager email</a>
       </form>
     </div>
   </div>
@@ -1214,6 +1227,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
     </div>
   </div>
 
+  <div id="castSleep" hidden></div><div id="castCountdown" hidden></div>
   <aside id="alertScreen" hidden role="alert"><strong>IMPORTANT ANNOUNCEMENT</strong><div id="alertBody"></div><button id="alertStop" hidden>End announcement</button></aside>
   <script>
     if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(console.warn);
@@ -1254,7 +1268,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.62";
+    const APP_VERSION = "1.2.68";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1761,6 +1775,7 @@ async function signIntoRoom(room,password,remember){
 
 
       if (count === 0) {
+        lastPlayed="";
         $("welcomeCard").hidden = false;
         $("slideImg").hidden = true;
         slideCache.clear();
@@ -1812,6 +1827,11 @@ async function signIntoRoom(room,password,remember){
           img.replaceWith(pre);
         }
         pre.hidden = false;
+        notePlay(photo,animate);
+        if(animate && !matchMedia("(prefers-reduced-motion: reduce)").matches && prefs68.transition!=="cut"){
+          pre.animate(prefs68.transition==="fade"?[{opacity:0},{opacity:1}]:[{transform:"translateX(100%)"},{transform:"translateX(0)"}],{duration:400,easing:"ease-out"});
+        }
+        applyOverlays(Date.now());
         $("welcomeCard").hidden = true;
         pre.classList.remove("fading");
         $("captionBar").hidden = !(state.showCaptions && (photo.caption || photo.fileName));
@@ -1844,24 +1864,25 @@ async function signIntoRoom(room,password,remember){
       if(!state.kiosk)return;
       $("playPauseBtn").textContent = state.playing ? "Pause" : "Play";
 
-      if (!$("alertScreen").hidden || !state.playing || state.photos.length <= 1) {
+      if (sleeping || !$("alertScreen").hidden || !state.playing || state.photos.length <= 1) {
         $("progressFill").style.width = "0%";
         return;
       }
 
+      const duration=Cast.duration(state.photos[state.currentIndex],state.durationMs);
       slideStartedAt = Date.now();
       $("progressFill").style.width = "0%";
 
       progressTimer = setInterval(() => {
         const elapsed = Date.now() - slideStartedAt;
-        const pct = Math.min(100, (elapsed / state.durationMs) * 100);
+        const pct = Math.min(100, (elapsed / duration) * 100);
         $("progressFill").style.width = `${pct}%`;
       }, 150);
 
       slideTimer = setTimeout(() => {
         state.currentIndex = (state.currentIndex + 1) % state.photos.length;
         renderStage(true);
-      }, state.durationMs);
+      }, duration);
     }
 
     async function persistSlideOrder(orderedPhotos) {
@@ -1896,8 +1917,7 @@ async function signIntoRoom(room,password,remember){
     function refreshGalleryStatuses(){
       const now=Date.now();
       for(const badge of $("drawerList").querySelectorAll(".gallery-status")){
-        const end=Number(badge.dataset.end);
-        const status=end && end<=now?"Expired":Number(badge.dataset.start)>now?"Scheduled":"Active";
+        const status=Cast.status(badge.slide,now);
         if(status===badge.dataset.status)continue;
         badge.dataset.status=badge.textContent=status;
         const resume=badge.closest(".gallery-item").querySelector(".resume-slide");
@@ -2016,6 +2036,7 @@ async function signIntoRoom(room,password,remember){
         info.className="gallery-info";
         const badge=document.createElement("span");
         badge.className="gallery-status";
+        badge.slide=p;
         badge.dataset.start=String(p.starts||0);
         badge.dataset.end=String(p.ends||0);
 
@@ -2215,6 +2236,7 @@ async function signIntoRoom(room,password,remember){
     function exitKiosk() {
       if(trusted)return;
       state.kiosk = false;
+      lastPlayed="";sleeping=false;$("castSleep").hidden=$("castCountdown").hidden=true;
       restoreKioskSettings();
       stopPlaybackTimers();
       clearTimeout(imageRetryTimer);
@@ -2309,6 +2331,7 @@ async function signIntoRoom(room,password,remember){
         card.innerHTML='<legend></legend><div class="image-head"><img alt=""><button type="button">Remove</button></div><label>Title<input type="text" class="image-title"></label><label>Description<textarea rows="2" maxlength="500" placeholder="Optional slide description"></textarea></label><div class="upload-times"><label>Start<input type="datetime-local"></label><label>End<input type="datetime-local"></label></div><button type="button" class="copy-times">Apply these times to all</button>';
         const [title,start,end]=card.querySelectorAll("input");
         const item={file,card,title,start,end,description:card.querySelector("textarea"),heading:card.querySelector("legend"),copy:card.querySelector(".copy-times"),preview:URL.createObjectURL(file)};
+        item.readOptions=Cast.options(card);
         title.placeholder=file.name.replace(/\.[^.]+$/,"");
         const img=card.querySelector("img");
         img.loading="lazy";
@@ -2351,7 +2374,9 @@ async function signIntoRoom(room,password,remember){
         field.setCustomValidity("");
         return null;
       }
-      return {starts,ends,caption:item.title.value.trim()||item.title.placeholder,description:item.description.value.trim()};
+      let extra;
+      try{extra=item.readOptions()}catch(e){$("scheduleError").textContent=e.message;$("scheduleError").hidden=false;return null}
+      return {...extra,starts,ends,caption:item.title.value.trim()||item.title.placeholder,description:item.description.value.trim()};
     }
     async function handleDirectFiles(fileList) {
       if (!isAdminUnlocked()) return showToast("Unlock Admin first.", "err");
@@ -2413,6 +2438,7 @@ async function signIntoRoom(room,password,remember){
               storagePath: path,
               fileName: file.name,
               uid: state.uid,
+              pending:reviewRequired,
               source: "admin-upload",
               order: playlist.length,
               timestamp: Date.now(),
@@ -2442,7 +2468,7 @@ async function signIntoRoom(room,password,remember){
       }
       clearUploadDraft();
       closeModal("uploadModal");
-      showToast(plans.every(x=>x.starts>Date.now())?"Upload complete. Playback scheduled.":"Upload complete!", "ok");
+      showToast(reviewRequired?"Submitted for Master Admin review.":plans.every(x=>x.starts>Date.now())?"Upload complete. Playback scheduled.":"Upload complete!", "ok");
     }
 
     /* ---------------- Firebase Live Init & Auto-Reconnect ---------------- */
@@ -2453,6 +2479,88 @@ async function signIntoRoom(room,password,remember){
     let fbRetryDelayMs = 3000;
     let fbInitializing = false;
 
+    const playbackKey="wc-playback:"+ROOM_CODE;
+    let prefs68=readLocal(playbackKey)||{}, sleeping=false;
+    function showPlaybackControls(){
+      $("transition").value=prefs68.transition||"cut";
+      $("sleepAt").value=prefs68.sleepAt||"";
+      $("wakeAt").value=prefs68.wakeAt||"";
+    }
+    $("savePlayback").onclick=async()=>{
+      const sleepAt=$("sleepAt").value,wakeAt=$("wakeAt").value;
+      if (!!sleepAt!==!!wakeAt || sleepAt && sleepAt===wakeAt)
+        return showToast("Set different sleep and wake times, or clear both.","err");
+      if(confirm("Apply transitions and quiet hours to every TV in "+ROOM_CODE+"?"))
+        await sendSignal("playback",{sleepAt,wakeAt,transition:$("transition").value});
+    };
+    function watchPlayback(){
+      return onSnapshot(doc(db,...roomPath(),"broadcast","playback"),snap=>{
+        if(snap.metadata?.fromCache&&!snap.exists())return;
+        const {sleepAt="",wakeAt="",transition="cut"}=snap.data()||{};
+        prefs68={sleepAt,wakeAt,transition};
+        saveLocal(playbackKey,prefs68);
+        showPlaybackControls();
+        updatePlayback();
+      },e=>console.warn("Playback settings unavailable",e.code));
+    }
+    function applyOverlays(now){
+      const wasSleeping=sleeping;
+      sleeping=state.kiosk && $("alertScreen").hidden && Cast.between(Cast.time(new Date(now)),prefs68.sleepAt,prefs68.wakeAt);
+      $("castSleep").hidden=!sleeping;
+      if(sleeping)stopPlaybackTimers();
+      else if(wasSleeping && state.kiosk)renderStage(false);
+      const text=Cast.countdown(state.photos[state.currentIndex]?.countdown,now);
+      $("castCountdown").hidden=!(state.kiosk && text && !sleeping && $("alertScreen").hidden && !$("slideImg").hidden);
+      $("castCountdown").textContent=text;
+    }
+    function playStats(){
+      const now=new Date();
+      const day=[now.getFullYear(),now.getMonth()+1,now.getDate()].join("-");
+      const saved=readLocal("wc-plays:"+ROOM_CODE+":"+state.uid);
+      return saved?.day===day ? saved : {day,stats:{}};
+    }
+    let lastPlayed="";
+    function notePlay(photo,animate){
+      if(!state.kiosk || sleeping || !$("alertScreen").hidden || !state.playing)return;
+      const key=photo.id+"|"+photo.url;
+      if(!animate && key===lastPlayed)return;
+      lastPlayed=key;
+      const entry=playStats();
+      const ids=new Set(playlist.map(p=>p.id));
+      entry.stats=Object.fromEntries(Object.entries(entry.stats).filter(([id])=>ids.has(id)).slice(-199));
+      entry.stats[photo.id]=(Number(entry.stats[photo.id])||0)+1;
+      saveLocal("wc-plays:"+ROOM_CODE+":"+state.uid,entry);
+    }
+    // Reconstruct only the current kiosk content. Never capture the browser or desktop.
+    async function snapshot(){
+      const canvas=document.createElement("canvas");
+      canvas.width=480;canvas.height=270;
+      const ctx=canvas.getContext("2d");
+      ctx.fillStyle="#000";ctx.fillRect(0,0,480,270);
+      ctx.textAlign="center";ctx.font="bold 18px sans-serif";
+      if(!sleeping && !$("alertScreen").hidden){
+        ctx.fillStyle="#ad1729";ctx.fillRect(0,0,480,270);ctx.fillStyle="white";
+        const text=$("alertBody").textContent;
+        (text.match(/[\s\S]{1,42}/g)||[]).forEach((line,i)=>ctx.fillText(line,240,65+i*26,450));
+      }else if(!sleeping && !$("slideImg").hidden){
+        const url=new URL($("slideImg").src);
+        if(url.origin!=="https://firebasestorage.googleapis.com")throw Error("Unsupported source");
+        const image=new Image();
+        image.crossOrigin="anonymous";image.src=url.href;
+        await image.decode();
+        const ratio=Math.min(480/image.naturalWidth,270/image.naturalHeight);
+        const w=ratio*image.naturalWidth,h=ratio*image.naturalHeight;
+        ctx.drawImage(image,(480-w)/2,(270-h)/2,w,h);
+        for(const [id,text,y] of [["castCountdown","castCountdown",190],["captionBar","captionTitle",236]]){
+          if($(id).hidden)continue;
+          ctx.fillStyle="#001e60df";ctx.fillRect(0,y-20,480,30);
+          ctx.fillStyle="white";ctx.fillText($(text).textContent,240,y,460);
+        }
+      }
+      const value=canvas.toDataURL("image/jpeg",0.55);
+      if(value.length>110000)throw Error("Image too large");
+      return value;
+    }
     const playlistKey="sm-playlist:"+ROOM_CODE;
     const noticeKey="sm-notice:"+ROOM_CODE;
     const mediaKey="sm-media:"+ROOM_CODE;
@@ -2478,7 +2586,8 @@ async function signIntoRoom(room,password,remember){
         if($("alertBody").textContent!==notice.message)$("alertBody").textContent=notice.message;
         stopPlaybackTimers();
       }
-      const items=playlist.filter(x=>!x.trashed && (!x.starts||x.starts<=now) && (!x.ends||now<x.ends));
+      applyOverlays(now);
+      const items=playlist.filter(x=>Cast.status(x,now)==="Active");
       const signature=JSON.stringify(items.map(x=>x.id));
       if(!force&&signature===lastList)return;
       lastList=signature;
@@ -2527,7 +2636,7 @@ async function signIntoRoom(room,password,remember){
       if(!ROOM_CODE)return;
       notice=readLocal(noticeKey);
       if(!state.initialSnapshotDone)playlist=readLocal(playlistKey)||[];
-      else if(saveLocal(playlistKey,playlist))downloadSlides(playlist);
+      else if(saveLocal(playlistKey,playlist))downloadSlides(playlist.filter(x=>!x.pending));
       updatePlayback(true);
       renderStage(false);
       const tick=setInterval(updatePlayback,1000);
@@ -2542,13 +2651,13 @@ async function signIntoRoom(room,password,remember){
       $("tvLabel").textContent="TV "+screenId.slice(-6);
       const marker="sm-command:"+ROOM_CODE+":"+screenId;
       lastCommand=readLocal(marker);
-      function report(){
+      function report(extra={}){
         if(!state.kiosk||!navigator.onLine||pending||!state.uid)return;
         const photo=state.photos[state.currentIndex];
         pending=true;
         setDoc(doc(db,...path,"screens",screenId),{
-          seen:serverTimestamp(),
-          status:(!$("alertScreen").hidden?"Announcement":state.playing?"Playing":"Paused")+" · "+readyText,
+          seen:serverTimestamp(),version:APP_VERSION,...playStats(),...extra,
+          status:(sleeping?"Quiet hours":!$("alertScreen").hidden?"Announcement":state.playing?"Playing":"Paused")+" · "+readyText,
           slide:String(photo?.caption||photo?.fileName||"No active slides").slice(0,100)
         }).catch(e=>console.warn("TV check-in failed",e.code)).finally(()=>pending=false);
       }
@@ -2570,6 +2679,17 @@ async function signIntoRoom(room,password,remember){
         if(cmd.token===lastCommand||!["*",screenId].includes(cmd.target)||Math.abs(Date.now()-cmd.issued)>30000)return;
         lastCommand=cmd.token;
         const remembered=saveLocal(marker,lastCommand);
+        if(cmd.action==="snapshot" && cmd.target===screenId){
+          snapshot().catch(()=>"").then(preview=>{
+            const deliver=()=>{
+              if(!state.kiosk||lastCommand!==cmd.token||Date.now()-cmd.issued>25000)return;
+              if(pending)return setTimeout(deliver,250);
+              report({capture:cmd.token,preview});
+            };
+            deliver();
+          });
+          return;
+        }
         if(cmd.action==="reload"&&remembered)return location.reload();
         if(cmd.action==="next")$("nextBtn").click();
         if(cmd.action==="previous")$("prevBtn").click();
@@ -2579,7 +2699,7 @@ async function signIntoRoom(room,password,remember){
         }
         report();
       },console.warn);
-      signalStops.push(stopNotice,stopCommand);
+      signalStops.push(stopNotice,stopCommand,watchPlayback());
     }
     function revise(ref,patch,uid){
       return runTransaction(db,async tx=>{
@@ -2587,12 +2707,39 @@ async function signIntoRoom(room,password,remember){
         if(!snapshot.exists())throw new Error("Slide no longer exists.");
         const {history=[],updatedAt,...old}=snapshot.data();
         const versions=old.trashed||patch.trashed?history:[{...old,saved:Date.now()},...history].slice(0,10);
-        tx.update(ref,{...patch,uid,history:versions,updatedAt:serverTimestamp()});
+        tx.update(ref,{...patch,pending:!!(reviewRequired||old.pending),uid,history:versions,updatedAt:serverTimestamp()});
       });
     }
     let monitors = [], screens = [], screenTimer;
     function roomPath() { return ["artifacts",APP_ID,"public","data","rooms",ROOM_CODE]; }
+    Cast.notifications();
+    let snapshotRequest=null;
+    function requestSnapshot(target){
+      const token=crypto.randomUUID();
+      snapshotRequest={token,target};
+      $("castSnapshot").hidden=true;
+      $("snapshotStatus").textContent="Waiting for TV "+target.slice(-6)+"…";
+      sendSignal("command",{action:"snapshot",target,token,issued:Date.now()});
+      setTimeout(()=>{
+        if(snapshotRequest?.token===token){
+          $("snapshotStatus").textContent="No response. Check the TV connection and version.";
+          snapshotRequest=null;
+        }
+      },30000);
+    }
+    function receiveSnapshot(tv){
+      if(!snapshotRequest || tv.id!==snapshotRequest.target || tv.capture!==snapshotRequest.token)return;
+      snapshotRequest=null;
+      const ok=tv.preview?.startsWith("data:image/jpeg;base64,");
+      $("snapshotStatus").textContent="TV "+tv.id.slice(-6)+(ok?" · Kiosk preview at "+new Date().toLocaleTimeString():" · Snapshot unavailable");
+      if(ok){$("castSnapshot").src=tv.preview;$("castSnapshot").hidden=false}
+    }
     function stopMonitoring(){
+      snapshotRequest=null;
+      $("castSnapshot").hidden=true;
+      $("castSnapshot").removeAttribute("src");
+      $("snapshotStatus").textContent="";
+      $("castAlerts").hidden=true;
       monitors.splice(0).forEach(fn=>fn());
       clearInterval(screenTimer);
       screens=[];
@@ -2601,13 +2748,16 @@ async function signIntoRoom(room,password,remember){
       $("noticeText").value="";
       $("target").replaceChildren(new Option("All TVs in this room","*"));
     }
+    let reviewRequired=false;
     function monitor(){
       stopMonitoring();
       function draw(){
+        refreshGalleryStatuses();
         const selected=$("target").value;
         $("target").replaceChildren(new Option("All TVs in this room","*"));
         $("devices").replaceChildren();
         const now=Date.now();
+        Cast.alerts(ROOM_CODE,playlist,screens);
         const visible=screens.filter(tv=>now-tv.seen.toMillis() < 100000 + 30*60000);
         for(const tv of visible){
           const age=Math.max(0,Math.floor((now-tv.seen.toMillis())/1000));
@@ -2619,6 +2769,8 @@ async function signIntoRoom(room,password,remember){
           status.style.color=online?"#08783c":"#a44d08";
           status.textContent=online?"● Online":"○ Offline";
           line.append(status,"  "+name+" · "+tv.status+" · "+tv.slide+" · "+(age<60?age+"s":Math.floor(age/60)+"m")+" ago");
+          Cast.health(line,tv,playlist,online,requestSnapshot);
+          receiveSnapshot(tv);
           $("devices").append(line);
           $("target").add(new Option(name,tv.id));
         }
@@ -2636,6 +2788,11 @@ async function signIntoRoom(room,password,remember){
       monitors.push(onSnapshot(collection(db,...roomPath(),"screens"),s=>{
         screens=s.docs.map(d=>({...d.data(),id:d.id})).filter(x=>x.seen?.toMillis).sort((a,b)=>b.seen-a.seen);
         draw();
+      },error));
+      monitors.push(watchPlayback());
+      monitors.push(onSnapshot(doc(db,...roomPath(),"broadcast","policy"),snap=>{
+        reviewRequired=!!snap.data()?.review;
+        $("reviewNotice").hidden=!reviewRequired;
       },error));
       screenTimer=setInterval(draw,10000);
       let notice;
@@ -2711,10 +2868,13 @@ async function signIntoRoom(room,password,remember){
       const [a,b]=box.querySelectorAll("input[type=datetime-local]");
       function local(t){return t?new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16):""}
       a.value=local(start); b.value=local(end);
+      const readOptions=Cast.options(box,slide);
       box.querySelector("button").onclick=()=>{
         const starts=a.value?Date.parse(a.value):0, ends=b.value?Date.parse(b.value):0;
         if(!a.validity.valid||!b.validity.valid||(ends&&starts>=ends))return showToast("Check the start and end times.","err");
-        editSlide(slide,{starts,ends,description:description.value.trim(),caption:title.value.trim()});
+        let extra;
+        try{extra=readOptions()}catch(e){return showToast(e.message,"err")}
+        editSlide(slide,{...extra,starts,ends,description:description.value.trim(),caption:title.value.trim()});
       };
       const resume=document.createElement("button");
       resume.type="button";
@@ -2782,7 +2942,7 @@ async function signIntoRoom(room,password,remember){
             tx.delete(ref);
             return data;
           }
-          const patch = {trashed:0,uid:state.uid,timestamp:Date.now(),updatedAt:serverTimestamp()};
+          const patch = {pending:!!(reviewRequired||data.pending),trashed:0,uid:state.uid,timestamp:Date.now(),updatedAt:serverTimestamp()};
           if (index !== null) {
             const history = revisionsOf(data);
             const selected = history[index];
@@ -2792,7 +2952,7 @@ async function signIntoRoom(room,password,remember){
             const {history:ignored,updatedAt,...current} = data;
             const {history:nested,id,saved,order,...fields} = selected;
             patch.history = [{...current,trashed:0,saved:Date.now()},...history].slice(0,10);
-            tx.update(ref,{starts:0,ends:0,description:"",caption:"",...fields,...patch});
+            tx.update(ref,{days:[],from:"",to:"",seconds:0,countdown:0,starts:0,ends:0,description:"",caption:"",...fields,...patch});
           } else tx.update(ref,patch);
         });
         if (!purge) return showToast("Slide restored with its saved schedule.","ok");
@@ -3005,7 +3165,7 @@ async function signIntoRoom(room,password,remember){
         drawRoomHistory();
         playlist=items.filter(x=>!x.trashed).map(({history,...x})=>x);
         if(state.kiosk&&!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites){
-          if(saveLocal(playlistKey,playlist))downloadSlides(playlist);
+          if(saveLocal(playlistKey,playlist))downloadSlides(playlist.filter(x=>!x.pending));
           else readyText="Local storage full";
         }
         updatePlayback(true);
@@ -3310,7 +3470,7 @@ async function signIntoRoom(room,password,remember){
       if (!displayAuthorized || !ROOM_CODE || !state.kiosk || document.visibilityState !== "visible") return;
       requestWakeLock();
       updateFullscreenUI();
-      if (state.playing && (state.photos.length > 1 || !lastGoodUrl) && Date.now() - lastRenderAt > Math.max(90000, state.durationMs + 45000)) {
+      if (!sleeping && state.playing && (state.photos.length > 1 || !lastGoodUrl) && Date.now() - lastRenderAt > Math.max(90000, Cast.duration(state.photos[state.currentIndex],state.durationMs) + 45000)) {
         renderStage(false);
       }
       if (!navigator.onLine || probePending || fbInitializing) return;
