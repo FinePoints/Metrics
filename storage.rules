@@ -8,16 +8,36 @@ service firebase.storage {
     function allowed(appId,roomCode,permission) {
       let session = /databases/(default)/documents/artifacts/$(appId)/public/data/rooms/$(roomCode)/adminSessions/$(request.auth.uid);
       return firestore.exists(session) && firestore.get(session).data.expiresAt > request.time.toMillis() &&
-        (permission == "read" || !("username" in firestore.get(session).data) || permission in firestore.get(session).data.rights);
+        (permission == "read" || !("username" in firestore.get(session).data) || permission in firestore.get(session).data.get("rights", []));
+    }
+    function knownRoom(appId,roomCode) {
+      return appId == "opdslide" && firestore.exists(/databases/(default)/documents/artifacts/$(appId)/public/data/roomMeta/$(roomCode));
+    }
+    function trustedKiosk(appId,roomCode) {
+      let kiosk = /databases/(default)/documents/artifacts/$(appId)/public/data/rooms/$(roomCode)/trustedKiosks/$(request.auth.uid);
+      let meta = /databases/(default)/documents/artifacts/$(appId)/public/data/roomMeta/$(roomCode);
+      return firestore.exists(kiosk) && firestore.get(kiosk).data.expiresAt > request.time.toMillis() &&
+        firestore.get(kiosk).data.get("epoch", 0) == firestore.get(meta).data.get("kioskEpoch", 0);
     }
     match /artifacts/{appId}/public/rooms/{roomCode}/{fileName} {
-      allow read: if request.auth != null && (allowed(appId,roomCode,"read") || master(appId));
-      allow create: if request.auth != null && resource == null
+      allow read: if request.auth != null && knownRoom(appId,roomCode) && (allowed(appId,roomCode,"read") || trustedKiosk(appId,roomCode) || master(appId));
+      allow create: if request.auth != null && knownRoom(appId,roomCode) && resource == null
         && request.resource != null
-        && request.resource.size < 15 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*')
-        && (allowed(appId,roomCode,"edit") || (fileName.matches("[a-f0-9-]+_WaltonCast_[A-Za-z_]+[.]jpg") && allowed(appId,roomCode,"generate")) || master(appId));
-      allow delete: if request.resource == null && request.auth != null && (allowed(appId,roomCode,"delete") || master(appId));
+        && request.resource.size > 0 && request.resource.size < 15 * 1024 * 1024
+        && (
+          (request.resource.contentType in ['image/jpeg','image/png','image/webp','image/gif']
+            && (allowed(appId,roomCode,"edit") || master(appId)))
+          || (request.resource.contentType == 'image/jpeg'
+            && fileName.matches("[a-f0-9-]+_WaltonCast_[A-Za-z_]+[.]jpg")
+            && allowed(appId,roomCode,"generate"))
+        );
+      function ownUnpublishedStudioUpload() {
+        return resource.metadata.get("stagedStudio","") == "1"
+          && resource.metadata.get("uid","") == request.auth.uid
+          && !firestore.exists(/databases/(default)/documents/artifacts/$(appId)/public/data/rooms/$(roomCode)/studioUploads/$(fileName));
+      }
+      allow delete: if request.resource == null && request.auth != null && knownRoom(appId,roomCode)
+        && (ownUnpublishedStudioUpload() || allowed(appId,roomCode,"delete") || master(appId));
     }
     match /artifacts/opdslide/public/backgrounds/{themeId}/{imageId} {
       allow read: if request.auth != null;

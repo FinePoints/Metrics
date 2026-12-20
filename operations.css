@@ -45,3 +45,12 @@ body #remote[hidden],body #transport[hidden],body #kioskBtn[hidden],body .room-s
 #accountDirectory .cast-grid{margin:12px 0}
 #accounts [hidden]{display:none!important}
 #accounts #editHeading{scroll-margin-top:100px}
+#replaceOptions{margin:14px 0;font-size:16px;color:#252627}
+#replaceOptions label{display:flex;align-items:center;gap:8px;font-weight:700;flex-wrap:wrap}
+#replaceMode{width:19px;height:19px;accent-color:#0053e2}
+#replaceFields,.next-slide{margin:10px 0;padding:12px;background:#eef4ff;border-radius:12px;font-size:14px;color:#001e60;overflow-wrap:anywhere}
+#replaceTime{display:block;width:100%;min-width:0;box-sizing:border-box;padding:10px;margin:8px 0;border:1px solid #94a3b8;border-radius:8px;font:inherit;background:white;color:#252627}
+#replaceFields small{font-size:14px;line-height:1.45}
+.next-slide img{display:block;width:100%;max-width:320px;height:auto;margin:8px 0;border-radius:6px}
+.next-slide button{background:#fff;border:1px solid #0053e2;border-radius:20px;color:#0042af;padding:9px;margin:4px;font-size:14px}
+.gallery-info .queued-label{display:block;font-size:12px;color:#0042af;font-weight:700}

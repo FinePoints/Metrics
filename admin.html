@@ -759,9 +759,9 @@ body:not(.kiosk-mode) #galleryDrawer .drawer-head h2{color:white}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child h3{color:var(--cast-heading)}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var(--cast-secondary);font-weight:450}
 </style>
-  <script defer src="updates.js?v=1.2.73" data-version="1.2.73"></script>
-  <link rel="stylesheet" href="operations.css?v=1.2.73">
-  <script src="operations.js?v=1.2.73"></script>
+  <script defer src="updates.js?v=1.2.77" data-version="1.2.77"></script>
+  <link rel="stylesheet" href="operations.css?v=1.2.77">
+  <script src="operations.js?v=1.2.77"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -805,7 +805,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
   <div id="toast" role="alert"></div>
 
   <!-- Master Admin Gate Modal -->
-  <div id="masterGateModal" class="modal-overlay">
+  <div id="masterGateModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
 <header class="metrics-bar"><a href="index.html" aria-label="Back to WaltonCast Studio"><img class="toolbar-logo" src="waltoncast.svg" alt="WaltonCast"><span class="nc-section">Control Center</span></a></header>
     <div class="modal">
       <div style="display:flex; align-items:center; gap:10px;">
@@ -1078,10 +1078,10 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
           <span class="pill">JPG · PNG · WebP</span>
         </div>
 
-        <div id="mediaDropzone" class="dropzone">
+        <div id="mediaDropzone" class="dropzone" role="button" tabindex="0" aria-label="Select images to upload">
           <div style="font-size:15px; font-weight:800; margin-bottom:4px;">Click to Select Images, or Drag &amp; Drop Here</div>
           <div class="helper-text">Supports images (JPG, PNG, WebP · up to 15 MB per photo)</div>
-          <input type="file" id="mediaFileInput" accept="image/*" multiple hidden>
+          <input type="file" id="mediaFileInput" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
         </div>
 
         <section class="upload-plan" aria-label="Upload schedule">
@@ -1113,7 +1113,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
           Drag handles (<strong>⋮⋮</strong>) or click <strong>▲ / ▼</strong> to reorder slides. Edit any caption and click <strong>Save</strong>, or use <strong>Replace</strong> to swap an image in place without changing its slide order.
         </div>
 
-        <input type="file" id="replaceFileInput" accept="image/*" hidden>
+        <input type="file" id="replaceFileInput" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
         <label><input type="checkbox" id="review" disabled> Require Master Admin approval for room submissions and edits</label>
         <p class="helper-text">Held slides stay in the gallery and stop playing until approved. Existing slides keep playing until edited.</p>
         <div id="slideEditorList" class="slide-editor-list"></div>
@@ -1160,10 +1160,11 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.73";
+    const APP_VERSION = "1.2.77";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+    const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
     // Clean up any legacy client-side master password hash
     try {
@@ -1218,14 +1219,17 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
       return Boolean(state.masterInitialized && state.masterUnlocked);
     }
 
-    async function refreshRoomListFromServer() {
+    async function refreshRoomListFromServer(preferredRoom = null, forceSelect = false) {
       if (!functions || !isMasterUnlocked()) return;
       try {
         const res = await httpsCallable(functions, "listRooms")({});
         state.rooms = (res.data && Array.isArray(res.data.rooms)) ? res.data.rooms : [];
         renderRoomList();
-        if (state.rooms.length > 0 && !state.rooms.some(r => r.id === state.selectedRoom)) {
-          await selectRoom(state.rooms[0].id);
+        const target = preferredRoom && state.rooms.some(r => r.id === preferredRoom)
+          ? preferredRoom
+          : (state.rooms.some(r => r.id === state.selectedRoom) ? state.selectedRoom : (state.rooms[0]?.id || ""));
+        if (target && (forceSelect || target !== state.selectedRoom)) {
+          await selectRoom(target);
         }
       } catch (err) {
         console.error("listRooms error:", err);
@@ -1273,13 +1277,14 @@ const SHOUTOUT_THEMES = {
     }
     for(const [key,name] of Object.entries(types))$("libType").add(new Option(name,key));
     let themes=[],unwatch=null,working=false,previewURL="",preferred="";
+    const backdropUrlCache=new Map();
     const themeCollection=()=>collection(db,"artifacts",APP_ID,"public","data","backgroundThemes");
     const themeDoc=id=>doc(themeCollection(),id);
     const backdropRef=(theme,id)=>storageRef(storage,`artifacts/${APP_ID}/public/backgrounds/${theme}/${id}`);
     const selectedTheme=()=>themes.find(t=>t.id===$("libTheme").value);
     function libraryMessage(message){$("libStatus").textContent=message}
     function stopLibrary(){
-      unwatch?.();unwatch=null;themes=[];preferred="";
+      unwatch?.();unwatch=null;themes=[];preferred="";backdropUrlCache.clear();
       $("bgLibrary").open=false;
       $("addBackdrop").reset();$("themeCreate").reset();
       $("libItems").replaceChildren();$("libTheme").replaceChildren();
@@ -1311,7 +1316,10 @@ const SHOUTOUT_THEMES = {
         name.textContent=types[item.type]+" · "+item.name+(item.ready?"":" · Incomplete");
         if(item.ready){
           const thumb=new Image();thumb.width=110;thumb.alt="";row.append(thumb);
-          getDownloadURL(backdropRef(theme.id,id)).then(url=>{if(thumb.isConnected)thumb.src=url}).catch(()=>{thumb.alt="Unavailable"});
+          const cacheKey=theme.id+"/"+id;
+          const cached=backdropUrlCache.get(cacheKey);
+          if(cached)thumb.src=cached;
+          else getDownloadURL(backdropRef(theme.id,id)).then(url=>{backdropUrlCache.set(cacheKey,url);if(thumb.isConnected)thumb.src=url}).catch(()=>{thumb.alt="Unavailable"});
         }
         remove.textContent="Delete background";remove.className="btn-danger";remove.disabled=working;
         remove.onclick=()=>removeBackdrop(theme,id,item);
@@ -1327,7 +1335,7 @@ const SHOUTOUT_THEMES = {
       try{await job()}catch(e){libraryMessage(e.message||"Library operation failed.")}
       finally{working=false;fields.forEach(el=>el.disabled=false);if(isMasterUnlocked())drawLibrary()}
     }
-    $("bgLibrary").addEventListener("toggle",()=>{if($("bgLibrary").open)startLibrary()});
+    $("bgLibrary").addEventListener("toggle",()=>{if($("bgLibrary").open)startLibrary();else stopLibrary()});
     $("libTheme").onchange=()=>{libraryMessage("");drawLibrary()};
     $("themeCreate").onsubmit=e=>{
       e.preventDefault();
@@ -1368,8 +1376,8 @@ const SHOUTOUT_THEMES = {
         libraryMessage("Background deleted.");
       });
     }
-    function gradient(){
-      const c=document.createElement("canvas");c.width=3840;c.height=2160;
+    function gradient(w=3840,h=2160){
+      const c=document.createElement("canvas");c.width=w;c.height=h;
       const ctx=c.getContext("2d"),paint=ctx.createLinearGradient(0,0,c.width,0);
       paint.addColorStop(0,$("libStart").value);paint.addColorStop(1,$("libEnd").value);
       ctx.fillStyle=paint;ctx.fillRect(0,0,c.width,c.height);return c;
@@ -1380,7 +1388,7 @@ const SHOUTOUT_THEMES = {
       if(previewURL)URL.revokeObjectURL(previewURL);
       const preview=$("libPreview");
       preview.hidden=false;
-      if(src==="make")preview.src=gradient().toDataURL("image/jpeg",.95);
+      if(src==="make")preview.src=gradient(640,360).toDataURL("image/jpeg",.9);
       else if(src==="copy")preview.src=$("libLegacy").value;
       else if(file){previewURL=URL.createObjectURL(file);preview.src=previewURL}
       else{preview.hidden=true;preview.removeAttribute("src")}
@@ -1427,7 +1435,7 @@ const SHOUTOUT_THEMES = {
           if(!response.ok)throw Error("Legacy file unavailable. Check the hosting directory.");
           file=await response.blob();
         }
-        if(!file||!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>=MAX_IMAGE_BYTES)throw Error("Choose a JPEG, PNG or WebP under 15 MB.");
+        if(!file||!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size===0||file.size>=MAX_IMAGE_BYTES)throw Error("Choose a non-empty JPEG, PNG or WebP under 15 MB.");
         const original=file;
         if(src==="upload")file=await fitLibraryUpload(file);
         const id=crypto.randomUUID(),ref=themeDoc(theme.id);
@@ -1459,7 +1467,13 @@ const SHOUTOUT_THEMES = {
         const end = snap.exists() ? snap.data().expiresAt : 0;
         clearTimeout(masterTimer);
         if (!Number.isFinite(end) || end <= Date.now() || auth.currentUser?.uid !== state.uid) return lock();
-        masterTimer = setTimeout(lock, end - Date.now());
+        const waitExpiry = () => {
+          if (generation !== masterGeneration) return;
+          const left = end - Date.now();
+          if (left <= 0) lock();
+          else masterTimer = setTimeout(waitExpiry, Math.min(2147483647, left));
+        };
+        waitExpiry();
       }, lock);
     }
 
@@ -1475,6 +1489,7 @@ const SHOUTOUT_THEMES = {
       }
 
       document.querySelectorAll('input[type="password"]').forEach(input => input.value = "");
+      state.replacingSlide = null;
       clearUploadDraft();
       stopLibrary();
       stopMonitoring();
@@ -1518,7 +1533,13 @@ const SHOUTOUT_THEMES = {
       state.rooms.forEach(room => {
         const item = document.createElement("div");
         item.className = "room-item" + (room.id === state.selectedRoom ? " selected" : "");
+        item.setAttribute("role", "button");
+        item.tabIndex = 0;
+        item.setAttribute("aria-pressed", String(room.id === state.selectedRoom));
         item.addEventListener("click", () => selectRoom(room.id));
+        item.addEventListener("keydown", e => {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectRoom(room.id); }
+        });
 
         const left = document.createElement("div");
         const title = document.createElement("div");
@@ -1541,8 +1562,12 @@ const SHOUTOUT_THEMES = {
     }
 
     async function selectRoom(roomCode) {
+      if (uploadBusy && state.selectedRoom && state.selectedRoom !== roomCode) {
+        return showToast("Wait for the current upload to finish before switching rooms.", "err");
+      }
       if(state.selectedRoom!==roomCode){
         if(!uploadBusy)clearUploadDraft();
+        state.replacingSlide=null;
         state.slides=[];
         drawHistory([]);
         $("slideEditorList").replaceChildren();
@@ -1579,8 +1604,8 @@ const SHOUTOUT_THEMES = {
         await httpsCallable(functions, "createRoom")({ roomCode: code, password });
         $("newRoomCodeInput").value = "";
         $("newRoomPassInput").value = $("confirmRoom").value = "";
-        await refreshRoomListFromServer();
-        await selectRoom(code);
+        await refreshRoomListFromServer(code, true);
+        if ($("accounts").open && !accountBusy && $("accountForm").hidden) loadAccounts();
         showToast(`Created room "${code}"!`, "ok");
       } catch (err) {
         console.error("Create room error:", err);
@@ -1636,8 +1661,8 @@ const SHOUTOUT_THEMES = {
 
       try {
         await httpsCallable(functions, "renameRoom")({ oldCode, newCode });
-        await refreshRoomListFromServer();
-        await selectRoom(newCode);
+        await refreshRoomListFromServer(newCode, true);
+        if ($("accounts").open && !accountBusy && $("accountForm").hidden) loadAccounts();
         showToast(`Renamed "${oldCode}" to "${newCode}"!`, "ok");
       } catch (err) {
         console.error("Rename room error:", err);
@@ -1657,10 +1682,9 @@ const SHOUTOUT_THEMES = {
       try {
         await httpsCallable(functions, "deleteRoom")({ roomCode });
         showToast(`Deleted room "${roomCode}".`, "ok");
-        await refreshRoomListFromServer();
-        if (state.rooms.length > 0) {
-          await selectRoom(state.rooms[0].id);
-        } else {
+        await refreshRoomListFromServer(null, true);
+        if ($("accounts").open && !accountBusy && $("accountForm").hidden) loadAccounts();
+        if (state.rooms.length === 0) {
           stopMonitoring();
           if(slidesUnsub){slidesUnsub();slidesUnsub=null;}
           drawHistory([]);
@@ -1681,14 +1705,17 @@ const SHOUTOUT_THEMES = {
       return runTransaction(db,async tx=>{
         const snapshot=await tx.get(ref);
         if(!snapshot.exists())throw new Error("Slide no longer exists.");
-        const {history=[],updatedAt,...old}=snapshot.data();
+        const promoted=Cast.promotion(snapshot.data());
+        const {history=[],updatedAt,replacement,...old}={...snapshot.data(),...promoted};
+        if(replacement&&patch.url)throw Error("Cancel the queued replacement first.");
         if(reviewed && (!old.pending || old.url!==reviewed.url || old.timestamp!==reviewed.timestamp ||
             updatedAt?.toMillis?.()!==reviewed.updatedAt?.toMillis?.() ||
             JSON.stringify([old.caption,old.description,old.starts,old.ends,old.countdown,old.seconds,old.days,old.from,old.to])!==
             JSON.stringify([reviewed.caption,reviewed.description,reviewed.starts,reviewed.ends,reviewed.countdown,reviewed.seconds,reviewed.days,reviewed.from,reviewed.to])))
           throw Error("Slide changed. Review the latest version first.");
-        const versions=old.trashed||patch.trashed?history:[{...old,saved:Date.now()},...history].slice(0,10);
-        tx.update(ref,{...patch,uid,history:versions,updatedAt:serverTimestamp()});
+        const onlyPending = Object.keys(patch).length === 1 && "pending" in patch;
+        const versions=old.trashed||patch.trashed||onlyPending?history:[{...old,saved:Date.now()},...history].slice(0,10);
+        tx.update(ref,{...promoted,...patch,uid,history:versions,updatedAt:serverTimestamp()});
       });
     }
     let monitors = [], screens = [], screenTimer;
@@ -1814,7 +1841,7 @@ const SHOUTOUT_THEMES = {
       },()=>$("pairedTVs").textContent="Unable to load trusted TVs. Check your master session and rules."));
       const error=e=>showToast("Display controls unavailable. Check Firestore rules. "+e.code,"err");
       monitors.push(onSnapshot(collection(db,...roomPath(code),"screens"),s=>{
-        screens=s.docs.map(d=>({...d.data(),id:d.id})).filter(x=>x.seen?.toMillis).sort((a,b)=>b.seen-a.seen);
+        screens=s.docs.map(d=>({...d.data(),id:d.id})).filter(x=>x.seen?.toMillis).sort((a,b)=>b.seen.toMillis()-a.seen.toMillis());
         draw();
       },error));
       screenTimer=setInterval(draw,10000);
@@ -2049,15 +2076,17 @@ const SHOUTOUT_THEMES = {
     $("userPass").oninput=()=>{if($("userPass").value)$("userForce").checked=true};
     $("accountForm").onsubmit=e=>{
       e.preventDefault();
-      const username=$("userName").value.trim().toLowerCase(),password=$("userPass").value.trim();
-      if(password!==$("userRepeat").value.trim())return $("userMessage").textContent="Passwords do not match.";
+      const username=$("userName").value.trim().toLowerCase(),password=$("userPass").value;
+      if(password && (!password.trim() || Array.from(password).length<6))return $("userMessage").textContent="Password must be at least 6 non-space characters.";
+      if(password!==$("userRepeat").value)return $("userMessage").textContent="Passwords do not match.";
+      if($("userUntil").value && !$("userUntil").validity.valid)return $("userMessage").textContent="Enter a valid expiration date and time.";
       const rooms=[...$("userRooms").querySelectorAll("input:checked")].map(c=>c.value);
       if(!rooms.length)return $("userMessage").textContent="Choose at least one room.";
       if(currentUserRecord&&!accountDirty)return $("userMessage").textContent="No changes to save.";
       if(currentUserRecord&&!confirm("Save changes to "+username+" and sign them out of all rooms?"))return;
       saveAccount({action:currentUserRecord?"update":"create",revision:currentUserRecord?.revision||"",username,password,rooms,
         role:$("userRole").value,rights:rightsBoxes.filter(c=>c.checked).map(c=>c.value),force:$("userForce").checked,
-        clearOverrides:$("clearOverrides").checked,disabled:$("userDisabled").checked,until:Date.parse($("userUntil").value)||0},"Account saved.");
+        clearOverrides:$("clearOverrides").checked,disabled:$("userDisabled").checked,until:$("userUntil").value?Date.parse($("userUntil").value):0},"Account saved.");
     };
     for(const [id,action] of [["deleteUser","delete"],["signOutUser","logout"]]){
       $(id).onclick=()=>{
@@ -2072,12 +2101,15 @@ const SHOUTOUT_THEMES = {
       if(room&&confirm($("toggleShared").textContent+"?"+(room.shared?" Current shared logins will end.":"")))
         saveAccount({action:"shared",roomCode:room.code,enabled:!room.shared},"Shared login updated.");
     };
-    let deskGeneration=0;
+    let deskGeneration=0, setupKeyTimer=null;
     function clearDesk(){
       deskGeneration++;
+      clearTimeout(setupKeyTimer);
       for(const id of ["securityPass","securityCode"])$(id).value="";
       for(const id of ["sessions","events","deskStatus","securityInfo","setupKey"])$(id).replaceChildren();
       $("enableOTP").hidden=true;
+      $("setupOTP").hidden=true;
+      $("disableOTP").hidden=true;
     }
     function deskRow(id,text,label,click){
       const row=document.createElement("div");
@@ -2135,6 +2167,12 @@ const SHOUTOUT_THEMES = {
             if(generation!==deskGeneration||!isMasterUnlocked())return;
             $("setupKey").textContent="Add this time-based key to your authenticator within ten minutes, then enter the six-digit code above. Keep the key private. "+data.secret;
             $("enableOTP").hidden=false;
+            clearTimeout(setupKeyTimer);
+            setupKeyTimer=setTimeout(()=>{
+              if(generation!==deskGeneration)return;
+              $("setupKey").replaceChildren();
+              $("enableOTP").hidden=true;
+            },600000);
           }else {closeControlCenter();location.reload()}
         }catch(e){showToast(e.message,"err")}
         finally{$(id).disabled=false;$("securityCode").value="";if(action!=="prepare")$("securityPass").value=""}
@@ -2186,8 +2224,13 @@ const SHOUTOUT_THEMES = {
             const copy={};
             for(const key of ["caption","description","fileName","starts","ends","from","to","days","seconds","countdown"])
               if(slide[key]!==undefined)copy[key]=slide[key];
-            await addDoc(collection(db,...roomPath(target.id),"photos"),{...copy,url:await getDownloadURL(ref),
-              storagePath,source:"master-copy",uid:state.uid,timestamp:Date.now(),createdAt:serverTimestamp()});
+            try {
+              await addDoc(collection(db,...roomPath(target.id),"photos"),{...copy,url:await getDownloadURL(ref),
+                storagePath,source:"master-copy",uid:state.uid,timestamp:Date.now(),createdAt:serverTimestamp()});
+            } catch (writeErr) {
+              deleteObject(ref).catch(() => {});
+              throw writeErr;
+            }
             target.check.checked=false;sent++;
           }
           showToast("Published to "+sent+" rooms.","ok");
@@ -2198,6 +2241,17 @@ const SHOUTOUT_THEMES = {
       return options;
     }
 
+    function queuedControls(slide){
+      const room=recoveryRoom();
+      return Cast.replacementPanel(slide,true,true,async approve=>{
+        if(room!==recoveryRoom())return;
+        const ref=doc(db,...roomPath(room),"photos",slide.id);
+        try{
+          await runTransaction(db,tx=>Cast.changeQueue(tx,ref,slide,state.uid,approve));
+          showToast(approve?"Replacement approved.":"Replacement canceled.","ok");
+        }catch(e){showToast(e.message,"err")}
+      });
+    }
     function scheduleEditor(slide){
       const box=document.createElement("details");
       const start=slide.starts||0,end=slide.ends||0;
@@ -2228,7 +2282,11 @@ const SHOUTOUT_THEMES = {
     }
     function editSlide(slide,patch){
       const ref=doc(db,...roomPath(state.selectedRoom),"photos",slide.id);
-      return revise(ref,patch,state.uid,patch.pending===false?slide:null).then(()=>showToast("Slide updated","ok")).catch(e=>showToast(e.message,"err"));
+      return revise(ref,patch,state.uid,patch.pending===false?slide:null).then(()=>{
+        const r = [...$("slideEditorList").querySelectorAll(".slide-row[data-slide-id]")].find(el => el.dataset.slideId === slide.id);
+        if (r) delete r.dataset.dirty;
+        showToast("Slide updated","ok");
+      }).catch(e=>showToast(e.message,"err"));
     }
     const recoveryRoom = () => state.selectedRoom;
     const revisionsOf = item => Array.isArray(item.history) ? item.history : [];
@@ -2239,7 +2297,7 @@ const SHOUTOUT_THEMES = {
       const prefix = "artifacts/"+APP_ID+"/public/rooms/"+room+"/";
       const paths = new Set();
       let retained = false;
-      for (const item of [removed,...revisionsOf(removed)]) {
+      for (const item of [removed,removed.replacement,...revisionsOf(removed)].filter(Boolean)) {
         const path = item.storagePath;
         if (typeof path !== "string" || !path.startsWith(prefix) ||
             !/^[^/\\]+$/.test(path.slice(prefix.length)) || /(^|\/)\.{1,2}$/.test(path)) {
@@ -2252,7 +2310,7 @@ const SHOUTOUT_THEMES = {
       const remaining = await getDocsFromServer(collection(db,...roomPath(room),"photos"));
       remaining.forEach(snap=>{
         const slide = snap.data();
-        for (const item of [slide,...revisionsOf(slide)]) {
+        for (const item of [slide,slide.replacement,...revisionsOf(slide)].filter(Boolean)) {
           paths.delete(item.storagePath);
           let url = item.url || "";
           try { url = decodeURIComponent(url); } catch {}
@@ -2275,17 +2333,19 @@ const SHOUTOUT_THEMES = {
       try {
         const removed = await runTransaction(db,async tx=>{
           const snap = await tx.get(ref);
-          const data = snap.data();
+          const data = Cast.effective(snap.data());
           if (!snap.exists() || room !== recoveryRoom() || (data.trashed||0)!==(slide.trashed||0) ||
               data.url!==slide.url || data.timestamp!==slide.timestamp || (purge && !data.trashed)) {
             throw Error("Slide changed. Review the latest list and try again.");
           }
           if (purge) {
             tx.delete(ref);
-            return data;
+            return snap.data();
           }
           const patch = {trashed:0,uid:state.uid,timestamp:Date.now(),updatedAt:serverTimestamp()};
           if (index !== null) {
+            if(data.replacement)throw Error("Cancel the queued replacement before restoring a version.");
+            patch.replacement=null;patch.replacedAt=0;
             const history = revisionsOf(data);
             const selected = history[index];
             const expected = revisionsOf(slide)[index];
@@ -2369,7 +2429,8 @@ const SHOUTOUT_THEMES = {
         slidesUnsub = null;
       }
       const photosCol = collection(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos");
-      slidesUnsub = onSnapshot(photosCol, snap => {
+      let stopQueue=()=>{};
+      const stopSlides=onSnapshot(photosCol, snap => {
         if (roomCode !== state.selectedRoom) return;
         const items = [];
         snap.forEach(d => {
@@ -2384,44 +2445,65 @@ const SHOUTOUT_THEMES = {
           return (a.timestamp || 0) - (b.timestamp || 0);
         });
 
-        drawHistory(items);
-        state.slides = items.filter(x=>!x.trashed);
-        renderSlideEditor();
+        function project(){
+          stopQueue();
+          if(roomCode!==state.selectedRoom)return;
+          const now=Date.now(),visible=items.map(x=>Cast.effective(x,now));
+          drawHistory(visible);
+          state.slides=visible.filter(x=>!x.trashed);
+          renderSlideEditor();
+          stopQueue=Cast.watchDue(visible,project);
+        }
+        project();
       }, err => {
         console.error("Slides listener error:", err);
         showToast(`Sync error (${err.code || "error"}).`, "err");
       });
+      slidesUnsub=()=>{stopSlides();stopQueue()};
     }
 
-    async function persistSlideOrder(orderedSlides) {
+    async function persistSlideOrder(orderedSlides, prevOrderById) {
       const roomCode = state.selectedRoom;
-      if (!db || !state.uid || !roomCode) return;
+      if (!db || !state.uid || !roomCode) return true;
+      const changed = orderedSlides.map((s, i) => ({ s, i })).filter(({ s, i }) => prevOrderById.get(s.id) !== i);
+      if (!changed.length) return true;
       try {
-        const batch = writeBatch(db);
-        orderedSlides.forEach((s, i) => {
-          const ref = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos", s.id);
-          batch.update(ref, {
-            order: i,
-            uid: state.uid
-          });
-        });
-        await batch.commit();
+        for (let offset = 0; offset < changed.length; offset += 500) {
+          const batch = writeBatch(db);
+          for (const { s, i } of changed.slice(offset, offset + 500)) {
+            const ref = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos", s.id);
+            batch.update(ref, { order: i, uid: state.uid });
+          }
+          await batch.commit();
+        }
         showToast("Slide order saved.", "ok");
+        return true;
       } catch (err) {
         console.error("Reorder error:", err);
-        showToast(`Could not save order (${err.code || "error"}).`, "err");
+        showToast(`Order may have saved partially (${err.code || "error"}). Reloading saved order.`, "err");
+        return false;
       }
     }
 
     async function moveSlide(fromIdx, toIdx) {
       if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= state.slides.length || toIdx >= state.slides.length) return;
+      const room = state.selectedRoom;
+      const prevSlides = [...state.slides];
+      const prevOrderById = new Map(prevSlides.map(s => [s.id, s.order]));
       const reordered = [...state.slides];
       const [moved] = reordered.splice(fromIdx, 1);
       reordered.splice(toIdx, 0, moved);
       reordered.forEach((s, i) => { s.order = i; });
       state.slides = reordered;
       renderSlideEditor();
-      await persistSlideOrder(reordered);
+      const ok = await persistSlideOrder(reordered, prevOrderById);
+      if (!ok) {
+        if(room === state.selectedRoom && isMasterUnlocked()){
+          // Earlier batches may already have committed. Let the listener
+          // rebuild the order from Firestore instead of restoring stale rows.
+          subscribeToRoomSlides(room);
+        }
+      }
     }
 
     async function updateSlideCaption(slide, newCaption) {
@@ -2453,22 +2535,54 @@ const SHOUTOUT_THEMES = {
     function renderSlideEditor() {
       const list = $("slideEditorList");
       $("slideCount").textContent = String(state.slides.length);
-      list.innerHTML = "";
+
+      const preservedRows = new Map();
+      const openDetails = new Map();
+      list.querySelectorAll(".slide-row[data-slide-id]").forEach(existing => {
+        const id = existing.dataset.slideId;
+        if (existing.dataset.dirty === "1") preservedRows.set(id, existing);
+        const openIdx = [];
+        existing.querySelectorAll("details").forEach((d, i) => { if (d.open) openIdx.push(i); });
+        if (openIdx.length) openDetails.set(id, openIdx);
+      });
+
+      list.replaceChildren();
 
       if (state.slides.length === 0) {
-        list.innerHTML = `<div class="helper-text" style="text-align:center; padding:24px 8px;">No slides in <strong>${state.selectedRoom}</strong> yet. Upload an image above, or send slides from WaltonCast Studio.</div>`;
+        const empty = document.createElement("div");
+        empty.className = "helper-text";
+        empty.style.cssText = "text-align:center; padding:24px 8px;";
+        empty.append("No slides in ");
+        const strong = document.createElement("strong");
+        strong.textContent = state.selectedRoom;
+        empty.append(strong, " yet. Upload an image above, or send slides from WaltonCast Studio.");
+        list.append(empty);
         return;
       }
 
       state.slides.forEach((slide, idx) => {
+        const kept = preservedRows.get(slide.id);
+        if (kept) {
+          kept.dataset.idx = String(idx);
+          const btns = kept.querySelectorAll(".slide-controls .icon-btn");
+          if (btns[0]) btns[0].disabled = idx === 0;
+          if (btns[1]) btns[1].disabled = idx === state.slides.length - 1;
+          list.append(kept);
+          return;
+        }
+
         const row = document.createElement("div");
         row.className = "slide-row";
         row.draggable = true;
         row.dataset.idx = String(idx);
+        row.dataset.slideId = slide.id;
+        row.addEventListener("input", () => { row.dataset.dirty = "1"; });
+        row.addEventListener("change", () => { row.dataset.dirty = "1"; });
 
         const handle = document.createElement("span");
         handle.className = "drag-handle";
         handle.textContent = "⋮⋮";
+        handle.setAttribute("aria-hidden", "true");
         handle.title = "Drag to reorder";
 
         // Desktop HTML5 drag-and-drop
@@ -2528,13 +2642,17 @@ const SHOUTOUT_THEMES = {
         capInput.className = "slide-caption-input";
         capInput.value = slide.caption || "";
         capInput.placeholder = "Slide caption…";
+        capInput.setAttribute("aria-label", `Caption for slide #${idx + 1}`);
 
         const saveCapBtn = document.createElement("button");
         saveCapBtn.type = "button";
         saveCapBtn.className = "btn-primary";
         saveCapBtn.textContent = "Save";
         saveCapBtn.style.padding = "7px 11px";
-        saveCapBtn.addEventListener("click", () => updateSlideCaption(slide, capInput.value));
+        saveCapBtn.addEventListener("click", async () => {
+          delete row.dataset.dirty;
+          await updateSlideCaption(slide, capInput.value);
+        });
 
         capRow.append(capInput, saveCapBtn);
 
@@ -2545,13 +2663,14 @@ const SHOUTOUT_THEMES = {
         typeBadge.textContent = "Image";
 
         const tsStr = slide.timestamp
-          ? new Date(slide.timestamp).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+          ? new Date(slide.replacedAt||slide.timestamp).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
           : "";
         const infoText = document.createElement("span");
         infoText.textContent = `#${idx + 1} · ${slide.fileName || slide.id}${tsStr ? ` · Updated ${tsStr}` : ""}`;
 
         meta.append(typeBadge, infoText);
         fields.append(capRow, meta, scheduleEditor(slide), publishing(slide));
+        if(slide.replacement)fields.append(queuedControls(slide));
 
         // Action Buttons (Move Up, Move Down, Replace Media, Delete)
         const controls = document.createElement("div");
@@ -2562,6 +2681,7 @@ const SHOUTOUT_THEMES = {
         upBtn.className = "icon-btn";
         upBtn.textContent = "▲";
         upBtn.title = "Move up";
+        upBtn.setAttribute("aria-label", `Move slide #${idx + 1} up`);
         upBtn.disabled = idx === 0;
         upBtn.addEventListener("click", () => moveSlide(idx, idx - 1));
 
@@ -2570,6 +2690,7 @@ const SHOUTOUT_THEMES = {
         downBtn.className = "icon-btn";
         downBtn.textContent = "▼";
         downBtn.title = "Move down";
+        downBtn.setAttribute("aria-label", `Move slide #${idx + 1} down`);
         downBtn.disabled = idx === state.slides.length - 1;
         downBtn.addEventListener("click", () => moveSlide(idx, idx + 1));
 
@@ -2578,6 +2699,7 @@ const SHOUTOUT_THEMES = {
         replaceBtn.textContent = "Replace";
         replaceBtn.title = "Replace image file in place";
         replaceBtn.addEventListener("click", () => {
+          if(slide.replacement)return showToast("Cancel the queued replacement first.","err");
           state.replacingSlide = slide;
           $("replaceFileInput").click();
         });
@@ -2590,6 +2712,11 @@ const SHOUTOUT_THEMES = {
 
         controls.append(upBtn, downBtn, replaceBtn, delBtn);
         row.append(handle, thumb, fields, controls);
+        const openIdx = openDetails.get(slide.id);
+        if (openIdx) {
+          const allDetails = row.querySelectorAll("details");
+          openIdx.forEach(i => { if (allDetails[i]) allDetails[i].open = true; });
+        }
         list.append(row);
       });
     }
@@ -2684,16 +2811,21 @@ const SHOUTOUT_THEMES = {
       for(const id of controls)$(id).disabled=true;
       pendingImages.forEach(x=>x.card.disabled=true);
       $("uploadProgressWrap").hidden = false;
+      const baseOrder = state.slides.length;
       try {
 
         for (let i = 0; i < files.length; i++) {
+          if (!isMasterUnlocked()) {
+            showToast("Control Center locked. Remaining uploads stopped.", "err");
+            break;
+          }
           const file = files[i];
-          if (!file.type.startsWith("image/")) {
-            showToast(`Skipped "${file.name}" (images only).`, "err");
+          if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+            showToast(`Skipped "${file.name}" (JPG, PNG, WebP or GIF only).`, "err");
             continue;
           }
-          if (file.size >= MAX_IMAGE_BYTES) {
-            showToast(`Skipped "${file.name}" (image exceeds 15 MB).`, "err");
+          if (file.size === 0 || file.size >= MAX_IMAGE_BYTES) {
+            showToast(`Skipped "${file.name}" (image must be between 1 B and 15 MB).`, "err");
             continue;
           }
   
@@ -2704,6 +2836,7 @@ const SHOUTOUT_THEMES = {
           $("uploadStatusText").textContent = `Uploading ${i + 1}/${files.length}: ${file.name}…`;
           $("uploadProgressBar").style.width = "0%";
   
+          let uploadedBlob = false;
           try {
             await new Promise((resolve, reject) => {
               const task = uploadBytesResumable(sRef, file, {
@@ -2723,6 +2856,7 @@ const SHOUTOUT_THEMES = {
                 resolve
               );
             });
+            uploadedBlob = true;
   
             const url = await getDownloadURL(sRef);
   
@@ -2730,6 +2864,7 @@ const SHOUTOUT_THEMES = {
               const docRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos", replaceTarget.id);
               await revise(docRef, {
                 url,
+                replacedAt:0,
                 storagePath,
                 fileName: file.name,
                 uid: state.uid,
@@ -2745,7 +2880,7 @@ const SHOUTOUT_THEMES = {
                 fileName: file.name,
                 uid: state.uid,
                 source: "master-admin",
-                order: state.slides.length + i,
+                order: baseOrder + i,
                 timestamp: Date.now(),
                 ...plans[i],
                 createdAt: serverTimestamp()
@@ -2753,6 +2888,7 @@ const SHOUTOUT_THEMES = {
             }
             uploaded.add(i);
           } catch (err) {
+            if (uploadedBlob) deleteObject(sRef).catch(() => {});
             console.error("Media upload error:", err);
             showToast(`Upload failed (${err.code || "error"}).`, "err");
           }
@@ -2787,16 +2923,18 @@ const SHOUTOUT_THEMES = {
       const roomCode = state.selectedRoom;
       if (!roomCode || state.slides.length === 0) return;
       try {
-        const batch = writeBatch(db);
         const now = Date.now();
-        state.slides.forEach((s, i) => {
-          const ref = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos", s.id);
-          batch.update(ref, {
-            timestamp: now + i,
-            uid: state.uid
+        for (let offset = 0; offset < state.slides.length; offset += 500) {
+          const batch = writeBatch(db);
+          state.slides.slice(offset, offset + 500).forEach((s, i) => {
+            const ref = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos", s.id);
+            batch.update(ref, {
+              timestamp: now + offset + i,
+              uid: state.uid
+            });
           });
-        });
-        await batch.commit();
+          await batch.commit();
+        }
         showToast("Triggered live reload on connected displays!", "ok");
       } catch (err) {
         console.error(err);
@@ -2828,8 +2966,7 @@ const SHOUTOUT_THEMES = {
         sessionStart.finish();
 
         if (isMasterUnlocked()) {
-          await refreshRoomListFromServer();
-          await selectRoom(state.selectedRoom || DEFAULT_ROOM);
+          await refreshRoomListFromServer(state.selectedRoom || DEFAULT_ROOM, true);
         }
       } catch (err) {
         sessionStart.problem();
@@ -2875,8 +3012,7 @@ const SHOUTOUT_THEMES = {
           $("masterPassInput").value = "";
           $("masterConfirmInput").value = "";
           updateGateUI();
-          await refreshRoomListFromServer();
-          await selectRoom(state.selectedRoom || DEFAULT_ROOM);
+          await refreshRoomListFromServer(state.selectedRoom || DEFAULT_ROOM, true);
           showToast(wasInit ? "Control Center unlocked!" : "Master Admin password created!", "ok");
         } catch (err) {
           console.error(err);
@@ -2888,13 +3024,18 @@ const SHOUTOUT_THEMES = {
       });
 
       $("lockMasterBtn").addEventListener("click", async () => {
-        state.masterUnlocked = false;
-        updateGateUI();
+        const btn = $("lockMasterBtn");
+        if (btn.disabled) return;
+        btn.disabled = true;
         try {
           await httpsCallable(functions, "lockMasterAdmin")({});
         } catch {
+          btn.disabled = false;
           return showToast("Server sign-out failed. Reconnect and try again.", "err");
         }
+        state.masterUnlocked = false;
+        updateGateUI();
+        btn.disabled = false;
         showToast("Control Center locked.");
       });
 
@@ -2940,6 +3081,9 @@ const SHOUTOUT_THEMES = {
       // Media Dropzone & Replace
       const dz = $("mediaDropzone");
       dz.addEventListener("click", () => $("mediaFileInput").click());
+      dz.addEventListener("keydown", e => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("mediaFileInput").click(); }
+      });
       $("mediaFileInput").addEventListener("change", e => stageImages(e.target.files));
       dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dragover"); });
       dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));

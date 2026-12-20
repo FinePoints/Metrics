@@ -1,13 +1,24 @@
-# WaltonCast v1.2.72
+# WaltonCast v1.2.77
 
-If the v1.2.70 account backend and rules are deployed, run `bash deploy-room-accounts.sh` in Cloud Shell before publishing the website. This updates only roomAccounts, manageAccounts and accountLogin. Use Node.js 22 or newer. No new rules, migration, email service, trigger or scheduled job is required. The steps below cover upgrades from an older backend. Studio uses the original static slide templates, generator IDs and positions. Existing room passwords, sessions, TV pairings and schedules carry forward.
+Deploy Firestore and Storage rules together from the repository root. Run `npx --yes firebase-tools@14.27.0 deploy --only firestore:rules,storage --project opdslide` in Cloud Shell. After the rules deploy succeeds, merge the website release and refresh Studio, Display, Control Center, and all kiosks. Verify v1.2.77 before queueing replacements. This upgrade uses the existing functions and scheduler.
 
-## Publish in this order
+Before rollout, check a representative room with older slides. The rules validate slide documents on writes, so legacy entries outside the schema may require normalization before they can be edited. Smoke-test a Studio send, a scheduled replacement, a room upload and a paired TV after publishing.
 
-1. In a Cloud Shell signed in to the Firebase project owner account, use Node.js 22. From the repository root or extracted backend folder run `bash deploy-waltoncast.sh --check` to install dependencies and run offline checks. For Firebase CLI authorization if needed use `npx --yes firebase-tools@14.27.0 login --no-localhost`.
+Studio creates one Firestore publication record per successful send, alongside the slide write. Failed sends attempt to remove their own unpublished image. Normal room and Master Admin delete permissions still apply to published media.
+
+### Scheduled replacements
+
+1. In Studio select a slide type that already exists in the connected room. Check **Schedule replacement**, choose a future time in the displayed time zone and send. Leave it unchecked for an immediate send.
+2. Check the upcoming time and image in Display or Control Center. Only one replacement can be queued for a slide. Confirm cancellation before sending a different version. The canceled image is retained in Version History. In rooms requiring review, approve the replacement separately. Late approval switches the image once the approval syncs.
+3. The slot retains its order, duration, description and playback schedule. Extend an earlier expiration first. The old image moves to Version History when the replacement takes effect. The last ten versions are recoverable.
+4. The kiosk clock selects the image. Keep device time synchronized. Offline switching requires the approved schedule and image to have been cached before disconnection. Offline TVs may miss later cancellations until they reconnect. The switch is computed on the device, with the previous version and queued data stored together until the next content edit. Uploads use Storage and Firestore as usual.
+
+## Full deployment for older installations
+
+1. In a Cloud Shell signed in to the Firebase project owner account, use Node.js 22. From the repository root  run `bash deploy-waltoncast.sh --check` to install dependencies and run offline checks. For Firebase CLI authorization if needed use `npx --yes firebase-tools@14.27.0 login --no-localhost`.
 2. Run `bash deploy-waltoncast.sh` for the Firebase project `opdslide`. This updates Firestore and Storage rules, callable functions and a Firestore activity trigger. It leaves Hosting, CORS and the existing 12-hour display cleanup job alone. Use this script for this release in place of the older auth-only script. The first Eventarc deployment can require service activation and time for IAM permissions to propagate.
    The script deploys the activity trigger separately after the account functions and rules. If only that step reports an Eventarc service agent error, wait a few minutes and retry from the same folder with `npx --yes firebase-tools@14.27.0 deploy --project opdslide --only functions:slideActivity`. If permission errors persist, check the Eventarc Service Agent role in Google Cloud IAM.
-3. Merge the web update on GitHub or publish the supplied website files alongside your existing images and assets. Keep the existing domain and path. Reload Studio, Control Center and each kiosk. **Check for v1.2.70 in Live Displays before enabling approval or recurring schedules. Older clients do not interpret those fields.** Offline kiosks may continue their last synchronized playlist until reconnected.
+3. Merge the web update on GitHub or publish the supplied website files alongside your existing images and assets. Keep the existing domain and path. Reload Studio, Control Center and each kiosk. Verify v1.2.77 in Live Displays. Offline kiosks may continue their last synchronized playlist until reconnected.
 4. Keep Firebase anonymous sign-in enabled. Leave email providers disabled. This release retires manager email links, temporary email assignments and email recovery. The app does not send mail. The deployment does not change Firebase provider settings.
 5. Test in a pilot room. A web rollback should first disable review and resolve pending slides on the current version. Do not roll back to functions without authenticator support while 2FA is enabled.
 
