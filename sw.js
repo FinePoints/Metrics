@@ -1,4 +1,4 @@
-const CACHE_NAME = "slide-metrics-v1.2.57";
+const CACHE_NAME = "slide-metrics-v1.2.77";
 const scope = self.registration.scope;
 
 const sdk = ["app","auth","storage","functions","firestore"].map(name =>
@@ -6,7 +6,12 @@ const sdk = ["app","auth","storage","functions","firestore"].map(name =>
 self.addEventListener("install", event => {
   event.waitUntil((async()=>{
     const cache=await caches.open(CACHE_NAME);
-    await cache.addAll([...sdk,new URL("operations.js",scope).href,new URL("operations.css",scope).href,new Request(new URL("display.html",scope),{cache:"reload"})]);
+    await cache.addAll([
+      ...sdk,
+      new Request(new URL("operations.js",scope),{cache:"reload"}),
+      new Request(new URL("operations.css",scope),{cache:"reload"}),
+      new Request(new URL("display.html",scope),{cache:"reload"})
+    ]);
     await cache.add(new Request(new URL("updates.js",scope),{cache:"reload"})).catch(()=>{});
     await self.skipWaiting();
   })());

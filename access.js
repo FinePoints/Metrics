@@ -1,6 +1,6 @@
-import {initializeApp} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-import {initializeAuth,inMemoryPersistence,browserSessionPersistence,browserLocalPersistence,
-  signInAnonymously,updateCurrentUser} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import {initializeApp,getApps} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import {initializeAuth,getAuth,inMemoryPersistence,browserSessionPersistence,browserLocalPersistence,
+  signInAnonymously,updateCurrentUser,signOut} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import {getFunctions,httpsCallable} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
 const config={apiKey:"AIzaSyBe-EAaMUmlruFWCiHQLQ3vND_NPOVwwdc",authDomain:"opdslide.firebaseapp.com",
@@ -15,20 +15,33 @@ const app=initializeApp(config,"account-check");
 const auth=initializeAuth(app,{persistence:inMemoryPersistence});
 const login=httpsCallable(getFunctions(app),"accountLogin");
 let required=false;
+for(const id of ["room","username"]){
+  $(id).addEventListener("input",()=>{
+    if(!required)return;
+    required=false;
+    $("send").textContent="Sign in";
+    $("error").textContent="";
+  });
+}
+function getDeviceAuth(name,persistence){
+  const existing=getApps().find(a=>a.name===name);
+  if(existing)return getAuth(existing);
+  return initializeAuth(initializeApp(config,name),{persistence});
+}
 $("send").disabled=false;
 $("login").onsubmit=async e=>{
   e.preventDefault();
   if($("send").disabled)return;
   const roomCode=$("room").value.trim().toUpperCase();
   const username=$("username").value.trim().toLowerCase();
-  const password=$("password").value.trim();
+  const password=$("password").value;
   const remember=$("remember").checked;
-  const newPassword=$("next").value.trim();
+  const newPassword=$("next").value;
   const error=$("error");
   error.textContent="";
   if(required||newPassword||$("repeat").value){
     $("change").open=true;
-    if(Array.from(newPassword).length<6||newPassword!==$("repeat").value.trim()||newPassword===password){
+    if(!newPassword.trim()||Array.from(newPassword).length<6||newPassword!==$("repeat").value||newPassword===password){
       error.textContent="Enter a different password of at least six characters and confirm it.";
       return;
     }
@@ -46,8 +59,8 @@ $("login").onsubmit=async e=>{
       return;
     }
     if(!data.ok)throw Error("Login failed.");
-    const device=initializeAuth(initializeApp(config,remember?"room-remember-v3":"room-tab-v3"),
-      {persistence:remember?browserLocalPersistence:browserSessionPersistence});
+    const device=getDeviceAuth(remember?"room-remember-v3":"room-tab-v3",
+      remember?browserLocalPersistence:browserSessionPersistence);
     await device.authStateReady();
     await updateCurrentUser(device,auth.currentUser);
     if(remember){
@@ -56,10 +69,14 @@ $("login").onsubmit=async e=>{
     }else{
       localStorage.removeItem("sm_slideshow_room");
       sessionStorage.setItem("sm_tab_room_v3",roomCode);
+      const remembered=getDeviceAuth("room-remember-v3",browserLocalPersistence);
+      await remembered.authStateReady();
+      if(remembered.currentUser)await signOut(remembered).catch(()=>{});
     }
     localStorage.setItem("sm_slideshow_remember",remember?"1":"0");
     localStorage.setItem("sm_room_login_v3",remember?"1":"0");
-    location.replace(display||!data.rights.includes("generate")?"display.html?room="+encodeURIComponent(roomCode):"index.html");
+    const rights=Array.isArray(data.rights)?data.rights:[];
+    location.replace(display||!rights.includes("generate")?"display.html?room="+encodeURIComponent(roomCode):"index.html");
   }catch(err){
     error.textContent=err.code?.startsWith("functions/")?err.message:"Could not sign in. Check your connection and browser storage.";
   }finally{$("send").disabled=false}

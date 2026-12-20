@@ -6,6 +6,77 @@ const Cast = (()=>{
     if (!start || !end || start===end) return false;
     return start<end ? value>=start && value<end : value>=start || value<end;
   }
+  // The slot timestamp doubles as the fallback sort key. Preserve it across
+  // switches and derive the same version offline and on the next edit.
+  function due(slide,now=Date.now()){
+    const q=slide?.replacement;
+    return !!(q && q.pending===false && Number.isFinite(q.at) && q.at<=now && q.url);
+  }
+  function archive(slide,saved){
+    const {history=[],id,updatedAt,replacement,...old}=slide;
+    return [{...old,saved},...history].slice(0,10);
+  }
+  function promotion(slide,now=Date.now()){
+    if(!due(slide,now))return {};
+    const {url,storagePath,caption,at}=slide.replacement;
+    return {url,storagePath,caption,replacedAt:at,replacement:null,history:archive(slide,at)};
+  }
+  function effective(slide,now=Date.now()){
+    return due(slide,now)?{...slide,...promotion(slide,now)}:slide;
+  }
+  function queueError(slide,at,now=Date.now()){
+    if(slide?.replacement&&!due(slide,now))return "Cancel the queued replacement in Display before sending another.";
+    if(at===0)return "";
+    if(!Number.isFinite(at)||at<=now)return "Choose a future replacement time.";
+    if(!slide?.url||slide.trashed)return "Send this slide type now or restore it before scheduling a replacement.";
+    if(slide.pending)return "Approve the current slide before scheduling its replacement.";
+    if(slide.ends&&slide.ends<=at)return "Extend the slide’s end time in Display first.";
+    if(slide.starts&&slide.starts>at)return "Choose a time after the slide’s scheduled start.";
+    return "";
+  }
+  function replacementPanel(slide,canEdit,canApprove,change){
+    const panel=document.createElement("div"),q=slide.replacement;
+    panel.className="next-slide";
+    const label=document.createElement("strong"),image=document.createElement("img");
+    label.textContent=(q.pending?"Replacement awaiting approval · ":"Replacement · ")+new Date(q.at).toLocaleString();
+    image.src=q.url;image.alt=q.caption||"Next slide";image.loading="lazy";
+    panel.append(label,image);
+    function action(name,approve){
+      const button=document.createElement("button");
+      button.type="button";button.textContent=name;
+      button.onclick=async()=>{
+        if(!confirm(name+" for "+(q.caption||slide.fileName)+"?"))return;
+        button.disabled=true;
+        try{await change(approve)}finally{button.disabled=false}
+      };
+      panel.append(button);
+    }
+    if(canApprove&&q.pending)action("Approve replacement",true);
+    if(canEdit)action("Cancel replacement",false);
+    return panel;
+  }
+  async function changeQueue(tx,ref,slide,uid,approve){
+    const data=(await tx.get(ref)).data(),q=data?.replacement;
+    if(!q||data.trashed||due(data)||q.url!==slide.replacement.url||q.at!==slide.replacement.at||
+       q.pending!==slide.replacement.pending||q.caption!==slide.replacement.caption)
+      throw Error("Replacement changed. Refresh and check the slide.");
+    if(approve)tx.update(ref,{uid,"replacement.pending":false});
+    else {
+      const version={...data,url:q.url,storagePath:q.storagePath,caption:q.caption};
+      tx.update(ref,{uid,replacement:null,history:archive(version,Date.now())});
+    }
+  }
+  function watchDue(slides,refresh){
+    const next=Math.min(...slides.filter(s=>!s.trashed&&due(s,Infinity)).map(s=>s.replacement.at));
+    let timer;
+    function wait(){
+      const left=next-Date.now();
+      if(left<=0)refresh();
+      else timer=setTimeout(wait,Math.min(left,86400000));
+    }
+    if(Number.isFinite(next))timer=setTimeout(wait,Math.max(0,Math.min(next-Date.now(),86400000)));
+    return ()=>clearTimeout(timer);
+  }
   function status(x,now=Date.now()) {
     if (x.trashed) return "Recycled";
     if (x.pending) return "Pending review";
@@ -109,6 +180,6 @@ const Cast = (()=>{
       line.append(btn);
     }
   }
-  return {status,options,duration,between,time,countdown,alerts,health,notifications};
+  return {due,archive,promotion,effective,queueError,replacementPanel,changeQueue,watchDue,status,options,duration,between,time,countdown,alerts,health,notifications};
 })();
 if(typeof module!=="undefined")module.exports=Cast;

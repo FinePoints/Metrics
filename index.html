@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="WaltonCast Studio">
 
   <link rel="manifest" href="site.webmanifest">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://cdnjs.cloudflare.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://*.firebasestorage.app; connect-src 'self' https://www.gstatic.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.cloudfunctions.net https://*.run.app https://firebasestorage.googleapis.com https://*.firebasestorage.app; font-src 'self' data:; object-src 'none'; base-uri 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://*.firebasestorage.app; connect-src 'self' https://www.gstatic.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.cloudfunctions.net https://*.run.app https://firebasestorage.googleapis.com https://*.firebasestorage.app; font-src 'self' data:; object-src 'none'; base-uri 'self';">
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
   <style>
@@ -236,7 +236,7 @@ details[open] summary::after { transform: rotate(180deg); }
 }
 .control-group input:focus,
 .control-group select:focus {
-  outline: none;
+  outline: 2px solid transparent;
   border-color: var(--walmart-blue);
   box-shadow: 0 0 0 2px rgba(0,113,206,.2);
 }
@@ -422,7 +422,7 @@ details[open] summary::after { transform: rotate(180deg); }
   width: 100%;
   resize: vertical;
 }
-.control-group textarea:focus { outline: none; border-color: var(--walmart-blue); box-shadow: 0 0 0 2px rgba(0,113,206,.2); }
+.control-group textarea:focus { outline: 2px solid transparent; border-color: var(--walmart-blue); box-shadow: 0 0 0 2px rgba(0,113,206,.2); }
 .controls-grid.fact-grid:not(.assoc-grid) { grid-template-columns: 1fr; }
 .secondary-btn {
   align-self: flex-start;
@@ -892,8 +892,9 @@ body:not(.kiosk-mode) #galleryDrawer .drawer-head h2{color:white}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child h3{color:var(--cast-heading)}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var(--cast-secondary);font-weight:450}
 </style>
-  <script defer src="updates.js?v=1.2.73" data-version="1.2.73"></script>
-  <link rel="stylesheet" href="operations.css?v=1.2.73">
+  <script defer src="updates.js?v=1.2.77" data-version="1.2.77"></script>
+  <script src="operations.js?v=1.2.77"></script>
+  <link rel="stylesheet" href="operations.css?v=1.2.77">
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -1002,12 +1003,20 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
         <div class="week-picker">
           <button id="calBtn" type="button" class="cal-btn" aria-label="Open FY calendar" aria-expanded="false">📅</button>
           <input type="text" id="weekInput" placeholder="e.g. 23" inputmode="numeric" style="width:120px">
-          <div id="calPopup" class="cal-popup" hidden></div>
+          <div id="calPopup" class="cal-popup" role="dialog" aria-label="FY Calendar" hidden></div>
         </div>
       </div>
       <div class="panel-row">
         <label for="fyDateInput">FY Date:</label>
         <input type="text" id="fyDateInput" placeholder="Auto-calculated" style="width:180px">
+      </div>
+      <div id="replaceOptions">
+        <label><input type="checkbox" id="replaceMode"> Schedule replacement</label>
+        <div id="replaceFields" hidden>
+          <label for="replaceTime">Replace on <span id="replaceZone"></span></label>
+          <input type="datetime-local" id="replaceTime">
+          <small>The current slide stays in its slot until the switch. Existing display schedules and approval requirements still apply.</small>
+        </div>
       </div>
       <div class="action-row">
         <button id="exportBtn" type="button" class="export-btn">Export as JPG</button>
@@ -1080,14 +1089,14 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
   </div>
 
   <div class="bottom-upload-container">
-    <input type="file" id="imageUpload" accept="image/*">
+    <input type="file" id="imageUpload" accept="image/jpeg,image/png,image/webp,image/gif" aria-label="Upload custom slide background image">
   </div>
 
   </main>
   <script>
 "use strict";
 
-const APP_VERSION = "1.2.73";
+const APP_VERSION = "1.2.77";
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
 );
@@ -1264,7 +1273,13 @@ function sanitizeNumber(raw) {
   return rest.length ? `${head}.${rest.join("")}` : val;
 }
 
-function parseValue(text) {
+function parseValue(text, type) {
+  if (type === "time") {
+    const [mStr = "0", sStr = ""] = String(text).split(".");
+    const mins = parseInt(mStr, 10) || 0;
+    const secs = sStr ? Math.min(59, parseInt(sStr.slice(0, 2).padEnd(2, "0"), 10) || 0) : 0;
+    return mins + secs / 60;
+  }
   const m = /\d+(\.\d+)?/.exec(text);
   return m ? parseFloat(m[0]) : 0;
 }
@@ -1279,8 +1294,9 @@ function formatValue(type, text) {
       return isNaN(num) ? `$${text}` : `$${num.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
     }
     case "time": {
-      const [mins = "0", secs = "00"] = text.split(".");
-      return `${mins || "0"} Min ${secs.padEnd(2, "0")} Sec`;
+      const [mins = "0", rawSecs = "00"] = text.split(".");
+      const secs = Math.min(59, parseInt(rawSecs.slice(0, 2).padEnd(2, "0"), 10) || 0);
+      return `${mins || "0"} Min ${String(secs).padStart(2, "0")} Sec`;
     }
     default: {
       const num = parseFloat(text);
@@ -1308,10 +1324,10 @@ function blobToDataUrl(blob) {
 
 /** Loads an image as a data URL when served over HTTP(S) so html2canvas never taints the canvas. */
 const choices=new Map(),jobs=new WeakMap();
-let catalog=[],libraryActive=false;
+let catalog=[],libraryActive=false,libraryUnsub=null;
 function libraryRows(view){
-  return catalog.flatMap(theme=>Object.entries(theme.images).filter(([,item])=>item.ready&&item.type===view)
-    .map(([id,item])=>({key:theme.id+"/"+id,name:item.name,theme:theme.name,banner:item.banner})));
+  return catalog.flatMap(theme=>Object.entries(theme.images||{}).filter(([,item])=>item&&item.ready&&item.type===view)
+    .map(([id,item])=>({key:theme.id+"/"+id,name:item.name||id,theme:theme.name||theme.id,banner:item.banner})));
 }
 const localFiles=new Map();
 const legacyNames={none:"Legacy",harvest:"Harvest · Legacy",christmas:"Christmas · Legacy"};
@@ -1375,14 +1391,20 @@ $("globalBackground").onchange=()=>{
   if(choices.has(view))chooseBackground(path);
   else if(!localFiles.has(view))pickLegacy(view,legacyKey(view),path);
 };
+function stopLibrary(){
+  libraryUnsub?.();
+  libraryUnsub=null;
+  libraryActive=false;
+}
 async function browseLibrary(){
   if(libraryActive)return;
   libraryActive=true;
   $("browseLibrary").disabled=true;
   try{
     const {db,fsMod}=await getFirebaseClients();
-    fsMod.onSnapshot(fsMod.collection(db,"artifacts",SLIDESHOW_APP_ID,"public","data","backgroundThemes"),snap=>{
-      catalog=snap.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>a.name.localeCompare(b.name));
+    libraryUnsub?.();
+    libraryUnsub=fsMod.onSnapshot(fsMod.collection(db,"artifacts",SLIDESHOW_APP_ID,"public","data","backgroundThemes"),snap=>{
+      catalog=snap.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.name||"").localeCompare(b.name||""));
       $("browseLibrary").hidden=true;
       for(const [type,key] of choices){
         if(!libraryRows(type).some(r=>r.key===key)){
@@ -1394,7 +1416,7 @@ async function browseLibrary(){
   }catch{libraryUnavailable()}
 }
 function libraryUnavailable(){
-  libraryActive=false;
+  stopLibrary();
   $("browseLibrary").hidden=false;$("browseLibrary").disabled=false;
   // Legacy choices remain usable offline.
 }
@@ -1484,6 +1506,7 @@ $("browseLibrary").onclick=browseLibrary;
 
 
 async function loadImage(img, src, fallback = PLACEHOLDER_IMG) {
+  cancelDownload(img);
   const job={};jobs.set(img,job);
   try{
   img.onerror = () => {
@@ -1532,14 +1555,16 @@ function currentView() { return $("viewSelect").value; }
 
 /* ---------------- Controls (built with DOM APIs, no inline handlers) ---------------- */
 
+let fieldSeq = 0;
 function createField({ label, type = "text", value = "", numeric = false, readOnly = false, id, onInput }) {
   const group = document.createElement("div");
   group.className = "control-group";
 
+  const fieldId = id || `field-${++fieldSeq}`;
   const input = document.createElement("input");
   input.type = "text";
   if (numeric) input.inputMode = "decimal";
-  if (id) input.id = id;
+  input.id = fieldId;
   input.value = value;
   input.readOnly = readOnly;
   input.addEventListener("input", () => {
@@ -1559,6 +1584,7 @@ function createField({ label, type = "text", value = "", numeric = false, readOn
   }
 
   const lab = document.createElement("label");
+  lab.htmlFor = fieldId;
   lab.textContent = label;
   group.append(lab, control);
   return group;
@@ -1601,11 +1627,13 @@ function initControls() {
       stack.className = "stack";
       const name = document.createElement("input");
       name.type = "text";
-      name.placeholder = "Associates Name";
+      name.placeholder = "Associate's Name";
+      name.setAttribute("aria-label", `${g.title} #${i + 1} name`);
       const val = document.createElement("input");
       val.type = "text";
       val.inputMode = "decimal";
       val.placeholder = g.valueLabel;
+      val.setAttribute("aria-label", `${g.title} #${i + 1} ${g.valueLabel}`);
 
       name.addEventListener("input", () => {
         state.dirty = true;
@@ -1615,9 +1643,8 @@ function initControls() {
       val.addEventListener("input", () => {
         state.dirty = true;
         const clean = sanitizeNumber(val.value);
-        const formatted = clean === "" ? "" : formatValue("number", clean);
-        val.value = formatted;
-        item.value = formatted;
+        val.value = clean;
+        item.value = clean;
         renderAssoc();
       });
       stack.append(name, val);
@@ -1692,6 +1719,7 @@ function initShoutoutsControls() {
     dateInput.type = "text";
     dateInput.id = `shoutout-date-${i}`;
     dateInput.placeholder = "M/D";
+    dateInput.setAttribute("aria-label", `Bubble ${i + 1} (${slot.day}) date`);
     dateInput.value = item.date;
     dateInput.addEventListener("input", () => {
       state.dirty = true;
@@ -1770,8 +1798,8 @@ function renderFulfillment() {
     const goalRaw = state.goals[i];
 
     // Performance side: stay neutral (no color) until a value is entered.
-    const value = parseValue(raw);
-    const color = raw === "" ? "#e2e2e2" : getColor(value, parseValue(goalRaw), m.type);
+    const value = parseValue(raw, m.type);
+    const color = raw === "" ? "#e2e2e2" : getColor(value, parseValue(goalRaw, m.type), m.type);
     const fill = raw === "" ? 0 : Math.min(Math.max(value, 0), 100);
     const lCell = document.createElement("div");
     lCell.className = "graph-cell";
@@ -1825,25 +1853,26 @@ function renderTitle() {
   fitTitleSlide();
 }
 
+function fitBinary(el, min, max, fits) {
+  el.style.fontSize = `${max}em`;
+  if (fits()) return;
+  let lo = min, hi = max;
+  for (let i = 0; i < 8; i++) {
+    const mid = (lo + hi) / 2;
+    el.style.fontSize = `${mid.toFixed(3)}em`;
+    if (fits()) lo = mid;
+    else hi = mid;
+  }
+  el.style.fontSize = `${lo.toFixed(2)}em`;
+}
+
 /** Shrinks the banner text / fact text until they fit their boxes. */
 function fitTitleSlide() {
   if ($("titleContainer").hidden) return;
-
   const span = $("titleBannerText"), banner = $("titleBanner");
-  let size = 3.7;
-  span.style.fontSize = `${size}em`;
-  while (span.offsetWidth > banner.clientWidth * 0.92 && size > 1.2) {
-    size -= 0.05;
-    span.style.fontSize = `${size}em`;
-  }
-
+  fitBinary(span, 1.2, 3.7, () => span.offsetWidth <= banner.clientWidth * 0.92);
   const txt = $("factText");
-  size = 2.3;
-  txt.style.fontSize = `${size}em`;
-  while (txt.scrollHeight > txt.clientHeight + 1 && size > 1) {
-    size -= 0.05;
-    txt.style.fontSize = `${size}em`;
-  }
+  fitBinary(txt, 1.0, 2.3, () => txt.scrollHeight <= txt.clientHeight + 1);
 }
 
 function renderAssoc() {
@@ -1904,22 +1933,12 @@ function fitShoutouts() {
 
   container.querySelectorAll(".shoutout-text").forEach(el => {
     if (!el.textContent.trim()) return;
-    let size = 1.95;
-    el.style.fontSize = `${size}em`;
-    while ((el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && size > 0.55) {
-      size = +(size - 0.04).toFixed(2);
-      el.style.fontSize = `${size}em`;
-    }
+    fitBinary(el, 0.55, 1.95, () => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1);
   });
 
   container.querySelectorAll(".shoutout-badge").forEach(el => {
     if (!el.textContent.trim()) return;
-    let size = 2.05;
-    el.style.fontSize = `${size}em`;
-    while (el.scrollWidth > el.clientWidth && size > 1.35) {
-      size = +(size - 0.05).toFixed(2);
-      el.style.fontSize = `${size}em`;
-    }
+    fitBinary(el, 1.35, 2.05, () => el.scrollWidth <= el.clientWidth);
   });
 }
 
@@ -1936,9 +1955,8 @@ function fyStartDate(startYear) {
 /** Calendar year in which the fiscal year containing `today` started. */
 function currentFYStartYear(today = new Date()) {
   const y = today.getFullYear();
-  if (today.getMonth() === 0) return y - 1;
-  // Early Feb days can still belong to the prior FY if week 1 hasn't begun yet.
-  return today < fyStartDate(y) ? y - 1 : y;
+  const midnight = new Date(y, today.getMonth(), today.getDate());
+  return midnight < fyStartDate(y) ? y - 1 : y;
 }
 
 const fyCodeFor = startYear => `FY${String((startYear + 1) % 100).padStart(2, "0")}`;
@@ -2230,11 +2248,6 @@ async function renderSlideCanvas(view) {
         }
       }
     });
-    const ctx = canvas.getContext("2d");
-    if (ctx) {
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
-    }
     return canvas;
   } finally {
     // Always restore layout, even if html2canvas throws.
@@ -2372,7 +2385,7 @@ async function loadRoomModules(){
     import(`https://www.gstatic.com/firebasejs/${ver}/firebase-firestore.js`),
     import(`https://www.gstatic.com/firebasejs/${ver}/firebase-storage.js`),
     import(`https://www.gstatic.com/firebasejs/${ver}/firebase-functions.js`)
-  ]));
+  ]).catch(err => { modulesReady = null; throw err; }));
 }
 async function getFirebaseClients(){
   await loadRoomModules();
@@ -2473,7 +2486,7 @@ function connectionState(next,room="",expiresAt=0){
 }
 function stopSessionWatch(){
   watchId++;
-
+  stopLibrary();
   roomSessionUnsub?.();
   roomSessionUnsub=null;
 }
@@ -2751,13 +2764,14 @@ function renderLastPushInfo(view = currentView()) {
   const room = getActiveRoomCode();
   const map = loadLastPushMap(room);
   const info = map[view];
-  el.textContent = info?.timestamp ? "Last updated " + formatPushTimestamp(info.timestamp) : "Not sent yet";
+  const hasPendingQueue = info?.queued && info.queued > Date.now();
+  el.textContent = hasPendingQueue ? "Replacement requested for "+formatPushTimestamp(info.queued)+" · Check Display for status" : info?.timestamp ? "Last updated " + formatPushTimestamp(info.timestamp) : "Not sent yet";
   el.hidden = false;
 }
 
-function saveLastPushInfo(view, timestamp, label = "", room = getActiveRoomCode()) {
+function saveLastPushInfo(view, timestamp, label = "", room = getActiveRoomCode(), queued=0) {
   const map = loadLastPushMap(room);
-  map[view] = { timestamp, label };
+  map[view] = { timestamp, label, queued };
   try {
     localStorage.setItem(`${SLIDESHOW_STORAGE_KEYS.lastPush}_${room}`, JSON.stringify(map));
   } catch {}
@@ -2777,10 +2791,10 @@ async function syncLastPushFromFirestore() {
         const ref = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "rooms", room, "photos", cfg.docId);
         const snap = await fsMod.getDoc(ref);
         if (snap.exists()) {
-          const data = snap.data();
-          const ts = Number(data && data.timestamp) || 0;
+          const data = Cast.effective(snap.data());
+          const ts = Number(data.replacedAt||data.timestamp) || 0;
           if (ts > 0) {
-            map[view] = { timestamp: ts, label: data.caption || data.fileName || "" };
+            map[view] = { timestamp: ts, queued:data.replacement?.at||0, label: data.caption || data.fileName || "" };
           } else {
             delete map[view];
           }
@@ -2795,7 +2809,7 @@ async function syncLastPushFromFirestore() {
     // Preserve a successful send that finished while the initial reads were pending.
     const latest = loadLastPushMap(room);
     for(const [view,info] of Object.entries(latest)){
-      if(info?.timestamp && info.timestamp!==initial[view]?.timestamp)map[view]=info;
+      if(info && (info.timestamp!==initial[view]?.timestamp||info.queued!==initial[view]?.queued))map[view]=info;
     }
     try {
       localStorage.setItem(`${SLIDESHOW_STORAGE_KEYS.lastPush}_${room}`, JSON.stringify(map));
@@ -2831,7 +2845,22 @@ function canvasToJpegBlob(canvas, quality = EXPORT_JPEG_QUALITY) {
   });
 }
 
+function updateSendMode(){
+  const enabled=$("replaceMode").checked;
+  $("replaceFields").hidden=!enabled;
+  $("replaceZone").textContent="("+Intl.DateTimeFormat().resolvedOptions().timeZone+")";
+  $("sendSlideBtn").textContent=enabled?"Schedule replacement":"Send to Slideshow";
+}
+$("replaceMode").onchange=updateSendMode;
+$("viewSelect").addEventListener("change",()=>{
+  $("replaceMode").checked=false;
+  $("replaceTime").value="";
+  updateSendMode();
+});
+
 async function sendToSlideshow() {
+  const replaceAt=$("replaceMode").checked?Date.parse($("replaceTime").value):0;
+  if($("replaceMode").checked&&!(replaceAt>Date.now()))return showToast("Choose a future replacement time.");
   const view = currentView();
   const validationErr = validateExport(view);
   if (validationErr) return showToast(validationErr);
@@ -2847,7 +2876,7 @@ async function sendToSlideshow() {
 
   const btn = $("sendSlideBtn");
   const exportBtn = $("exportBtn");
-  const origLabel = btn.textContent;
+  $("replaceMode").disabled=$("replaceTime").disabled=$("viewSelect").disabled=true;
   $("disconnectSlideshowBtn").disabled=true;
   btn.disabled = true;
   exportBtn.disabled = true;
@@ -2872,7 +2901,19 @@ async function sendToSlideshow() {
     setSlideshowStatus(`Uploading to Room ${room}...`);
 
     const exportMeta = SLIDE_EXPORT_MAP[view] || { docId: `slide_${view}`, fileName: `${VIEWS[view].file}.jpg` };
-    const storagePath = `artifacts/${SLIDESHOW_APP_ID}/public/rooms/${room}/${crypto.randomUUID()}_${exportMeta.fileName}`;
+    const photoDocRef = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "rooms", room, "photos", exportMeta.docId);
+    const checked=(await fsMod.getDocFromServer(photoDocRef)).data();
+    function validateSlot(data){
+      if(!replaceAt && data?.trashed)
+        throw Object.assign(new Error("This slide is in the Recycle Bin. Restore or permanently delete it in Display first."),{schedule:true});
+      const problem=Cast.queueError(data,replaceAt);
+      if(problem)throw Object.assign(new Error(problem),{schedule:true});
+    }
+    validateSlot(checked);
+    const caption=buildSlideCaption(view);
+    const fileId = `${crypto.randomUUID()}_${exportMeta.fileName}`;
+    const storagePath = `artifacts/${SLIDESHOW_APP_ID}/public/rooms/${room}/${fileId}`;
+    const publicationRef = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "rooms", room, "studioUploads", fileId);
     const storageRef = stMod.ref(storage, storagePath);
 
     await stMod.uploadBytes(storageRef, blob, {
@@ -2881,48 +2922,63 @@ async function sendToSlideshow() {
       customMetadata: {
         uid,
         source: "slide-metrics",
+        stagedStudio: "1",
         slideType: view
       }
     });
 
-    const downloadUrl = await stMod.getDownloadURL(storageRef);
-    const caption = buildSlideCaption(view);
-
-    const photoDocRef = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "rooms", room, "photos", exportMeta.docId);
     const nowTs = Date.now();
     let awaitingReview=false;
-    await fsMod.runTransaction(db, async tx=>{
-      const snapshot=await tx.get(photoDocRef);
-      const {history=[],updatedAt,...previous}=snapshot.data()||{};
-      const versions=snapshot.exists()?[{...previous,saved:Date.now()},...history].slice(0,10):[];
-      awaitingReview=!!(st.data.review||previous.pending);
-      tx.set(photoDocRef, {
-      pending:awaitingReview,
-      history:versions,
-      trashed:0,
-      url: downloadUrl,
-      storagePath,
-      fileName: exportMeta.fileName,
-      caption,
-      uid,
-      source: "slide-metrics",
-      slideType: view,
-      timestamp: nowTs,
-      updatedAt: fsMod.serverTimestamp()
-    }, { merge: true });
-    });
-
+    try {
+      const downloadUrl = await stMod.getDownloadURL(storageRef);
+      await fsMod.runTransaction(db, async tx=>{
+        const raw=(await tx.get(photoDocRef)).data();
+        validateSlot(raw);
+        if(raw?.url!==checked?.url||raw?.replacement?.url!==checked?.replacement?.url)
+          throw Object.assign(Error("Slide changed during upload. Check Display and try again."),{schedule:true});
+        const current=Cast.effective(raw);
+        awaitingReview=!!(st.data.review||current?.pending);
+        if(replaceAt){
+          tx.update(photoDocRef,{...Cast.promotion(raw),uid,
+            replacement:{at:replaceAt,url:downloadUrl,storagePath,caption,pending:awaitingReview}});
+        }else{
+          tx.set(photoDocRef,{
+            pending:awaitingReview,history:current?Cast.archive(current,nowTs):[],
+            replacement:null,replacedAt:0,trashed:0,url:downloadUrl,storagePath,
+            fileName:exportMeta.fileName,caption,uid,source:"slide-metrics",slideType:view,
+            timestamp:nowTs,updatedAt:fsMod.serverTimestamp()
+          },{merge:true});
+        }
+        tx.set(publicationRef,{uid,photoId:exportMeta.docId});
+      });
+    } catch (txErr) {
+      await stMod.deleteObject(storageRef).catch(cleanupError=>{
+        if(cleanupError.code!=="storage/object-not-found")
+          console.warn("Studio upload cleanup did not complete:",cleanupError.code);
+      });
+      throw txErr;
+    }
+    if(replaceAt){
+      $("replaceTime").value="";
+      $("replaceMode").checked=false;
+      updateSendMode();
+      saveLastPushInfo(view,checked.replacement?.at||checked.replacedAt||checked.timestamp,caption,room,replaceAt);
+      setSlideshowStatus("");
+      showToast(awaitingReview?"Replacement queued for approval.":"Replacement scheduled.","success");
+      return;
+    }
     if(room===getActiveRoomCode()&&!verifiedConnection.unlocked)watchSharedRoomSession(room);
 
     saveLastPushInfo(view, nowTs, caption, room);
     setSlideshowStatus("");
-    showToast(awaitingReview?"Sent for Master Admin approval.":`Updated ${exportMeta.fileName} on Slideshow!`, "success");
+    showToast(awaitingReview?"Sent for approval.":`Updated ${exportMeta.fileName} on Slideshow!`, "success");
   } catch (err) {
     console.error("Send to Slideshow error:", err);
     const code = (err && err.code) || "";
     const rawMsg = (err && err.message) || "";
     let msg = "Could not send slide. Check your connection and Firebase rules.";
-    if (code.includes("not-found") || rawMsg.includes("No Room Available")) {
+    if(err.schedule)msg=rawMsg;
+    else if (code.includes("not-found") || rawMsg.includes("No Room Available")) {
       msg = "No Room Available";
     } else if(rawMsg==="Session expired.") {
       msg = "Session expired. Sign in again.";
@@ -2938,7 +2994,8 @@ async function sendToSlideshow() {
     setSlideshowStatus(msg, "err");
     showToast(msg);
   } finally {
-    btn.textContent = origLabel;
+    $("replaceMode").disabled=$("replaceTime").disabled=$("viewSelect").disabled=false;
+    updateSendMode();
     btn.disabled = false;
     $("disconnectSlideshowBtn").disabled=false;
     exportBtn.disabled = false;
