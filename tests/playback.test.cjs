@@ -25,3 +25,38 @@ test("duration, quiet hours and countdown boundaries",()=>{
   assert.equal(Cast.countdown(90061000,0),"1d 01:01:01");
   assert.equal(Cast.countdown(1000,1000),"");
 });
+
+test("scheduled image changes in place with the same schedule and recoverable history",()=>{
+  const q={at:900,url:"new",storagePath:"new.jpg",caption:"Next",pending:false};
+  const slot={id:"slide_title",order:4,url:"old",caption:"Old",starts:10,ends:1100,timestamp:10,
+    seconds:27,history:Array(10).fill({url:"older"}),replacement:q};
+  assert.equal(Cast.effective(slot,899),slot);
+  const next=Cast.effective(slot,900);
+  assert.equal(next.url,"new");
+  for(const key of ["order","timestamp","seconds","id","starts","ends"])assert.equal(next[key],slot[key]);
+  assert.equal(next.history.length,10);
+  assert.equal(next.history[0].url,"old");
+  assert.equal(next.history[0].replacement,undefined);
+  assert.equal(Cast.effective(next,1200),next);
+  assert.equal(Cast.status(next,1100),"Expired");
+  assert.equal(Cast.effective({...slot,replacement:{...q,pending:true}},1000).url,"old");
+  assert.equal(Cast.effective(JSON.parse(JSON.stringify(slot)),901).url,"new");
+  assert(Cast.queueError(slot,1000,500));
+  assert(Cast.queueError(next,1101,950));
+  assert(Cast.queueError(undefined,1000,950));
+  assert(Cast.queueError({...next,trashed:500},1000,950));
+  assert.equal(Cast.queueError(next,1000,950),"");
+});
+
+test("cancel and approve require the same queued image",async()=>{
+  const slide={url:"old",replacement:{at:Date.now()+10000,pending:true,url:"queued",caption:"New",storagePath:"test"}};
+  let patch;
+  const tx={get:()=>({data:()=>slide}),update:(_,p)=>patch=p};
+  await assert.rejects(Cast.changeQueue(tx,1,{...slide,replacement:{...slide.replacement,url:"different"}},"admin",true));
+  await Cast.changeQueue(tx,1,slide,"admin",true);
+  assert.deepEqual(patch,{uid:"admin","replacement.pending":false});
+  await Cast.changeQueue(tx,1,slide,"editor",false);
+  assert.equal(patch.replacement,null);
+  assert.equal(patch.history[0].url,"queued");
+  assert.equal(slide.url,"old");
+});

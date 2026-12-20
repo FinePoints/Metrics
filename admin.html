@@ -759,9 +759,9 @@ body:not(.kiosk-mode) #galleryDrawer .drawer-head h2{color:white}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child h3{color:var(--cast-heading)}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var(--cast-secondary);font-weight:450}
 </style>
-  <script defer src="updates.js?v=1.2.73" data-version="1.2.73"></script>
-  <link rel="stylesheet" href="operations.css?v=1.2.73">
-  <script src="operations.js?v=1.2.73"></script>
+  <script defer src="updates.js?v=1.2.74" data-version="1.2.74"></script>
+  <link rel="stylesheet" href="operations.css?v=1.2.74">
+  <script src="operations.js?v=1.2.74"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -1160,7 +1160,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.73";
+    const APP_VERSION = "1.2.74";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -1681,14 +1681,16 @@ const SHOUTOUT_THEMES = {
       return runTransaction(db,async tx=>{
         const snapshot=await tx.get(ref);
         if(!snapshot.exists())throw new Error("Slide no longer exists.");
-        const {history=[],updatedAt,...old}=snapshot.data();
+        const promoted=Cast.promotion(snapshot.data());
+        const {history=[],updatedAt,replacement,...old}={...snapshot.data(),...promoted};
+        if(replacement&&patch.url)throw Error("Cancel the queued replacement first.");
         if(reviewed && (!old.pending || old.url!==reviewed.url || old.timestamp!==reviewed.timestamp ||
             updatedAt?.toMillis?.()!==reviewed.updatedAt?.toMillis?.() ||
             JSON.stringify([old.caption,old.description,old.starts,old.ends,old.countdown,old.seconds,old.days,old.from,old.to])!==
             JSON.stringify([reviewed.caption,reviewed.description,reviewed.starts,reviewed.ends,reviewed.countdown,reviewed.seconds,reviewed.days,reviewed.from,reviewed.to])))
           throw Error("Slide changed. Review the latest version first.");
         const versions=old.trashed||patch.trashed?history:[{...old,saved:Date.now()},...history].slice(0,10);
-        tx.update(ref,{...patch,uid,history:versions,updatedAt:serverTimestamp()});
+        tx.update(ref,{...promoted,...patch,uid,history:versions,updatedAt:serverTimestamp()});
       });
     }
     let monitors = [], screens = [], screenTimer;
@@ -2198,6 +2200,17 @@ const SHOUTOUT_THEMES = {
       return options;
     }
 
+    function queuedControls(slide){
+      const room=recoveryRoom();
+      return Cast.replacementPanel(slide,true,true,async approve=>{
+        if(room!==recoveryRoom())return;
+        const ref=doc(db,...roomPath(room),"photos",slide.id);
+        try{
+          await runTransaction(db,tx=>Cast.changeQueue(tx,ref,slide,state.uid,approve));
+          showToast(approve?"Replacement approved.":"Replacement canceled.","ok");
+        }catch(e){showToast(e.message,"err")}
+      });
+    }
     function scheduleEditor(slide){
       const box=document.createElement("details");
       const start=slide.starts||0,end=slide.ends||0;
@@ -2239,7 +2252,7 @@ const SHOUTOUT_THEMES = {
       const prefix = "artifacts/"+APP_ID+"/public/rooms/"+room+"/";
       const paths = new Set();
       let retained = false;
-      for (const item of [removed,...revisionsOf(removed)]) {
+      for (const item of [removed,removed.replacement,...revisionsOf(removed)].filter(Boolean)) {
         const path = item.storagePath;
         if (typeof path !== "string" || !path.startsWith(prefix) ||
             !/^[^/\\]+$/.test(path.slice(prefix.length)) || /(^|\/)\.{1,2}$/.test(path)) {
@@ -2252,7 +2265,7 @@ const SHOUTOUT_THEMES = {
       const remaining = await getDocsFromServer(collection(db,...roomPath(room),"photos"));
       remaining.forEach(snap=>{
         const slide = snap.data();
-        for (const item of [slide,...revisionsOf(slide)]) {
+        for (const item of [slide,slide.replacement,...revisionsOf(slide)].filter(Boolean)) {
           paths.delete(item.storagePath);
           let url = item.url || "";
           try { url = decodeURIComponent(url); } catch {}
@@ -2275,17 +2288,19 @@ const SHOUTOUT_THEMES = {
       try {
         const removed = await runTransaction(db,async tx=>{
           const snap = await tx.get(ref);
-          const data = snap.data();
+          const data = Cast.effective(snap.data());
           if (!snap.exists() || room !== recoveryRoom() || (data.trashed||0)!==(slide.trashed||0) ||
               data.url!==slide.url || data.timestamp!==slide.timestamp || (purge && !data.trashed)) {
             throw Error("Slide changed. Review the latest list and try again.");
           }
           if (purge) {
             tx.delete(ref);
-            return data;
+            return snap.data();
           }
           const patch = {trashed:0,uid:state.uid,timestamp:Date.now(),updatedAt:serverTimestamp()};
           if (index !== null) {
+            if(data.replacement)throw Error("Cancel the queued replacement before restoring a version.");
+            patch.replacement=null;patch.replacedAt=0;
             const history = revisionsOf(data);
             const selected = history[index];
             const expected = revisionsOf(slide)[index];
@@ -2369,7 +2384,8 @@ const SHOUTOUT_THEMES = {
         slidesUnsub = null;
       }
       const photosCol = collection(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos");
-      slidesUnsub = onSnapshot(photosCol, snap => {
+      let stopQueue=()=>{};
+      const stopSlides=onSnapshot(photosCol, snap => {
         if (roomCode !== state.selectedRoom) return;
         const items = [];
         snap.forEach(d => {
@@ -2384,13 +2400,21 @@ const SHOUTOUT_THEMES = {
           return (a.timestamp || 0) - (b.timestamp || 0);
         });
 
-        drawHistory(items);
-        state.slides = items.filter(x=>!x.trashed);
-        renderSlideEditor();
+        function project(){
+          stopQueue();
+          if(roomCode!==state.selectedRoom)return;
+          const now=Date.now(),visible=items.map(x=>Cast.effective(x,now));
+          drawHistory(visible);
+          state.slides=visible.filter(x=>!x.trashed);
+          renderSlideEditor();
+          stopQueue=Cast.watchDue(visible,project);
+        }
+        project();
       }, err => {
         console.error("Slides listener error:", err);
         showToast(`Sync error (${err.code || "error"}).`, "err");
       });
+      slidesUnsub=()=>{stopSlides();stopQueue()};
     }
 
     async function persistSlideOrder(orderedSlides) {
@@ -2545,13 +2569,14 @@ const SHOUTOUT_THEMES = {
         typeBadge.textContent = "Image";
 
         const tsStr = slide.timestamp
-          ? new Date(slide.timestamp).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+          ? new Date(slide.replacedAt||slide.timestamp).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
           : "";
         const infoText = document.createElement("span");
         infoText.textContent = `#${idx + 1} · ${slide.fileName || slide.id}${tsStr ? ` · Updated ${tsStr}` : ""}`;
 
         meta.append(typeBadge, infoText);
         fields.append(capRow, meta, scheduleEditor(slide), publishing(slide));
+        if(slide.replacement)fields.append(queuedControls(slide));
 
         // Action Buttons (Move Up, Move Down, Replace Media, Delete)
         const controls = document.createElement("div");
@@ -2578,6 +2603,7 @@ const SHOUTOUT_THEMES = {
         replaceBtn.textContent = "Replace";
         replaceBtn.title = "Replace image file in place";
         replaceBtn.addEventListener("click", () => {
+          if(slide.replacement)return showToast("Cancel the queued replacement first.","err");
           state.replacingSlide = slide;
           $("replaceFileInput").click();
         });
@@ -2730,6 +2756,7 @@ const SHOUTOUT_THEMES = {
               const docRef = doc(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos", replaceTarget.id);
               await revise(docRef, {
                 url,
+                replacedAt:0,
                 storagePath,
                 fileName: file.name,
                 uid: state.uid,

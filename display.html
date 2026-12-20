@@ -966,9 +966,9 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
 #roomAccounts #raRemove{color:#a10d22;background:#fff0f2}
 #raStatus:not(:empty){font-weight:600;margin:10px 0}
 </style>
-  <script defer src="updates.js?v=1.2.73" data-version="1.2.73"></script>
-  <link rel="stylesheet" href="operations.css?v=1.2.73">
-  <script src="operations.js?v=1.2.73"></script>
+  <script defer src="updates.js?v=1.2.74" data-version="1.2.74"></script>
+  <link rel="stylesheet" href="operations.css?v=1.2.74">
+  <script src="operations.js?v=1.2.74"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -1314,7 +1314,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.73";
+    const APP_VERSION = "1.2.74";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -2042,7 +2042,7 @@ async function signIntoRoom(room,password,remember){
 
       if (state.showCaptions && (photo.caption || photo.fileName)) {
         $("captionTitle").textContent = photo.caption || photo.fileName;
-        const ts = photo.timestamp ? new Date(photo.timestamp).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+        const ts = photo.timestamp ? new Date(photo.replacedAt||photo.timestamp).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
         $("captionSub").textContent = photo.description || [photo.fileName, ts].filter(Boolean).join(" · ");
         $("captionBar").hidden = false;
       } else {
@@ -2251,6 +2251,12 @@ async function signIntoRoom(room,password,remember){
         meta.textContent = p.fileName || p.id;
 
         info.append(cap,badge);
+        if(p.replacement){
+          const note=document.createElement("small");
+          note.className="queued-label";
+          note.textContent=(p.replacement.pending?"Needs approval · ":"Next · ")+galleryDate.format(p.replacement.at);
+          info.append(note);
+        }
         const moderate=document.createElement("button");
         moderate.type="button";
         moderate.textContent=p.pending?"Approve":"Hold for review";
@@ -2259,7 +2265,7 @@ async function signIntoRoom(room,password,remember){
           const ref=doc(db,...roomPath(),"photos",p.id);
           try{
             await runTransaction(db,async tx=>{
-              const current=(await tx.get(ref)).data();
+              const current=Cast.effective((await tx.get(ref)).data());
               const fields=["url","caption","description","starts","ends","days","from","to","seconds","countdown","timestamp","pending","trashed"];
               if(!current||fields.some(k=>JSON.stringify(current[k])!==JSON.stringify(p[k])))
                 throw Error("Slide changed. Review the latest version first.");
@@ -2270,6 +2276,7 @@ async function signIntoRoom(room,password,remember){
         if(!canManage){
           item.append(img,info);
           if(allowed("approve"))item.append(moderate);
+          if(p.replacement&&(allowed("approve")||allowed("generate")))info.append(queuedControls(p));
           if(allowed("delete")){
             const trash=document.createElement("button");
             trash.textContent="Move to bin";trash.onclick=()=>deletePhoto(p);item.append(trash);
@@ -2312,6 +2319,7 @@ async function signIntoRoom(room,password,remember){
           summary.replaceChildren(img,info);
           summary.title="Edit slide & schedule";
           summary.after(meta,dates,actions);
+          if(p.replacement)summary.after(queuedControls(p));
           item.append(editor);
         }
 
@@ -2813,8 +2821,8 @@ async function signIntoRoom(room,password,remember){
         stopPlaybackTimers();
       }
       applyOverlays(now);
-      const items=playlist.filter(x=>Cast.status(x,now)==="Active");
-      const signature=JSON.stringify(items.map(x=>x.id));
+      const items=playlist.filter(x=>Cast.status(x,now)==="Active").map(x=>Cast.effective(x,now));
+      const signature=JSON.stringify(items.map(x=>[x.id,x.url]));
       if(!force&&signature===lastList)return;
       lastList=signature;
       const current=state.photos[state.currentIndex]?.id;
@@ -2834,7 +2842,8 @@ async function signIntoRoom(room,password,remember){
         if(!navigator.serviceWorker)throw Error("Service workers unavailable");
         await Promise.race([navigator.serviceWorker.ready,new Promise((_,fail)=>setTimeout(fail,30000))]);
         const cache=await caches.open(mediaKey);
-        const urls=new Set(items.map(slideUrl).filter(u=>u.startsWith("https://firebasestorage.googleapis.com/")));
+        const media=items.flatMap(s=>s.replacement&&!s.replacement.pending?[s,{...s,url:s.replacement.url}]:[s]);
+        const urls=new Set(media.map(slideUrl).filter(u=>u.startsWith("https://firebasestorage.googleapis.com/")));
         let missing=false;
         for(const url of urls){
           if(run!==downloadGeneration)return;
@@ -2854,7 +2863,7 @@ async function signIntoRoom(room,password,remember){
           if(run!==downloadGeneration)return;
           if(!urls.has(req.url))await cache.delete(req);
         }
-        readyText=!missing&&urls.size===items.length&&navigator.serviceWorker?.controller?"Offline copy ready":"Offline copy incomplete";
+        readyText=!missing&&urls.size===media.length&&navigator.serviceWorker?.controller?"Offline copy ready":"Offline copy incomplete";
       }catch{readyText="Offline copy incomplete"}
     }
     const signalStops=[];
@@ -2931,9 +2940,11 @@ async function signIntoRoom(room,password,remember){
       return runTransaction(db,async tx=>{
         const snapshot=await tx.get(ref);
         if(!snapshot.exists())throw new Error("Slide no longer exists.");
-        const {history=[],updatedAt,...old}=snapshot.data();
+        const promoted=Cast.promotion(snapshot.data());
+        const {history=[],updatedAt,replacement,...old}={...snapshot.data(),...promoted};
+        if(replacement&&patch.url)throw Error("Cancel the queued replacement first.");
         const versions=old.trashed||patch.trashed?history:[{...old,saved:Date.now()},...history].slice(0,10);
-        tx.update(ref,{...patch,pending:!!(reviewRequired||old.pending),uid,history:versions,updatedAt:serverTimestamp()});
+        tx.update(ref,{...promoted,...patch,pending:!!(reviewRequired||old.pending),uid,history:versions,updatedAt:serverTimestamp()});
       });
     }
     let monitors = [], screens = [], screenTimer;
@@ -3079,6 +3090,17 @@ async function signIntoRoom(room,password,remember){
     };
     $("clearNotice").onclick=()=>sendSignal("notice",{message:"",until:0});
 
+    function queuedControls(slide){
+      const room=recoveryRoom();
+      return Cast.replacementPanel(slide,allowed("edit")||allowed("generate"),allowed("approve"),async approve=>{
+        if(room!==recoveryRoom())return;
+        const ref=doc(db,...roomPath(room),"photos",slide.id);
+        try{
+          await runTransaction(db,tx=>Cast.changeQueue(tx,ref,slide,state.uid,approve));
+          showToast(approve?"Replacement approved.":"Replacement canceled.","ok");
+        }catch(e){showToast(e.message,"err")}
+      });
+    }
     function scheduleEditor(slide){
       const box=document.createElement("details");
       const start=slide.starts||0,end=slide.ends||0;
@@ -3123,7 +3145,7 @@ async function signIntoRoom(room,password,remember){
       const prefix = "artifacts/"+APP_ID+"/public/rooms/"+room+"/";
       const paths = new Set();
       let retained = false;
-      for (const item of [removed,...revisionsOf(removed)]) {
+      for (const item of [removed,removed.replacement,...revisionsOf(removed)].filter(Boolean)) {
         const path = item.storagePath;
         if (typeof path !== "string" || !path.startsWith(prefix) ||
             !/^[^/\\]+$/.test(path.slice(prefix.length)) || /(^|\/)\.{1,2}$/.test(path)) {
@@ -3136,7 +3158,7 @@ async function signIntoRoom(room,password,remember){
       const remaining = await getDocsFromServer(collection(db,...roomPath(room),"photos"));
       remaining.forEach(snap=>{
         const slide = snap.data();
-        for (const item of [slide,...revisionsOf(slide)]) {
+        for (const item of [slide,slide.replacement,...revisionsOf(slide)].filter(Boolean)) {
           paths.delete(item.storagePath);
           let url = item.url || "";
           try { url = decodeURIComponent(url); } catch {}
@@ -3159,17 +3181,19 @@ async function signIntoRoom(room,password,remember){
       try {
         const removed = await runTransaction(db,async tx=>{
           const snap = await tx.get(ref);
-          const data = snap.data();
+          const data = Cast.effective(snap.data());
           if (!snap.exists() || room !== recoveryRoom() || (data.trashed||0)!==(slide.trashed||0) ||
               data.url!==slide.url || data.timestamp!==slide.timestamp || (purge && !data.trashed)) {
             throw Error("Slide changed. Review the latest list and try again.");
           }
           if (purge) {
             tx.delete(ref);
-            return data;
+            return snap.data();
           }
           const patch = {pending:!!(reviewRequired||data.pending),trashed:0,uid:state.uid,timestamp:Date.now(),updatedAt:serverTimestamp()};
           if (index !== null) {
+            if(data.replacement)throw Error("Cancel the queued replacement before restoring a version.");
+            patch.replacement=null;patch.replacedAt=0;
             const history = revisionsOf(data);
             const selected = history[index];
             const expected = revisionsOf(slide)[index];
@@ -3247,7 +3271,20 @@ async function signIntoRoom(room,password,remember){
       if(!saved)history.textContent="No previous versions yet.";
       if(!deleted)bin.textContent="Recycle Bin is empty.";
     }
-    let roomSlides=[], expiryTimer;
+    let roomSlides=[], expiryTimer,stopQueue=()=>{};
+    function projectSlides(raw){
+      stopQueue();
+      const now=Date.now();
+      roomSlides=raw.map(x=>Cast.effective(x,now));
+      playlist=roomSlides.filter(x=>!x.trashed).map(({history,...x})=>x);
+      stopQueue=Cast.watchDue(roomSlides,()=>{
+        if(closing)return;
+        projectSlides(roomSlides);
+        updatePlayback(true);
+        drawRoomHistory();
+        renderStage(false);
+      });
+    }
     function drawRoomHistory(){
       if($("roomTools").hidden||!isAdminUnlocked())return;
       drawHistory(roomSlides);
@@ -3389,9 +3426,8 @@ async function signIntoRoom(room,password,remember){
 
         state.knownSignatures.clear();
         items.forEach(it => state.knownSignatures.set(it.id, `${it.timestamp || 0}|${it.url}`));
-        roomSlides=items;
+        projectSlides(items);
         drawRoomHistory();
-        playlist=items.filter(x=>!x.trashed).map(({history,...x})=>x);
         if(state.kiosk&&!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites){
           if(saveLocal(playlistKey,playlist))downloadSlides(playlist.filter(x=>!x.pending));
           else readyText="Local storage full";

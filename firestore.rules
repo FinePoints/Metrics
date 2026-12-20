@@ -54,12 +54,12 @@ service cloud.firestore {
           let policy = /databases/$(database)/documents/artifacts/$(appId)/public/data/rooms/$(room)/broadcast/policy;
           return exists(policy) && get(policy).data.review == true;
         }
-        function content() {
-          return can(room,"edit") || (photo in ["slide_fulfillment","slide_department","slide_associate","slide_shoutouts","slide_title"]
-            && request.resource.data.get("source","") == "slide-metrics" && can(room,"generate"));
+        function generated() {
+          return photo in ["slide_fulfillment","slide_department","slide_associate","slide_shoutouts","slide_title"]
+            && request.resource.data.get("source","") == "slide-metrics";
         }
-        function publishable() {
-          return master() || request.resource.data.get("pending",false) == true ||
+        function publishable(isMaster) {
+          return isMaster || request.resource.data.get("pending",false) == true ||
             (!reviewRequired() && (resource == null || resource.data.get("pending",false) == false));
         }
         function changedOnly(keys) {
@@ -68,16 +68,53 @@ service cloud.firestore {
         function validWrite() {
           return signed() && knownRoom(room) && request.resource.data.uid == request.auth.uid;
         }
-        allow create: if validWrite() && content() && publishable()
+        // Keep the current image live while a replacement awaits review.
+        function queueOnly() {
+          let draft = request.resource.data.get("replacement",null);
+          let prior = resource.data.get("replacement",null);
+          return changedOnly(["replacement","uid","history","replacedAt","url","caption","storagePath"]) &&
+            resource.data.get("trashed",0)==0 && (draft != null || prior != null) &&
+            (draft == null || (draft is map && draft.pending == true)) &&
+            (changedOnly(["replacement","uid","history"]) ||
+              (prior is map && prior.pending == false && prior.at <= request.time.toMillis() &&
+               request.resource.data.url == prior.url && request.resource.data.caption == prior.caption &&
+               request.resource.data.storagePath == prior.storagePath && request.resource.data.replacedAt == prior.at));
+        }
+        function approveQueued() {
+          let prior = resource.data.get("replacement",null);
+          let draft = request.resource.data.get("replacement",null);
+          return changedOnly(["replacement","uid"]) && prior is map && draft is map &&
+            prior.pending == true && draft.pending == false &&
+            draft.diff(prior).affectedKeys().hasOnly(["pending"]);
+        }
+        allow create: if validWrite() && (can(room,"edit") || (generated() && can(room,"generate")))
+          && publishable(master()) && request.resource.data.get("replacement",null) == null
           && request.resource.data.get("trashed",0) == 0;
-        allow update: if validWrite() && (
-          (changedOnly(["pending","uid"]) && can(room,"approve") && request.resource.data.pending is bool) ||
-          (changedOnly(["order","uid"]) && can(room,"edit")) ||
-          (changedOnly(["trashed","uid"]) && can(room,"delete") && request.resource.data.trashed > 0) ||
-          (content() && publishable() &&
-            (request.resource.data.get("trashed",0) == resource.data.get("trashed",0) ||
-            can(room,"delete")))
-        );
+        function photoRights(isMaster) {
+          let path = /databases/$(database)/documents/artifacts/$(appId)/public/data/rooms/$(room)/adminSessions/$(request.auth.uid);
+          return isMaster ? ["edit","generate","approve","delete"] :
+            (!active(path) ? [] : ("username" in get(path).data ?
+              get(path).data.get("rights",[]) : ["edit","generate","delete"]));
+        }
+        function updatePhoto() {
+          let isMaster = master();
+          let rights = photoRights(isMaster);
+          let editor = "edit" in rights;
+          let producer = editor || ("generate" in rights && generated());
+          let next = request.resource.data.get("replacement",null);
+          let prior = resource.data.get("replacement",null);
+          return ("approve" in rights && (
+              (changedOnly(["pending","uid"]) && request.resource.data.pending is bool) ||
+              approveQueued())) ||
+            (editor && changedOnly(["order","uid"])) ||
+            ("delete" in rights && changedOnly(["trashed","uid"]) && request.resource.data.trashed > 0) ||
+            (producer && (queueOnly() ||
+              (publishable(isMaster) &&
+               (next == null || next == prior || next.pending == true || !reviewRequired() || isMaster) &&
+               (request.resource.data.get("trashed",0) == resource.data.get("trashed",0) ||
+                "delete" in rights))));
+        }
+        allow update: if validWrite() && updatePhoto();
         allow delete: if can(room,"delete") && resource.data.get("trashed",0) > 0;
       }
       match /rooms/{room}/screens/{uid} {
