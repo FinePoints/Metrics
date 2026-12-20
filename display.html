@@ -966,9 +966,9 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
 #roomAccounts #raRemove{color:#a10d22;background:#fff0f2}
 #raStatus:not(:empty){font-weight:600;margin:10px 0}
 </style>
-  <script defer src="updates.js?v=1.2.72" data-version="1.2.72"></script>
-  <link rel="stylesheet" href="operations.css?v=1.2.72">
-  <script src="operations.js?v=1.2.72"></script>
+  <script defer src="updates.js?v=1.2.73" data-version="1.2.73"></script>
+  <link rel="stylesheet" href="operations.css?v=1.2.73">
+  <script src="operations.js?v=1.2.73"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -1132,9 +1132,9 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
         </div>
         <div id="inlineList"></div>
       </section>
-      <details class="room-section cast-panel" id="roomAccounts" hidden>
+      <details class="room-section" id="roomAccounts" hidden>
         <summary>Room Accounts</summary>
-        <div class="panel-body">
+        <div class="panel-body cast-panel">
           <p id="raScope"></p>
           <div role="status" id="raStatus"></div>
           <div id="raDirectory">
@@ -1174,7 +1174,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
           </form>
         </div>
       </details>
-          <details class="room-section"><summary>Announcment</summary><div class="panel-body">
+          <details class="room-section"><summary>Announcement</summary><div class="panel-body">
             <p id="noticeState" aria-live="polite"></p>
             <div class="tools">
               <input type="text" id="noticeText" maxlength="240" placeholder="Message for every screen in this room" aria-label="Announcement">
@@ -1314,7 +1314,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.72";
+    const APP_VERSION = "1.2.73";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
