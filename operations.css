@@ -33,3 +33,15 @@
 #userMessage{font-weight:700}
 #toolsTitle small,#studioUsername{overflow-wrap:anywhere}
 body #remote[hidden],body #transport[hidden],body #kioskBtn[hidden],body .room-section[hidden],body .cast-nav a[hidden],body #uploadOpenBtn[hidden]{display:none!important}
+#userList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:10px;max-height:60vh;overflow:auto;list-style:none;padding:2px;margin:8px 0 18px}
+#userList li{padding:14px;background:#f5f8ff;border:1px solid #dae4f5;border-radius:12px;min-width:0;line-height:1.5;display:flex;align-items:start;flex-direction:column;gap:6px}
+.directory-meta{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;width:100%}
+#userList strong{font-size:17px}
+#userList button{margin:auto 0 0;padding:8px 14px}
+#userList .account-rights,#userList small{color:#394f6b}
+#userList .account-active,#userList .account-inactive{border-radius:18px;padding:3px 10px;font-size:12px;font-weight:700}
+#userList .account-active{background:#d7f4e1;color:#095b32}
+#userList .account-inactive{background:#ffedcf;color:#793f00}
+#accountDirectory .cast-grid{margin:12px 0}
+#accounts [hidden]{display:none!important}
+#accounts #editHeading{scroll-margin-top:100px}

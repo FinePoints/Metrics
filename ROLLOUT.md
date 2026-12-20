@@ -1,6 +1,6 @@
-# WaltonCast v1.2.70
+# WaltonCast v1.2.71
 
-This release includes the v1.2.69 features and adds individual accounts without email. Studio uses the original static slide templates, generator IDs and positions. Existing room passwords, sessions, TV pairings and schedules carry forward.
+If the v1.2.70 account backend and rules are deployed, publish only the website changes. No new Firebase deployment or migration is needed. The steps below cover upgrades from an older backend. Studio uses the original static slide templates, generator IDs and positions. Existing room passwords, sessions, TV pairings and schedules carry forward.
 
 ## Publish in this order
 
@@ -16,7 +16,7 @@ This release includes the v1.2.69 features and adds individual accounts without 
 1. In Control Center open **Individual Accounts → Create account**. Use a unique username of 3–40 letters, digits, dots, underscores or hyphens, beginning with a letter or digit. Usernames are case insensitive and fixed after creation. Choose 1–100 rooms. The same permissions apply in each selected room. Only the separate Master Admin login can administer accounts or manage all rooms.
 2. Enter an initial password of six or more characters. Use a long, unique password and deliver it privately. First-login change is selected by default. An optional cutoff uses the time zone of the browser saving the account.
 3. In Studio or Display choose **Sign in with a username**, enter room code, username and password. Use **Change password** to rotate the password. A temporary password cannot open a room until changed. Remember Me lasts up to 30 days or the account cutoff. Log out and enter another assigned room to switch.
-4. Use the account selector to change permissions, disable, reset a password, sign out all devices or delete an account. Saving an existing account ends its current sessions. Password reset requires a new password on next login by default. No email recovery is used. Deleting an account leaves slides and event records intact.
+4. Open **Individual Accounts** to see all rooms together. Search by username or room and filter by status or role. Choose **Manage permissions** to change roles, assign rooms, disable access, reset a password, sign out all devices or delete an account. Checking individual permissions switches the role to Custom. Use Refresh to see changes made by other admins. Saving an existing account ends its current sessions. Password reset requires a new password on next login by default. No email recovery is used. Deleting an account leaves slides and event records intact.
 5. **Shared room passwords remain enabled by default.** Anyone with that password can still use the shared room permissions. Test an individual admin first. Then use **Shared room login** to disable shared access in each room where personal permissions must be mandatory. This signs out that room's shared sessions. Named accounts and trusted TVs stay connected. The separate room password reset still invalidates all room sessions and pairings.
 
 | Role | Permissions |
