@@ -1,4 +1,6 @@
-# WaltonCast v1.2.77
+# WaltonCast v1.2.78
+
+v1.2.78 pauses new scheduled replacements in Studio. Refresh Studio after publishing so it loads the new controls. Previously queued replacements remain scheduled and can be canceled in Display or Control Center. Room upload schedules and immediate Studio publishing are still available. Installations already running v1.2.77 can publish this website update with their existing rules.
 
 Deploy Firestore and Storage rules together from the repository root. Run `npx --yes firebase-tools@14.27.0 deploy --only firestore:rules,storage --project opdslide` in Cloud Shell. After the rules deploy succeeds, merge the website release and refresh Studio, Display, Control Center, and all kiosks. Verify v1.2.77 before queueing replacements. This upgrade uses the existing functions and scheduler.
 
@@ -6,9 +8,9 @@ Before rollout, check a representative room with older slides. The rules validat
 
 Studio creates one Firestore publication record per successful send, alongside the slide write. Failed sends attempt to remove their own unpublished image. Normal room and Master Admin delete permissions still apply to published media.
 
-### Scheduled replacements
+### Scheduled replacements from previous releases
 
-1. In Studio select a slide type that already exists in the connected room. Check **Schedule replacement**, choose a future time in the displayed time zone and send. Leave it unchecked for an immediate send.
+1. In Studio, **Send to Slideshow** still publishes immediately. If the slide has an upcoming replacement, cancel it in Display or Control Center before sending another version.
 2. Check the upcoming time and image in Display or Control Center. Only one replacement can be queued for a slide. Confirm cancellation before sending a different version. The canceled image is retained in Version History. In rooms requiring review, approve the replacement separately. Late approval switches the image once the approval syncs.
 3. The slot retains its order, duration, description and playback schedule. Extend an earlier expiration first. The old image moves to Version History when the replacement takes effect. The last ten versions are recoverable.
 4. The kiosk clock selects the image. Keep device time synchronized. Offline switching requires the approved schedule and image to have been cached before disconnection. Offline TVs may miss later cancellations until they reconnect. The switch is computed on the device, with the previous version and queued data stored together until the next content edit. Uploads use Storage and Firestore as usual.
