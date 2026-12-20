@@ -961,10 +961,14 @@ body:not(.kiosk-mode) .cast-nav a[aria-current]{font-weight:800}
 body:not(.kiosk-mode) #galleryDrawer .drawer-head h2{color:white}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child h3{color:var(--cast-heading)}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var(--cast-secondary);font-weight:450}
+#roomAccounts[hidden],#roomAccounts [hidden]{display:none!important}
+#roomAccounts .cast-row span{flex:1;min-width:0}
+#roomAccounts #raRemove{color:#a10d22;background:#fff0f2}
+#raStatus:not(:empty){font-weight:600;margin:10px 0}
 </style>
-  <script defer src="updates.js?v=1.2.70" data-version="1.2.70"></script>
-  <link rel="stylesheet" href="operations.css?v=1.2.70">
-  <script src="operations.js?v=1.2.70"></script>
+  <script defer src="updates.js?v=1.2.72" data-version="1.2.72"></script>
+  <link rel="stylesheet" href="operations.css?v=1.2.72">
+  <script src="operations.js?v=1.2.72"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -1128,6 +1132,48 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
         </div>
         <div id="inlineList"></div>
       </section>
+      <details class="room-section cast-panel" id="roomAccounts" hidden>
+        <summary>Room Accounts</summary>
+        <div class="panel-body">
+          <p id="raScope"></p>
+          <div role="status" id="raStatus"></div>
+          <div id="raDirectory">
+            <div class="cast-row">
+              <button type="button" class="btn-primary" id="raAdd">Create account</button>
+              <button type="button" id="raReload">Refresh</button>
+            </div>
+            <input type="search" id="raSearch" placeholder="Find a username" aria-label="Find a username">
+            <div class="cast-log" id="raList"></div>
+          </div>
+          <form id="raForm" hidden autocomplete="off">
+            <div class="cast-grid">
+              <label>Username<input id="raName" required minlength="3" maxlength="40" autocapitalize="none" spellcheck="false"></label>
+              <label>Role<select id="raRole"><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="custom">Custom</option></select></label>
+            </div>
+            <p id="raHint"></p>
+            <div id="raRights" class="cast-checks" hidden>
+              <label><input type="checkbox" value="generate">Generate slides</label>
+              <label><input type="checkbox" value="edit">Edit slides</label>
+              <label><input type="checkbox" value="delete">Delete slides</label>
+              <label><input type="checkbox" value="approve">Approve slides</label>
+              <label><input type="checkbox" value="displays">Manage displays</label>
+            </div>
+            <div class="cast-grid"><label>Access ends in local time<input type="datetime-local" id="raUntil" step="1"></label></div>
+            <label><input type="checkbox" id="raDisable"> Disable access in this room</label>
+            <p id="raNote"></p>
+            <div id="raPasswords" class="cast-grid">
+              <label>Temporary password<input type="password" id="raPass" autocomplete="new-password" minlength="6"></label>
+              <label>Confirm password<input type="password" id="raRepeat" autocomplete="new-password" minlength="6"></label>
+            </div>
+            <div class="cast-row">
+              <button class="btn-primary" id="raSave">Save changes</button>
+              <button type="button" id="raCancel">Cancel</button>
+              <button type="button" id="raLogout">Sign out here</button>
+              <button type="button" id="raRemove" class="btn-danger">Remove access</button>
+            </div>
+          </form>
+        </div>
+      </details>
           <details class="room-section"><summary>Announcment</summary><div class="panel-body">
             <p id="noticeState" aria-live="polite"></p>
             <div class="tools">
@@ -1268,7 +1314,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.70";
+    const APP_VERSION = "1.2.72";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1757,7 +1803,147 @@ async function signIntoRoom(room,password,remember){
       broadcastRoomAuth(ROOM_CODE,false);
     }
 
+    const accountPanel=$("roomAccounts");
+    const roomChecks=[...$("raRights").querySelectorAll("input")];
+    let roomUsers=[],editingUser=null,roomCutoff=0,accountRequest=0;
+    function closeEditor(){
+      $("raForm").reset();
+      $("raForm").hidden=true;
+      $("raDirectory").hidden=false;
+      editingUser=null;
+    }
+    function clearRoomUsers(){
+      accountRequest++;
+      accountPanel.open=false;
+      roomUsers=[];
+      $("raSearch").value=$("raStatus").textContent="";
+      $("raList").replaceChildren();
+      closeEditor();
+    }
+    function drawRoomUsers(){
+      const list=$("raList"),filter=$("raSearch").value.trim().toLowerCase();
+      list.replaceChildren();
+      for(const user of roomUsers){
+        if(!user.username.includes(filter))continue;
+        const row=document.createElement("div"),label=document.createElement("span");
+        row.className="cast-row";
+        const role={viewer:"Viewer",editor:"Editor",custom:"Custom",admin:"Room Admin"}[user.role];
+        const status=user.disabled?"Disabled":user.until?(user.until<=Date.now()?"Expired":"Until "+new Date(user.until).toLocaleString()):"Active";
+        label.textContent=[user.username,role,status].join(" · ");
+        row.append(label);
+        if(user.locked)label.append(user.protectedReviewer?" · Requires a named admin":" · Master Admin only");
+        else{
+          const edit=document.createElement("button");
+          edit.type="button";edit.textContent="Manage";
+          edit.setAttribute("aria-label","Manage "+user.username);
+          edit.onclick=()=>editRoomUser(user);
+          row.append(edit);
+        }
+        list.append(row);
+      }
+      if(!list.childElementCount)list.textContent=filter?"No matching accounts.":"No individual accounts in this room.";
+    }
+    function showRoomRole(){
+      const role=$("raRole").value;
+      $("raRights").hidden=role!=="custom";
+      $("raHint").textContent={viewer:"View slides only.",editor:"View, generate and edit slides.",custom:"View slides and use the selected permissions."}[role];
+    }
+    function editRoomUser(user){
+      closeEditor();
+      editingUser=user;
+      $("raDirectory").hidden=true;
+      $("raStatus").textContent="";
+      $("raForm").hidden=false;
+      $("raName").value=user?.username||"";
+      $("raName").readOnly=!!user;
+      $("raRole").value=user?.role||"viewer";
+      roomChecks.forEach(c=>{
+        c.checked=!!user?.rights.includes(c.value);
+        c.parentElement.hidden=c.value==="approve"&&!signedAccount.username;
+      });
+      showRoomRole();
+      const localTime=ms=>ms?new Date(ms-new Date(ms).getTimezoneOffset()*60000).toISOString().slice(0,19):"";
+      const limit=Math.min(roomCutoff||Infinity,user?.limit||Infinity);
+      const max=Number.isFinite(limit)?limit:0;
+      $("raUntil").max=localTime(max);
+      $("raUntil").required=!!max;
+      $("raUntil").value=localTime(max?Math.min(user?.until||max,max):user?.until);
+      $("raDisable").checked=!!user?.disabled;
+      const multi=user&&!user.exclusive;
+      $("raPasswords").hidden=$("raPass").disabled=$("raRepeat").disabled=!!multi;
+      $("raPass").required=$("raRepeat").required=!user;
+      $("raNote").textContent=multi?"Only Master Admin can reset a password used in multiple rooms.":
+        (user?"Leave both fields blank to keep the current password. ":"")+"Temporary passwords require at least six characters and must be changed at sign-in.";
+      $("raLogout").hidden=$("raRemove").hidden=!user;
+      $("raRemove").textContent=multi?"Remove from room":"Delete account";
+      $("raSave").textContent=user?"Save changes":"Create account";
+      $(user?"raRole":"raName").focus();
+    }
+    async function roomRequest(action,fields={}){
+      const ticket=++accountRequest;
+      const api=data=>httpsCallable(functions,"roomAccounts")({...data,roomCode:ROOM_CODE});
+      const status=$("raStatus");
+      const busy=value=>accountPanel.querySelectorAll("button").forEach(b=>b.disabled=value);
+      busy(true);
+      const changed=action!=="list";
+      status.textContent=changed?"Saving…":"Loading accounts…";
+      let saved=false;
+      try{
+        if(changed){
+          await api({...fields,action});
+          if(ticket!==accountRequest)return;
+          saved=true;
+          closeEditor();
+          $("raSearch").value="";
+        }
+        $("raList").replaceChildren();
+        roomUsers=[];
+        const {data}=await api({action:"list"});
+        if(ticket!==accountRequest)return;
+        roomCutoff=data.adminUntil;
+        roomUsers=data.accounts.sort((a,b)=>a.username.localeCompare(b.username));
+        drawRoomUsers();
+        status.textContent=saved?"Room accounts updated.":"";
+      }catch(error){
+        if(ticket===accountRequest)status.textContent=(saved?"Saved. Refresh to reload. ":"")+error.message;
+      }finally{if(ticket===accountRequest)busy(false)}
+    }
+    accountPanel.ontoggle=()=>{
+      if(!accountPanel.open||accountPanel.hidden)return clearRoomUsers();
+      $("raScope").textContent="Manage individual access for "+ROOM_CODE+" only.";
+      roomRequest("list");
+    };
+    $("raAdd").onclick=()=>editRoomUser(null);
+    $("raCancel").onclick=()=>{closeEditor();$("raStatus").textContent=""};
+    $("raSearch").oninput=drawRoomUsers;
+    $("raRole").onchange=showRoomRole;
+    $("raReload").onclick=()=>roomRequest("list");
+    $("raForm").onsubmit=e=>{
+      e.preventDefault();
+      const password=$("raPass").disabled?"":$("raPass").value;
+      if(!$("raRepeat").disabled&&password!==$("raRepeat").value){
+        $("raStatus").textContent="Passwords do not match.";return;
+      }
+      if(editingUser&&!confirm("Save changes for "+editingUser.username+" and sign them out of "+ROOM_CODE+"?"))return;
+      roomRequest(editingUser?"update":"create",{
+        username:editingUser?.username||$("raName").value,revision:editingUser?.revision||"",
+        role:$("raRole").value,rights:roomChecks.filter(c=>c.checked).map(c=>c.value),
+        password,disabled:$("raDisable").checked,until:Date.parse($("raUntil").value)||0
+      });
+    };
+    for(const [id,action] of [["raLogout","logout"],["raRemove","remove"]]){
+      $(id).onclick=()=>{
+        const {username,revision,exclusive}=editingUser;
+        const prompt=action==="logout"?"Sign "+username+" out of "+ROOM_CODE+"?":exclusive?
+          "Permanently delete "+username+"? This is their only room.":"Remove "+username+" from "+ROOM_CODE+" only?";
+        if(confirm(prompt))roomRequest(action,{username,revision});
+      };
+    }
+
     function updateAdminUI() {
+      accountPanel.hidden=!isAdminUnlocked()||trusted||!signedAccount||
+        (!!signedAccount.username&&signedAccount.role!=="admin");
+      if(accountPanel.hidden)clearRoomUsers();
       const unlocked = isAdminUnlocked();
 
       const controls=allowed("displays");
@@ -2253,6 +2439,7 @@ async function signIntoRoom(room,password,remember){
       if(!trusted&&!allowed("displays"))return;
       if (!ROOM_CODE) { openModal("adminGateModal"); return; }
       restoreKioskSettings();
+      clearRoomUsers();
       state.kiosk = true;
       document.title=ROOM_CODE+" — WaltonCast Display";
       persistKiosk(true);
@@ -3092,6 +3279,7 @@ async function signIntoRoom(room,password,remember){
       }finally{renewing=false}
     }
     function lockDisplay(){
+      clearRoomUsers();
       document.body.classList.add("room-locked");
       state.adminUnlocked=false;
       if(!displayAuthorized || closing)return;

@@ -759,9 +759,9 @@ body:not(.kiosk-mode) #galleryDrawer .drawer-head h2{color:white}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child h3{color:var(--cast-heading)}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var(--cast-secondary);font-weight:450}
 </style>
-  <script defer src="updates.js?v=1.2.70" data-version="1.2.70"></script>
-  <link rel="stylesheet" href="operations.css?v=1.2.70">
-  <script src="operations.js?v=1.2.70"></script>
+  <script defer src="updates.js?v=1.2.72" data-version="1.2.72"></script>
+  <link rel="stylesheet" href="operations.css?v=1.2.72">
+  <script src="operations.js?v=1.2.72"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -887,15 +887,26 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
     <section class="main-stack" id="roomDetailPanel">
       <details class="card cast-panel" id="accounts">
         <summary>Individual Accounts · All rooms</summary>
-        <div class="cast-row"><button id="addUser" class="btn-primary">Create account</button><button id="refreshUsers">Refresh</button></div>
-        <div class="cast-grid"><label>Account<select id="userList"><option value="">New account</option></select></label></div>
-        <form id="accountForm" autocomplete="off" method="post" onsubmit="return false">
+        <p id="userMessage" role="status"></p>
+        <div id="accountDirectory">
+          <div class="cast-row"><button id="addUser" class="btn-primary" disabled>Create account</button><button id="refreshUsers">Refresh</button></div>
+          <div class="cast-grid">
+            <label>Search accounts<input id="findUser" type="search" placeholder="Username or room" autocomplete="off"></label>
+            <label>Role<select id="filterRole"><option value="">All roles</option><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Room Admin</option><option value="custom">Custom</option></select></label>
+            <label>Status<select id="filterStatus"><option value="">All statuses</option><option>Active</option><option>Disabled</option><option>Expired</option><option>Unassigned</option></select></label>
+          </div>
+          <div class="directory-meta"><strong id="userCount" role="status"></strong><button id="clearFilters" hidden>Clear filters</button></div>
+          <ul id="userList" aria-label="Individual accounts across all rooms"></ul>
+        </div>
+        <form id="accountForm" hidden autocomplete="off" method="post" onsubmit="return false">
+          <button id="backUsers" type="button">← All accounts</button>
+          <h3 id="editHeading" tabindex="-1"></h3>
           <fieldset id="userFields" disabled>
             <div class="cast-grid">
               <label>Username<input id="userName" required autocapitalize="none" spellcheck="false" maxlength="40" placeholder="e.g. casey.s"></label>
               <label>Role<select id="userRole"><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Room Admin</option><option value="custom">Custom</option></select></label>
             </div>
-            <small>Every account can view slides in its assigned rooms. Select Custom to adjust the permissions below.</small>
+            <small>Every account can view slides in its assigned rooms. Choose a role or check individual permissions to create a custom role.</small>
             <div id="rights" class="cast-checks">
               <label><input type="checkbox" value="generate"> Generate and send Studio slides</label>
               <label><input type="checkbox" value="edit"> Upload, edit and reorder slides</label>
@@ -905,6 +916,12 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
             </div>
             <h3>Assigned rooms</h3>
             <div id="userRooms" class="cast-checks"></div>
+            <div id="localAccess" hidden>
+              <h3>Room permissions</h3>
+              <p>These settings take priority in the rooms below. Global account limits still apply. Promotion to Room Admin clears all room settings.</p>
+              <ul id="localGrants"></ul>
+              <label><input id="clearOverrides" type="checkbox"> Replace all room settings with the account defaults on save</label>
+            </div>
             <div class="cast-grid">
               <label><span id="userPassLabel">Temporary password</span><input id="userPass" type="password" autocomplete="new-password" minlength="6" maxlength="256"></label>
               <label>Confirm password<input id="userRepeat" type="password" autocomplete="new-password" maxlength="256"></label>
@@ -919,11 +936,13 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
               <button id="deleteUser" type="button">Delete account</button></div>
           </fieldset>
         </form>
-        <p id="userMessage" role="status"></p>
+
+        <div id="sharedControls">
         <h3>Shared room login</h3>
         <small>Turning this off signs out shared-password admins in the selected room. Individual accounts and paired TVs keep working.</small>
         <div class="cast-grid"><label>Room<select id="sharedRoom"></select></label></div>
         <button id="toggleShared" disabled>Loading…</button>
+        </div>
       </details>
       <details class="card cast-panel" id="desk">
         <summary>Access &amp; Activity · <span id="deskRoom"></span></summary>
@@ -1141,7 +1160,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.70";
+    const APP_VERSION = "1.2.72";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -1836,18 +1855,28 @@ const SHOUTOUT_THEMES = {
     function renderRights(){
       const preset=presets[$("userRole").value];
       for(const check of rightsBoxes){
-        check.disabled=!!preset;
+        check.disabled=false;
         if(preset)check.checked=preset.includes(check.value);
       }
     }
     function renderAccount(name=""){
       const user=directory.accounts.find(x=>x.username===name);
       currentUserRecord=user||null;
-      $("userList").value=$("userName").value=user?.username||"";
+      accountDirty=false;
+      $("userName").value=user?.username||"";
       $("userName").readOnly=!!user;
       $("userRole").value=user?.role||"viewer";
       rightsBoxes.forEach(c=>c.checked=!!user?.rights.includes(c.value));
       renderRights();
+      $("localAccess").hidden=!user?.overrides?.length;
+      $("clearOverrides").checked=false;
+      $("localGrants").replaceChildren();
+      for(const grant of user?.overrides||[]){
+        const li=document.createElement("li");
+        li.textContent=[grant.code,roleNames[grant.role],...grant.rights.map(r=>rightNames[r]),
+          grant.disabled?"Disabled":"",grant.until?"Ends "+new Date(grant.until).toLocaleString():""].filter(Boolean).join(" · ");
+        $("localGrants").append(li);
+      }
       $("userRooms").replaceChildren();
       for(const {code} of directory.rooms){
         const label=document.createElement("label"),check=document.createElement("input");
@@ -1871,49 +1900,150 @@ const SHOUTOUT_THEMES = {
       $("toggleShared").disabled=!room;
       $("toggleShared").textContent=room?(room.shared?"Disable":"Enable")+" shared login for "+room.code:"Create a room first";
     }
+    const roleNames={viewer:"Viewer",editor:"Editor",admin:"Room Admin",custom:"Custom"};
+    const rightNames={generate:"Studio",edit:"Upload & edit",delete:"Delete",approve:"Approve",displays:"Displays"};
+    let accountDirty=false,accountBusy=false,statusTimer;
+    function accountStatus(user){
+      if(user.disabled)return "Disabled";
+      if(user.until && user.until<=Date.now())return "Expired";
+      return user.rooms.length?"Active":"Unassigned";
+    }
+    function drawAccounts(){
+      const term=$("findUser").value.trim().toLowerCase();
+      const role=$("filterRole").value,status=$("filterStatus").value;
+      const visible=directory.accounts.filter(user=>
+        (!term||[user.username,...user.rooms].some(v=>v.toLowerCase().includes(term))) &&
+        (!role||user.role===role) && (!status||accountStatus(user)===status));
+      $("clearFilters").hidden=!(term||role||status);
+      $("userCount").textContent=visible.length+" of "+directory.accounts.length+" accounts";
+      const list=$("userList");
+      list.replaceChildren();
+      if(!visible.length){
+        const empty=document.createElement("li");
+        empty.textContent=directory.accounts.length?"No accounts match these filters.":"No individual accounts yet. Create one to assign room access.";
+        list.append(empty);
+      }
+      for(const user of visible){
+        const row=document.createElement("li");
+        const heading=document.createElement("div");
+        heading.className="directory-meta";
+        const name=document.createElement("strong"),badge=document.createElement("span");
+        name.textContent=user.username;
+        badge.textContent=accountStatus(user);
+        badge.className=badge.textContent==="Active"?"account-active":"account-inactive";
+        heading.append(name,badge);
+        const scope=document.createElement("div"),permissions=document.createElement("div");
+        scope.textContent=roleNames[user.role]+" · "+(user.rooms.join(", ")||"No assigned rooms");
+        permissions.textContent=["View",...user.rights.map(right=>rightNames[right])].join(" · ");
+        permissions.className="account-rights";
+        row.append(heading,scope,permissions);
+        const notes=[user.overrides?.length?"Room permissions in "+user.overrides.map(r=>r.code).join(", "):"",user.force?"Password change required":"",user.until?
+          (user.until<=Date.now()?"Expired ":"Expires ")+new Date(user.until).toLocaleString():""].filter(Boolean);
+        if(notes.length){
+          const note=document.createElement("small");
+          note.textContent=notes.join(" · ");
+          row.append(note);
+        }
+        const edit=document.createElement("button");
+        edit.type="button";edit.textContent="Manage permissions";
+        edit.setAttribute("aria-label","Manage permissions for "+user.username);
+        edit.onclick=()=>showEditor(user.username);
+        row.append(edit);
+        list.append(row);
+      }
+    }
+    function resetFilters(){
+      $("findUser").value=$("filterRole").value=$("filterStatus").value="";
+    }
+    function showEditor(name){
+      if(accountBusy||!isMasterUnlocked())return;
+      renderAccount(name);
+      $("editHeading").textContent=name?"Manage "+name:"Create account";
+      $("accountDirectory").hidden=true;
+      $("accountForm").hidden=false;
+      $("accountForm").append($("userMessage"));
+      $("sharedControls").hidden=true;
+      (name?$("editHeading"):$("userName")).focus();
+    }
+    function showDirectory(){
+      $("accountDirectory").hidden=false;
+      $("accountForm").hidden=true;
+      $("accountDirectory").before($("userMessage"));
+      $("sharedControls").hidden=false;
+      renderAccount();
+    }
+    function accountPending(busy){
+      accountBusy=busy;
+      for(const id of ["userFields","addUser","refreshUsers","toggleShared","backUsers","sharedRoom"])$(id).disabled=busy;
+      $("accountDirectory").inert=busy;
+    }
     function closeAccounts(){
       userGeneration++;
+      clearTimeout(statusTimer);
       directory={accounts:[],rooms:[]};
+      resetFilters();
       $("userList").replaceChildren();$("sharedRoom").replaceChildren();
-      renderAccount();renderShared();$("userFields").disabled=true;
+      $("userCount").textContent="";
+      showDirectory();renderShared();accountPending(true);
     }
-    async function loadAccounts(name="",message="",room=state.selectedRoom){
+    async function loadAccounts(message="",room=state.selectedRoom){
       const generation=++userGeneration;
+      clearTimeout(statusTimer);
+      accountPending(true);
       $("userMessage").textContent="Loading accounts…";
-      $("userFields").disabled=$("toggleShared").disabled=true;
       try{
         const {data}=await accountApi({action:"list"});
         if(generation!==userGeneration||!isMasterUnlocked())return;
         directory=data;
-        $("userList").replaceChildren(new Option("New account",""),...data.accounts.map(u=>
-          new Option(u.username+" · "+(u.disabled?"Disabled":u.until&&u.until<=Date.now()?"Expired":u.role),u.username)));
+        directory.accounts.sort((a,b)=>a.username.localeCompare(b.username,undefined,{numeric:true}));
         $("sharedRoom").replaceChildren(...data.rooms.map(r=>new Option(r.code,r.code)));
         if(data.rooms.some(r=>r.code===room))$("sharedRoom").value=room;
-        renderAccount(name);renderShared();
-        $("userFields").disabled=false;
+        showDirectory();accountPending(false);renderShared();drawAccounts();
         $("userMessage").textContent=message;
-      }catch(e){if(generation===userGeneration)$("userMessage").textContent=e.message}
+        function watchExpiry(){
+        const next=directory.accounts.reduce((n,u)=>u.until>Date.now()?Math.min(u.until,n):n,Infinity);
+        if(Number.isFinite(next))statusTimer=setTimeout(()=>{
+          if(generation===userGeneration){drawAccounts();watchExpiry()}
+        },Math.min(2147483647,next-Date.now()+50));
+        }
+        watchExpiry();
+      }catch(e){
+        if(generation!==userGeneration)return;
+        closeAccounts();
+        $("accountDirectory").inert=false;
+        $("refreshUsers").disabled=false;
+        $("userMessage").textContent=message+" "+e.message+" Refresh to retry.";
+      }
     }
     async function saveAccount(input,message){
+      if(accountBusy)return;
       const generation=++userGeneration;
-      $("userFields").disabled=$("toggleShared").disabled=true;
+      accountPending(true);
       $("userMessage").textContent="Saving…";
       try{
         await accountApi(input);
         if(generation!==userGeneration||!isMasterUnlocked())return;
-        await loadAccounts(input.action==="delete"?"":input.username||$("userList").value,message,input.roomCode||$("sharedRoom").value);
+        if(input.action==="create")resetFilters();
+        await loadAccounts(message,$("sharedRoom").value);
         if($("desk").open)desk();
       }catch(e){
         if(generation===userGeneration){
           $("userMessage").textContent=e.message;
-          $("userFields").disabled=false;renderShared();
+          accountPending(false);renderShared();
         }
       }
     }
     $("accounts").ontoggle=()=>{if($("accounts").open)loadAccounts();else closeAccounts()};
-    $("addUser").onclick=()=>{renderAccount();$("userName").focus()};
+    $("addUser").onclick=()=>showEditor("");
     $("refreshUsers").onclick=()=>loadAccounts();
-    $("userList").onchange=e=>renderAccount(e.target.value);
+    $("findUser").oninput=$("filterRole").onchange=$("filterStatus").onchange=drawAccounts;
+    $("clearFilters").onclick=()=>{resetFilters();drawAccounts()};
+    $("backUsers").onclick=()=>{
+      if(accountDirty&&!confirm("Discard unsaved account changes?"))return;
+      showDirectory();drawAccounts();$("findUser").focus();
+    };
+    $("accountForm").oninput=()=>accountDirty=true;
+    $("rights").onchange=()=>{$("userRole").value="custom"};
     $("userRole").onchange=renderRights;
     $("sharedRoom").onchange=renderShared;
     $("userPass").oninput=()=>{if($("userPass").value)$("userForce").checked=true};
@@ -1923,10 +2053,11 @@ const SHOUTOUT_THEMES = {
       if(password!==$("userRepeat").value.trim())return $("userMessage").textContent="Passwords do not match.";
       const rooms=[...$("userRooms").querySelectorAll("input:checked")].map(c=>c.value);
       if(!rooms.length)return $("userMessage").textContent="Choose at least one room.";
+      if(currentUserRecord&&!accountDirty)return $("userMessage").textContent="No changes to save.";
       if(currentUserRecord&&!confirm("Save changes to "+username+" and sign them out of all rooms?"))return;
       saveAccount({action:currentUserRecord?"update":"create",revision:currentUserRecord?.revision||"",username,password,rooms,
         role:$("userRole").value,rights:rightsBoxes.filter(c=>c.checked).map(c=>c.value),force:$("userForce").checked,
-        disabled:$("userDisabled").checked,until:Date.parse($("userUntil").value)||0},"Account saved.");
+        clearOverrides:$("clearOverrides").checked,disabled:$("userDisabled").checked,until:Date.parse($("userUntil").value)||0},"Account saved.");
     };
     for(const [id,action] of [["deleteUser","delete"],["signOutUser","logout"]]){
       $(id).onclick=()=>{
