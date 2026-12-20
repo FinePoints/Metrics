@@ -1,6 +1,6 @@
-# WaltonCast v1.2.71
+# WaltonCast v1.2.72
 
-If the v1.2.70 account backend and rules are deployed, publish only the website changes. No new Firebase deployment or migration is needed. The steps below cover upgrades from an older backend. Studio uses the original static slide templates, generator IDs and positions. Existing room passwords, sessions, TV pairings and schedules carry forward.
+If the v1.2.70 account backend and rules are deployed, run `bash deploy-room-accounts.sh` in Cloud Shell before publishing the website. This updates only roomAccounts, manageAccounts and accountLogin. Use Node.js 22 or newer. No new rules, migration, email service, trigger or scheduled job is required. The steps below cover upgrades from an older backend. Studio uses the original static slide templates, generator IDs and positions. Existing room passwords, sessions, TV pairings and schedules carry forward.
 
 ## Publish in this order
 
@@ -11,9 +11,15 @@ If the v1.2.70 account backend and rules are deployed, publish only the website 
 4. Keep Firebase anonymous sign-in enabled. Leave email providers disabled. This release retires manager email links, temporary email assignments and email recovery. The app does not send mail. The deployment does not change Firebase provider settings.
 5. Test in a pilot room. A web rollback should first disable review and resolve pending slides on the current version. Do not roll back to functions without authenticator support while 2FA is enabled.
 
+## Display → Room Accounts
+
+Both named Room Admins and anyone signed in with the enabled shared room password can create individual logins, set Viewer, Editor or Custom permissions, limit access, sign users out and remove access in that room. Shared logins cannot grant slide approval or manage reviewers. Share that password only with trusted managers. Turning shared login off or changing its password leaves previously created individual accounts in place. Review those accounts separately.
+
+Temporary passwords must be changed on first sign-in. Only single-room accounts can be reset or permanently deleted here. Removing a multi-room user drops only this assignment. Changes revoke sessions only in the affected room. Room Admin accounts and globally blocked accounts are managed in Control Center. Master Admin can inspect and clear room overrides there. The directory shows global defaults, and any room-specific changes appear in Manage permissions.
+
 ## Individual Accounts
 
-1. In Control Center open **Individual Accounts → Create account**. Use a unique username of 3–40 letters, digits, dots, underscores or hyphens, beginning with a letter or digit. Usernames are case insensitive and fixed after creation. Choose 1–100 rooms. The same permissions apply in each selected room. Only the separate Master Admin login can administer accounts or manage all rooms.
+1. In Control Center open **Individual Accounts → Create account**. Use a unique username of 3–40 letters, digits, dots, underscores or hyphens, beginning with a letter or digit. Usernames are case insensitive and fixed after creation. Choose 1–100 rooms. These defaults apply unless a room has its own settings. Only Master Admin can assign Room Admin roles or manage all rooms.
 2. Enter an initial password of six or more characters. Use a long, unique password and deliver it privately. First-login change is selected by default. An optional cutoff uses the time zone of the browser saving the account.
 3. In Studio or Display choose **Sign in with a username**, enter room code, username and password. Use **Change password** to rotate the password. A temporary password cannot open a room until changed. Remember Me lasts up to 30 days or the account cutoff. Log out and enter another assigned room to switch.
 4. Open **Individual Accounts** to see all rooms together. Search by username or room and filter by status or role. Choose **Manage permissions** to change roles, assign rooms, disable access, reset a password, sign out all devices or delete an account. Checking individual permissions switches the role to Custom. Use Refresh to see changes made by other admins. Saving an existing account ends its current sessions. Password reset requires a new password on next login by default. No email recovery is used. Deleting an account leaves slides and event records intact.
@@ -23,10 +29,10 @@ If the v1.2.70 account backend and rules are deployed, publish only the website 
 | --- | --- |
 | Viewer | Read the room gallery, history and display status |
 | Editor | Viewer plus Studio publishing, uploads, edits, restores of prior versions and reordering |
-| Room Admin | Editor plus recycle, delete, approve, kiosk controls, announcements and display management |
+| Room Admin | Editor plus recycle, delete, approve, kiosk controls, announcements, display management and room account management |
 | Custom | Viewer plus selected permissions. To restore from the bin enable both edit and delete. |
 
-Individual account logins use Firebase anonymous authentication for the device and server-side password verification for the username. All permissions are enforced by Firebase rules. Room renames preserve assignments. Reusing a deleted room code does not restore old access. Session expiry and revocation stop online access. Previously downloaded content cannot be remotely erased. Event attribution may fall back to a device ID if the session is no longer available when the trigger runs.
+Individual account logins use Firebase anonymous authentication for the device and server-side password verification for the username. Firebase rules and Cloud Functions enforce access. Room renames preserve assignments. Reusing a deleted room code does not restore old access. Session expiry and revocation stop online access. Previously downloaded content cannot be remotely erased. Event attribution may fall back to a device ID if the session is no longer available when the trigger runs.
 
 ## Access and activity
 

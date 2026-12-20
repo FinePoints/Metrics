@@ -759,9 +759,9 @@ body:not(.kiosk-mode) #galleryDrawer .drawer-head h2{color:white}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child h3{color:var(--cast-heading)}
 body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var(--cast-secondary);font-weight:450}
 </style>
-  <script defer src="updates.js?v=1.2.71" data-version="1.2.71"></script>
-  <link rel="stylesheet" href="operations.css?v=1.2.71">
-  <script src="operations.js?v=1.2.71"></script>
+  <script defer src="updates.js?v=1.2.72" data-version="1.2.72"></script>
+  <link rel="stylesheet" href="operations.css?v=1.2.72">
+  <script src="operations.js?v=1.2.72"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -916,6 +916,12 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
             </div>
             <h3>Assigned rooms</h3>
             <div id="userRooms" class="cast-checks"></div>
+            <div id="localAccess" hidden>
+              <h3>Room permissions</h3>
+              <p>These settings take priority in the rooms below. Global account limits still apply. Promotion to Room Admin clears all room settings.</p>
+              <ul id="localGrants"></ul>
+              <label><input id="clearOverrides" type="checkbox"> Replace all room settings with the account defaults on save</label>
+            </div>
             <div class="cast-grid">
               <label><span id="userPassLabel">Temporary password</span><input id="userPass" type="password" autocomplete="new-password" minlength="6" maxlength="256"></label>
               <label>Confirm password<input id="userRepeat" type="password" autocomplete="new-password" maxlength="256"></label>
@@ -1154,7 +1160,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.71";
+    const APP_VERSION = "1.2.72";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -1862,6 +1868,15 @@ const SHOUTOUT_THEMES = {
       $("userRole").value=user?.role||"viewer";
       rightsBoxes.forEach(c=>c.checked=!!user?.rights.includes(c.value));
       renderRights();
+      $("localAccess").hidden=!user?.overrides?.length;
+      $("clearOverrides").checked=false;
+      $("localGrants").replaceChildren();
+      for(const grant of user?.overrides||[]){
+        const li=document.createElement("li");
+        li.textContent=[grant.code,roleNames[grant.role],...grant.rights.map(r=>rightNames[r]),
+          grant.disabled?"Disabled":"",grant.until?"Ends "+new Date(grant.until).toLocaleString():""].filter(Boolean).join(" · ");
+        $("localGrants").append(li);
+      }
       $("userRooms").replaceChildren();
       for(const {code} of directory.rooms){
         const label=document.createElement("label"),check=document.createElement("input");
@@ -1922,7 +1937,7 @@ const SHOUTOUT_THEMES = {
         permissions.textContent=["View",...user.rights.map(right=>rightNames[right])].join(" · ");
         permissions.className="account-rights";
         row.append(heading,scope,permissions);
-        const notes=[user.force?"Password change required":"",user.until?
+        const notes=[user.overrides?.length?"Room permissions in "+user.overrides.map(r=>r.code).join(", "):"",user.force?"Password change required":"",user.until?
           (user.until<=Date.now()?"Expired ":"Expires ")+new Date(user.until).toLocaleString():""].filter(Boolean);
         if(notes.length){
           const note=document.createElement("small");
@@ -2042,7 +2057,7 @@ const SHOUTOUT_THEMES = {
       if(currentUserRecord&&!confirm("Save changes to "+username+" and sign them out of all rooms?"))return;
       saveAccount({action:currentUserRecord?"update":"create",revision:currentUserRecord?.revision||"",username,password,rooms,
         role:$("userRole").value,rights:rightsBoxes.filter(c=>c.checked).map(c=>c.value),force:$("userForce").checked,
-        disabled:$("userDisabled").checked,until:Date.parse($("userUntil").value)||0},"Account saved.");
+        clearOverrides:$("clearOverrides").checked,disabled:$("userDisabled").checked,until:Date.parse($("userUntil").value)||0},"Account saved.");
     };
     for(const [id,action] of [["deleteUser","delete"],["signOutUser","logout"]]){
       $(id).onclick=()=>{

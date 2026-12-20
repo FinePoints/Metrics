@@ -241,6 +241,101 @@ async function assignedSessions(tx, rooms, name) {
   const groups=await Promise.all(rooms.map(room=>tx.get(sessionsFor(room).where("username","==",name))));
   return groups.flatMap(group=>group.docs);
 }
+// Each room has an opaque, server-owned key. The same username can have
+// different rights or a shorter expiration in one room without affecting others.
+function roomAccess(account,key){
+  const local=account.overrides?.[key];
+  const end=Math.min(account.until||Infinity,local?.until||Infinity);
+  return {
+    role:local?.role??account.role, rights:local?.rights??account.rights,
+    disabled:account.disabled||!!local?.disabled,
+    until:Number.isFinite(end)?end:0
+  };
+}
+
+exports.roomAccounts=onCall(async request=>{
+  const uid=identity(request);
+  const input=request.data||{};
+  const room=roomName(input.roomCode),action=input.action;
+  const deny=()=>new HttpsError("permission-denied","Room Admin access required for this action.");
+  return db.runTransaction(async tx=>{
+    const metaRef=roomMeta(room);
+    const [session,meta]=await Promise.all([tx.get(sessionsFor(room).doc(uid)),tx.get(metaRef)]);
+    const actor=session.data();
+    if(!active(session)||!meta.exists)throw deny();
+    let key=meta.data().accountKey,adminUntil=0;
+    if(actor.username){
+      if(actor.role!=="admin")throw deny();
+      const owner=(await tx.get(db.doc(accountCollection+"/"+actor.username))).data();
+      if(!key||!owner?.keys.includes(key))throw deny();
+      const current=roomAccess(owner,key);
+      if(current.role!=="admin"||current.disabled||(current.until&&current.until<=Date.now()))throw deny();
+      adminUntil=current.until;
+    }else if(meta.data().sharedDisabled)throw deny();
+    if(action==="list"){
+      const rows=key?(await tx.get(db.collection(accountCollection).where("keys","array-contains",key))).docs:[];
+      return {adminUntil,accounts:rows.map(row=>{
+        const data=row.data(),access=roomAccess(data,key);
+        const protectedReviewer=!actor.username&&access.rights.includes("approve");
+        const locked=protectedReviewer||data.role==="admin"||data.disabled||!!(data.until&&data.until<=Date.now());
+        return {username:row.id,...access,locked,protectedReviewer,revision:data.revision,
+          exclusive:data.keys.length===1,limit:data.until||0};
+      })};
+    }
+    if(!["create","update","logout","remove"].includes(action)||input.rooms!==undefined)throw deny();
+    const username=accountName(input.username);
+    const ref=db.doc(accountCollection+"/"+username);
+    const account=(await tx.get(ref)).data();
+    const creating=action==="create";
+    if(creating){
+      if(account)throw new HttpsError("already-exists","Username unavailable. Choose another.");
+    }else{
+      if(!key||!account?.keys.includes(key)||username===actor.username||account.role==="admin"||
+         account.disabled||(account.until&&account.until<=Date.now()))throw deny();
+      if(!actor.username&&roomAccess(account,key).rights.includes("approve"))throw deny();
+      if(input.revision!==account.revision)
+        throw new HttpsError("failed-precondition","Account changed. Refresh and try again.");
+    }
+    const sessions=creating?[]:await assignedSessions(tx,[room],username);
+    const change={revision:randomHex(),updatedAt:timestamp()};
+    if(action==="remove"){
+      if(account.keys.length===1)tx.delete(ref);
+      else {
+        const overrides={...account.overrides};
+        delete overrides[key];
+        tx.update(ref,{...change,keys:account.keys.filter(k=>k!==key),overrides});
+      }
+    }else if(action!=="logout"){
+      if(!["viewer","editor","custom"].includes(input.role))throw deny();
+      const rights=accountRights(input.role,input.rights);
+      if(!actor.username&&rights.includes("approve"))throw deny();
+      const until=input.until??0;
+      if(until!==0&&(!Number.isSafeInteger(until)||until<=Date.now()||until>253402300799000))
+        throw new HttpsError("invalid-argument","Choose a future expiration.");
+      if(adminUntil&&(!until||until>adminUntil))
+        throw new HttpsError("invalid-argument","Access cannot outlast your own account.");
+      if(account?.until&&(!until||until>account.until))
+        throw new HttpsError("invalid-argument","Access cannot extend beyond the Master Admin cutoff.");
+      const grant={role:input.role,rights,until,disabled:input.disabled===true};
+      if(creating||input.password){
+        if(!creating && account.keys.length!==1)throw deny();
+        Object.assign(change,await credentials(password(input.password,true)),{force:true});
+        tx.delete(limitRef("account",username));
+      }
+      if(creating){
+        if(!key){key=randomHex();tx.update(metaRef,{accountKey:key})}
+        tx.create(ref,{...change,role:grant.role,rights,keys:[key],disabled:false,until:0,
+          overrides:until||grant.disabled?{[key]:grant}:{}});
+      }else{
+        tx.update(ref,{...change,overrides:{...account.overrides,[key]:grant}});
+      }
+    }
+    for(const row of sessions)tx.delete(row.ref);
+    audit(tx,"Room account "+action,uid,room,(actor.username||"Shared login")+" → "+username);
+    return {ok:true};
+  });
+});
+
 exports.manageAccounts = onCall(async request=>{
   const uid=identity(request);
   const input=request.data||{};
@@ -270,7 +365,12 @@ exports.manageAccounts = onCall(async request=>{
         rooms:[...rooms].map(([code,r])=>({code,shared:!r.sharedDisabled})),
         accounts:users.docs.map(d=>{
           const {role,rights,until,disabled,force,revision}=d.data();
-          return {username:d.id,role,rights,until,disabled,force,revision,rooms:assigned(d.data())};
+          const codes=assigned(d.data());
+          const overrides=codes.flatMap(code=>{
+            const local=d.data().overrides?.[rooms.get(code).accountKey];
+            return local?[{code,...local}]:[];
+          });
+          return {username:d.id,role,rights,until,disabled,force,revision,rooms:codes,overrides};
         })
       };
     }
@@ -298,7 +398,9 @@ exports.manageAccounts = onCall(async request=>{
         tx.update(roomMeta(code),{accountKey:created});
         return created;
       });
-      tx.set(ref,{...existing,...passwordUpdate,keys,role:input.role,rights,until,disabled:input.disabled===true,
+      const overrides=input.clearOverrides||input.role==="admin"?{}:
+        Object.fromEntries(Object.entries(existing?.overrides||{}).filter(([key])=>keys.includes(key)));
+      tx.set(ref,{...existing,...passwordUpdate,keys,overrides,role:input.role,rights,until,disabled:input.disabled===true,
         force:input.force===true,revision:randomHex(),updatedAt:timestamp()});
       if(passwordUpdate.passwordHash)tx.delete(limitRef("account",username));
     }else if(action==="delete")tx.delete(ref);
@@ -322,7 +424,8 @@ exports.accountLogin = onCall(async request=>{
     const now=Date.now(), account=user.data(), key=meta.data()?.accountKey;
     if(personal.data()?.lockedUntil>now||shared.data()?.lockedUntil>now)
       throw new HttpsError("resource-exhausted","Too many attempts. Try again in ten minutes.");
-    if(!account || account.disabled || (account.until && account.until<=now) ||
+    const access=account&&roomAccess(account,key);
+    if(!account || access.disabled || (access.until && access.until<=now) ||
         !key || !account.keys.includes(key) || !await matches(secret,account)){
       noteFailure(tx,personal,now,MAX_ATTEMPTS);
       if(account)noteFailure(tx,shared,now,32);
@@ -340,14 +443,14 @@ exports.accountLogin = onCall(async request=>{
       tx.update(ref,{...await credentials(next),force:false,revision:randomHex()});
       audit(tx,"Account password changed",uid,room,username);
     }
-    const expiresAt=Math.min(Date.now()+ROOM_SESSION_MS,account.until||Infinity);
+    const expiresAt=Math.min(Date.now()+ROOM_SESSION_MS,access.until||Infinity);
     if(expiresAt<=Date.now())throw new HttpsError("permission-denied","Account expired.");
     const session=sessionsFor(room).doc(uid);
     for(const row of prior)if(row.ref.path!==session.path)tx.delete(row.ref);
-    tx.set(session,{uid,username,role:account.role,rights:account.rights,expiresAt,unlockedAt:timestamp()});
+    tx.set(session,{uid,username,role:access.role,rights:access.rights,expiresAt,unlockedAt:timestamp()});
     if(personal.exists)tx.delete(personal.ref);
     audit(tx,"Account login",uid,room,username);
-    return {ok:true,username,rights:account.rights,roomCode:room,expiresAt};
+    return {ok:true,username,rights:access.rights,roomCode:room,expiresAt};
   });
   if(!result)throw new HttpsError("permission-denied","Check your login details and room access.");
   return result;

@@ -66,6 +66,38 @@ const call=(name,uid,data={})=>api[name].run({auth:{uid,token:{bootstrapMaster:u
   await manage({...await current(),action:"delete"});
   await assert.rejects(login("phone",roomCode,"changed"));
   console.log("Individual account lifecycle and room isolation passed");
+  {
+    const local=(action,fields={})=>call("roomAccounts","chief-device",{roomCode,...fields,action});
+    for(const [username,role,rooms] of [["chief","admin",[roomCode]],["team","editor",[roomCode,"OTHER"]],["outside","viewer",["OTHER"]]])
+      await manage({action:"create",username,role,rooms,password});
+    await call("accountLogin","chief-device",{username:"chief",password,roomCode});
+    const rows=async()=>(await local("list")).accounts;
+    const team=async()=>(await rows()).find(r=>r.username==="team");
+    assert.deepEqual((await rows()).map(r=>r.username).sort(),["chief","team"]);
+    await assert.rejects(local("list",{roomCode:"OTHER"}));
+    await assert.rejects(local("remove",(await rows()).find(r=>r.username==="chief")));
+    await assert.rejects(local("update",{...await team(),password:"changed"}));
+    await assert.rejects(local("update",{...await team(),role:"admin"}));
+    await local("create",{username:"roomonly",password,role:"viewer"});
+    const sign=code=>call("accountLogin","staff-"+code,{roomCode:code,username:"team",password});
+    await sign(roomCode);await sign("OTHER");
+    await local("update",{...await team(),role:"custom",rights:["edit"]});
+    const live=async code=>(await db.doc(root+"rooms/"+code+"/adminSessions/staff-"+code).get()).exists;
+    assert(!await live(roomCode)&&await live("OTHER"));
+    assert.deepEqual((await sign(roomCode)).rights,["edit"]);
+    assert.deepEqual((await sign("OTHER")).rights,["generate","edit"]);
+    const masterRow=async()=>(await manage({action:"list"})).accounts.find(r=>r.username==="team");
+    assert.equal((await masterRow()).overrides[0].code,roomCode);
+    await manage({...await masterRow(),action:"update",clearOverrides:true});
+    assert.equal((await team()).role,"editor");
+    await local("update",{...await team(),disabled:true});
+    await assert.rejects(sign(roomCode));await sign("OTHER");
+    await local("remove",await team());
+    await assert.rejects(sign(roomCode));
+    assert(await live("OTHER"));
+    assert.deepEqual((await masterRow()).rooms,["OTHER"]);
+    console.log("Room account isolation passed");
+  }
   const secure=(action,code)=>call("configureSecurity","owner",{action,code,currentPassword:password});
   const {secret}=await secure("prepare");
   await secure("enable",new TOTP({secret}).generate());

@@ -19,7 +19,7 @@ function fixture() {
   const doc = path => ({path, get:()=>snapshot(path), delete:()=>records.delete(path)});
   const db = {
     doc, collection:path=>({path, doc:id=>doc(path+"/"+id), query:true,
-      where:(key,op,value)=>{assert.equal(op,"==");return {path,query:true,filter:r=>r[key]===value}}}),
+      where:(key,op,value)=>{assert(["==","array-contains"].includes(op));return {path,query:true,filter:r=>op==="=="?r[key]===value:r[key].includes(value)}}}),
     runTransaction(fn) {
       // Serialize commits, discard writes on exceptions and enforce Firestore read order.
       const operation = tail.then(async () => {
@@ -251,4 +251,36 @@ test("individual password attempts are throttled and shared login can be turned 
   await assert.rejects(shared(),denied);
   await manage({action:"shared",roomCode:"AA",enabled:true});
   await shared();
+});
+
+test("Shared room access manages local accounts only and respects shared login revocation",async()=>{
+  const {call,legacy,get}=fixture();
+  legacy(master,"master");
+  legacy("roomMeta/AA","roompass");
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  await call("unlockRoom","desk",{roomCode:"AA",password:"roompass"});
+  const local=(action,fields={})=>call("roomAccounts","desk",{roomCode:"AA",...fields,action});
+  const spec={username:"morgan",password:"initial",role:"viewer"};
+  await assert.rejects(local("create",{...spec,role:"admin"}),denied);
+  await assert.rejects(local("create",{...spec,rooms:["BB"]}),denied);
+  await assert.rejects(local("create",{...spec,role:"custom",rights:["approve"]}),denied);
+  await local("create",spec);
+  const [row]=(await local("list")).accounts;
+  assert(row.exclusive && !row.passwordHash);
+  const login=newPassword=>call("accountLogin","staff",{...spec,roomCode:"AA",newPassword});
+  assert((await login()).changeRequired);
+  await login("newsecret");
+  await assert.rejects(call("roomAccounts","staff",{action:"list",roomCode:"AA"}),denied);
+  await assert.rejects(local("update",row));
+  const current=async()=>(await local("list")).accounts[0];
+  await local("logout",await current());
+  assert(!get("rooms/AA/adminSessions/staff"));
+  await local("update",{...await current(),disabled:true});
+  assert((await current()).disabled);
+  await local("update",{...await current(),disabled:false,password:"replace"});
+  assert((await call("accountLogin","staff",{roomCode:"AA",username:"morgan",password:"replace"})).changeRequired);
+  await local("remove",await current());
+  assert.equal((await local("list")).accounts.length,0);
+  await call("manageAccounts","owner",{action:"shared",roomCode:"AA",enabled:false});
+  await assert.rejects(local("list"),denied);
 });
