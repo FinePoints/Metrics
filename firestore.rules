@@ -44,6 +44,9 @@ service cloud.firestore {
         let tv = /databases/$(database)/documents/artifacts/$(appId)/public/data/rooms/$(room)/trustedKiosks/$(request.auth.uid);
         return (roomSession(room) && knownRoom(room)) || (active(tv) && sameRoom(room, get(tv).data.epoch));
       }
+      match /trustedAssignments/{uid} {
+        allow get: if owner(uid);
+      }
       match /rooms/{room}/trustedKiosks/{uid} {
         allow list: if master() || (knownRoom(room) && can(room, "displays"));
         allow get: if master() || (knownRoom(room) && can(room, "displays")) || (owner(uid) && (resource == null || sameRoom(room,resource.data.epoch)));
@@ -178,7 +181,8 @@ service cloud.firestore {
       match /rooms/{room}/screens/{uid} {
         allow read: if roomSession(room) && knownRoom(room);
         allow create, update: if owner(uid) && viewer(room) && (can(room,"displays") || !roomSession(room))
-          && request.resource.data.keys().hasOnly(['seen','status','slide','version','day','stats','capture','preview'])
+          && request.resource.data.keys().hasOnly(['seen','status','slide','version','day','stats','capture','preview','label'])
+          && request.resource.data.get('label','') is string && request.resource.data.get('label','').size() <= 40
           && request.resource.data.get('version','') is string && request.resource.data.get('version','').size() <= 24
           && request.resource.data.get('day','') is string && request.resource.data.get('day','').size() <= 16
           && request.resource.data.get('stats',{}) is map && request.resource.data.get('stats',{}).size() <= 200

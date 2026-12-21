@@ -763,19 +763,44 @@ async function requireTrustedKioskManager(uid, roomCode) {
 exports.manageTrustedKiosk = onCall(async request => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Sign in first.");
-  const {action, roomCode, deviceId, code} = request.data || {};
+  const {action, roomCode, deviceId, code, label} = request.data || {};
   if (typeof roomCode !== "string" || !/^[A-Z0-9_-]{2,128}$/.test(roomCode))
     throw new HttpsError("invalid-argument", "Enter a valid room code.");
+  const cleanLabel = typeof label === "string" ? label.trim().slice(0, 40) : "";
   const root = "artifacts/" + APP_ID + "/public/data";
   const metaRef = db.doc(root + "/roomMeta/" + roomCode);
   const devices = db.collection(root + "/rooms/" + roomCode + "/trustedKiosks");
-  if (action === "issue" || action === "revoke") {
+  if (action === "issue" || action === "revoke" || action === "approve" || action === "rename") {
     await requireTrustedKioskManager(uid, roomCode);
-    if (action === "revoke") {
+    if (action === "revoke" || action === "approve" || action === "rename") {
       if (typeof deviceId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(deviceId))
         throw new HttpsError("invalid-argument", "Invalid device.");
+    }
+    if (action === "revoke") {
       await devices.doc(deviceId).delete();
       return {ok:true};
+    }
+    if (action === "rename") {
+      const ref = devices.doc(deviceId);
+      await db.runTransaction(async tx => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) throw new HttpsError("not-found", "Paired TV not found.");
+        tx.update(ref, {label: cleanLabel});
+      });
+      return {ok:true, label: cleanLabel};
+    }
+    if (action === "approve") {
+      const now = Date.now();
+      await db.runTransaction(async tx => {
+        const meta = await tx.get(metaRef);
+        if (!meta.exists) throw new HttpsError("not-found", "Room unavailable.");
+        const epoch = meta.data().kioskEpoch || crypto.randomBytes(16).toString("hex");
+        if (!meta.data().kioskEpoch) tx.update(metaRef, {kioskEpoch: epoch});
+        tx.set(devices.doc(deviceId), {epoch, renewAt: now + TV_DAY, expiresAt: now + 7 * TV_DAY, label: cleanLabel});
+        tx.set(db.doc(root + "/trustedAssignments/" + deviceId), {roomCode, label: cleanLabel, expiresAt: now + 10 * 60000});
+        audit(tx, "TV approved", uid, roomCode);
+      });
+      return {ok:true, label: cleanLabel};
     }
     const secret = generatePairCode();
     const until = Date.now() + 10*60000;
@@ -822,7 +847,8 @@ exports.manageTrustedKiosk = onCall(async request => {
       if (!settings.kioskEpoch || grant.epoch !== settings.kioskEpoch || !(grant.expiresAt > now)) throw invalid();
       if (now < grant.renewAt) return {ok:true};
     }
-    tx.set(ref,{epoch:settings.kioskEpoch,renewAt:now+TV_DAY,expiresAt:now+7*TV_DAY});
+    const nextLabel = cleanLabel || (typeof grant.label === "string" ? grant.label : "");
+    tx.set(ref,{epoch:settings.kioskEpoch,renewAt:now+TV_DAY,expiresAt:now+7*TV_DAY,label:nextLabel});
     return {ok:true};
   });
   if (!result) throw invalid();
