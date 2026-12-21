@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.91";
+    const APP_VERSION = "1.2.92";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -138,7 +138,7 @@ const SHOUTOUT_THEMES = {
       if(!isMasterUnlocked()||unwatch)return;
       libraryMessage("Loading themes…");
       unwatch=onSnapshot(themeCollection(),snap=>{
-        themes=snap.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>a.name.localeCompare(b.name));
+        themes=snap.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.name||"").localeCompare(b.name||"",undefined,{numeric:true,sensitivity:"base"}));
         const current=preferred||$("libTheme").value;
         $("libTheme").replaceChildren(...themes.map(t=>new Option(t.name,t.id)));
         if(themes.some(t=>t.id===current)){$("libTheme").value=current;preferred=""}
@@ -152,7 +152,7 @@ const SHOUTOUT_THEMES = {
       $("libSave").disabled=working||!theme;
       $("removeTheme").disabled=working||!theme||!!Object.keys(theme.images).length;
       if(!theme){list.textContent="Create a theme to start.";return}
-      const entries=Object.entries(theme.images);
+      const entries=Object.entries(theme.images).sort(([,a],[,b])=>(a.name||"").localeCompare(b.name||"",undefined,{numeric:true,sensitivity:"base"}));
       if(!entries.length)list.textContent="This theme is empty.";
       for(const [id,item] of entries){
         const row=document.createElement("div"),name=document.createElement("span"),remove=document.createElement("button");
@@ -226,16 +226,79 @@ const SHOUTOUT_THEMES = {
       paint.addColorStop(0,$("libStart").value);paint.addColorStop(1,$("libEnd").value);
       ctx.fillStyle=paint;ctx.fillRect(0,0,c.width,c.height);return c;
     }
+    let batchItems=[], batchUrls=[];
+    function cleanBgName(filename){
+      return String(filename||"").replace(/\.[^.]+$/,"").replace(/[_-]+/g," ").trim().slice(0,90);
+    }
+    function clearBatch(){
+      batchUrls.forEach(u=>URL.revokeObjectURL(u));
+      batchUrls=[];
+      batchItems=[];
+      if($("libBatch")){$("libBatch").replaceChildren();$("libBatch").hidden=true;}
+    }
+    function renderBatch(){
+      const wrap=$("libBatch");
+      wrap.replaceChildren();
+      const multi=$("libSource").value==="upload" && batchItems.length>1;
+      wrap.hidden=!multi;
+      $("libNameField").hidden=multi;
+      $("libName").required=!multi;
+      $("libSave").textContent=multi?`Add ${batchItems.length} backgrounds to theme`:"Add to theme";
+      if(!multi)return;
+      batchItems.forEach((entry,idx)=>{
+        const row=document.createElement("div");
+        row.className="bg-batch-row";
+        const thumb=document.createElement("img");
+        thumb.src=entry.url;thumb.alt="";
+        const input=document.createElement("input");
+        input.type="text";input.maxLength=90;input.required=true;
+        input.placeholder="Background name";
+        input.value=entry.name;
+        input.oninput=()=>{entry.name=input.value;};
+        const rm=document.createElement("button");
+        rm.type="button";rm.className="btn-danger";rm.textContent="Remove";
+        rm.onclick=()=>{
+          batchItems.splice(idx,1);
+          if(batchItems.length===1){
+            $("libName").value=batchItems[0].name;
+            if(previewURL)URL.revokeObjectURL(previewURL);
+            previewURL=URL.createObjectURL(batchItems[0].file);
+            $("libPreview").src=previewURL;$("libPreview").hidden=false;
+          }else if(!batchItems.length){
+            $("libFile").value="";$("libPreview").hidden=true;
+          }
+          renderBatch();
+        };
+        row.append(thumb,input,rm);
+        wrap.append(row);
+      });
+    }
     function previewLibrary(){
-      const src=$("libSource").value,file=$("libFile").files[0];
+      const src=$("libSource").value,files=[...$("libFile").files];
       $("libUpload").hidden=src!=="upload";$("libCopy").hidden=src!=="copy";$("libMake").hidden=src!=="make";
       if(previewURL)URL.revokeObjectURL(previewURL);
       const preview=$("libPreview");
+      if(src==="upload"){
+        clearBatch();
+        if(files.length>1){
+          batchItems=files.map(file=>{const url=URL.createObjectURL(file);batchUrls.push(url);return {file,name:cleanBgName(file.name),url};});
+          preview.hidden=true;preview.removeAttribute("src");
+          renderBatch();
+          return;
+        }
+        renderBatch();
+        const file=files[0];
+        if(file){
+          if(!$("libName").value.trim())$("libName").value=cleanBgName(file.name);
+          previewURL=URL.createObjectURL(file);preview.src=previewURL;preview.hidden=false;
+        }else{preview.hidden=true;preview.removeAttribute("src")}
+        return;
+      }
+      clearBatch();
+      renderBatch();
       preview.hidden=false;
       if(src==="make")preview.src=gradient(640,360).toDataURL("image/jpeg",.9);
       else if(src==="copy")preview.src=$("libLegacy").value;
-      else if(file){previewURL=URL.createObjectURL(file);preview.src=previewURL}
-      else{preview.hidden=true;preview.removeAttribute("src")}
     }
     function updateLegacy(){
       $("libLegacy").replaceChildren(...legacyFiles[$("libType").value].map(([label,path])=>new Option(label,path)));
@@ -267,12 +330,37 @@ const SHOUTOUT_THEMES = {
     }
     $("addBackdrop").onsubmit=e=>{
       e.preventDefault();
-      const theme=selectedTheme(),type=$("libType").value,name=$("libName").value.trim(),src=$("libSource").value;
+      const theme=selectedTheme(),type=$("libType").value,src=$("libSource").value;
+      if(!theme)return;
+      if(src==="upload" && batchItems.length>1){
+        const queue=batchItems.map(x=>({file:x.file,name:x.name.trim()}));
+        if(queue.some(x=>!x.name))return libraryMessage("Enter a name for every background.");
+        libraryTask(async()=>{
+          let added=0,resized=0;
+          for(let i=0;i<queue.length;i++){
+            const {file:raw,name}=queue[i];
+            if(!["image/jpeg","image/png","image/webp"].includes(raw.type)||raw.size===0||raw.size>=MAX_IMAGE_BYTES)
+              throw Error(`"${raw.name}" must be a JPEG, PNG or WebP under 15 MB.`);
+            libraryMessage(`Uploading ${i+1} of ${queue.length}: ${name}…`);
+            const fitted=await fitLibraryUpload(raw);
+            if(fitted!==raw)resized++;
+            const id=crypto.randomUUID(),ref=themeDoc(theme.id);
+            await updateDoc(ref,{["images."+id]:{name,type,banner:"none",ready:false}});
+            await uploadBytesResumable(backdropRef(theme.id,id),fitted,{contentType:fitted.type});
+            await updateDoc(ref,{["images."+id+".ready"]:true});
+            added++;
+          }
+          $("libFile").value="";clearBatch();previewLibrary();
+          libraryMessage(`Added ${added} backgrounds to ${theme.name}.`+(resized?` (${resized} resized to 16:9 without cropping.)`:""));
+        });
+        return;
+      }
+      const name=$("libName").value.trim();
       const legacyPath=src==="copy"?$("libLegacy").value:"";
       const banner=legacyPath.includes("/harvest/")?"harvest":legacyPath.includes("/christmas/")?"christmas":"none";
-      if(!theme||!name)return;
+      if(!name)return;
       libraryTask(async()=>{
-        let file=$("libFile").files[0];
+        let file=(batchItems[0]?.file)||$("libFile").files[0];
         if(src==="make")file=await new Promise(resolve=>gradient().toBlob(resolve,"image/png"));
         if(src==="copy"){
           const response=await fetch(legacyPath);
@@ -288,7 +376,7 @@ const SHOUTOUT_THEMES = {
         const task=uploadBytesResumable(backdropRef(theme.id,id),file,{contentType:file.type});
         await task;
         await updateDoc(ref,{["images."+id+".ready"]:true});
-        $("libName").value="";$("libFile").value="";previewLibrary();
+        $("libName").value="";$("libFile").value="";clearBatch();previewLibrary();
         libraryMessage("Added "+name+" to "+theme.name+"."+(original!==file?" Resized to 16:9 without cropping.":""));
       });
     };
