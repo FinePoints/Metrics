@@ -512,41 +512,9 @@
     .btn-danger{background:#fff5f5;border-color:#f6baba}
     .pill.live{background:#08783c;color:white}
     .card,.modal{--pad:16px;padding:var(--pad);border-radius:11px;box-shadow:0 3px 8px #00224412;min-width:0}
-    aside.card>.card-head,.cc-card-head{
+    aside.card>.card-head{
       margin:calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0;padding:14px var(--pad);
-      background:var(--wm-blue);color:white;border-radius:10px 10px 0 0;font-size:17px}
-    aside.card>.card-head{background:var(--wm-navy)}
-    .cc-card-head h2,.cc-card-head h3{color:white;margin:0;font-size:16px}
-    .cc-card-head .helper-text,.cc-card-head small{color:rgba(255,255,255,.84)}
-    .cc-card-danger>.cc-card-head{background:#b42329}
-    .cc-card-danger{border-color:#f5c2c7;background:#fffafa}
-    .cc-sidebar{position:sticky;top:16px}
-    .cc-sidebar .room-list{max-height:calc(100vh - 250px)}
-    .cc-room-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 18px;background:linear-gradient(135deg,#002244 0%,#0046a3 100%);color:white;border-radius:12px;box-shadow:0 6px 20px rgba(0,34,68,.16)}
-    .cc-room-bar h2{margin:0;font-size:20px;color:white;letter-spacing:.2px}
-    .cc-room-bar .helper-text{color:rgba(255,255,255,.8);margin-top:2px}
-    .cc-room-bar .btn-link{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.32);color:white}
-    .cc-room-bar .btn-link:hover{background:rgba(255,255,255,.24)}
-    .cc-tabs{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:6px;background:white;border:1px solid var(--border);border-radius:12px;box-shadow:0 2px 8px rgba(0,34,68,.06)}
-    .cc-tab-group{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
-    .cc-tab-sep{width:1px;height:24px;background:#d8e3f0;margin:0 4px}
-    .cc-tab{min-height:36px;padding:7px 13px;border-radius:8px;border:1px solid transparent;background:transparent;color:#354a66;font-size:13.5px;font-weight:700;cursor:pointer;box-shadow:none}
-    .cc-tab:hover{background:#eef5ff;color:#004299}
-    .cc-tab[aria-selected="true"]{background:var(--wm-blue);color:white;border-color:var(--wm-blue)}
-    .cc-tab.cc-tab-global[aria-selected="true"]{background:var(--wm-navy);border-color:var(--wm-navy)}
-    .cc-pane{display:flex;flex-direction:column;gap:16px}
-    .cc-pane[hidden]{display:none!important}
-    .cc-grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
-    .cc-pane details.cc-flat>summary{display:none}
-    .cc-pane details.cc-flat{padding:var(--pad)!important}
-    .cc-pane .card-subhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--border)}
-    .cc-pane .card-subhead h3{margin:0;font-size:15.5px;font-weight:800;color:var(--wm-navy)}
-    @media(max-width:900px){
-      .cc-sidebar{position:static}
-      .cc-sidebar .room-list{max-height:220px}
-      .cc-grid-2{grid-template-columns:minmax(0,1fr)}
-      .cc-tab-sep{display:none}
-    }
+      background:var(--wm-navy);color:white;border-radius:10px 10px 0 0;font-size:17px}
     .field label{text-transform:none;letter-spacing:0;color:var(--text);font-size:14px}
     input,select,textarea{min-width:0;max-width:100%;font:inherit}
     .room-list{max-height:260px;overflow:auto}
@@ -597,12 +565,12 @@
     @media(min-width:760px){.recover-row{grid-template-columns:84px minmax(0,1fr) auto}.recover-actions{grid-column:3}}
   
 </style>
-  <!-- const APP_VERSION = "1.2.85"; -->
-  <script defer src="updates.js?v=1.2.85" data-version="1.2.85"></script>
-  <link rel="stylesheet" href="shared.css?v=1.2.85">
-  <link rel="stylesheet" href="operations.css?v=1.2.85">
-  <script defer src="shared.js?v=1.2.85"></script>
-  <script defer src="operations.js?v=1.2.85"></script>
+  <!-- const APP_VERSION = "1.2.86"; -->
+  <script defer src="updates.js?v=1.2.86" data-version="1.2.86"></script>
+  <link rel="stylesheet" href="shared.css?v=1.2.86">
+  <link rel="stylesheet" href="operations.css?v=1.2.86">
+  <script defer src="shared.js?v=1.2.86"></script>
+  <script defer src="operations.js?v=1.2.86"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -723,11 +691,11 @@
 
       <!-- TAB 1: LIVE TVs & ALERTS -->
       <div class="cc-pane" data-cc-pane="tvs" role="tabpanel" aria-labelledby="tabBtnTvs">
-        <section id="controlDeck" class="card" style="padding:16px;">
-          <div class="tools" style="margin:-16px -16px 12px;padding:14px 16px;background:var(--wm-navy);border-radius:10px 10px 0 0;">
+        <section id="controlDeck" class="card">
+          <div class="tools cc-deck-head">
             <h3>Live Displays</h3>
             <small>Check-in every 40s · Offline after 100s</small>
-            <button type="button" id="castNotify" title="While this dashboard is open" style="margin-left:auto;">Enable browser alerts</button>
+            <button type="button" id="castNotify" title="While this dashboard is open">Enable browser alerts</button>
           </div>
           <div id="castAlerts" role="status" hidden></div>
           <div id="snapshotStatus" role="status"></div>
@@ -1059,6 +1027,6 @@
     </section>
   </main>
 
-  <script type="module" src="admin.js?v=1.2.85"></script>
+  <script type="module" src="admin.js?v=1.2.86"></script>
 </body>
 </html>
