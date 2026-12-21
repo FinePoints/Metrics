@@ -700,12 +700,12 @@ details[open] summary::after { transform: rotate(180deg); }
 #slideshowLastPush{text-align:center;color:#455f82;font-size:14px;font-weight:600;margin-top:8px;line-height:1.4}
 @media(max-width:410px){#studioAccount{gap:6px;font-size:15px}#studioAccount button{padding:10px;font-size:13px}}
 </style>
-  <!-- const APP_VERSION = "1.2.91"; -->
-  <script defer src="updates.js?v=1.2.91" data-version="1.2.91"></script>
-  <script defer src="shared.js?v=1.2.91"></script>
-  <script defer src="operations.js?v=1.2.91"></script>
-  <link rel="stylesheet" href="shared.css?v=1.2.91">
-  <link rel="stylesheet" href="operations.css?v=1.2.91">
+  <!-- const APP_VERSION = "1.2.92"; -->
+  <script defer src="updates.js?v=1.2.92" data-version="1.2.92"></script>
+  <script defer src="shared.js?v=1.2.92"></script>
+  <script defer src="operations.js?v=1.2.92"></script>
+  <link rel="stylesheet" href="shared.css?v=1.2.92">
+  <link rel="stylesheet" href="operations.css?v=1.2.92">
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -770,6 +770,10 @@ details[open] summary::after { transform: rotate(180deg); }
         <label for="globalBackground">Background:</label>
         <select id="globalBackground" style="min-width:0;max-width:60%"></select>
       </div>
+      <div class="panel-row" style="justify-content:flex-end;gap:8px;">
+        <button type="button" id="uploadBgBtn" class="secondary-btn">+ Upload Backgrounds</button>
+      </div>
+      <div id="localBgDrafts" class="bg-batch-list" hidden></div>
       <small id="backgroundHint" role="status" ></small>
       <button type="button" id="retryBackground" class="secondary-btn" hidden>Retry background</button>
       <button type="button" id="browseLibrary" class="secondary-btn" hidden>Retry loading shared themes</button>
@@ -868,10 +872,10 @@ details[open] summary::after { transform: rotate(180deg); }
   </div>
 
   <div class="bottom-upload-container">
-    <input type="file" id="imageUpload" accept="image/jpeg,image/png,image/webp,image/gif" aria-label="Upload custom slide background image">
+    <input type="file" id="imageUpload" accept="image/jpeg,image/png,image/webp,image/gif" multiple aria-label="Upload custom slide background images">
   </div>
 
   </main>
-  <script defer src="studio.js?v=1.2.91"></script>
+  <script defer src="studio.js?v=1.2.92"></script>
 </body>
 </html>

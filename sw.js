@@ -1,4 +1,4 @@
-const CACHE_NAME = "slide-metrics-v1.2.91";
+const CACHE_NAME = "slide-metrics-v1.2.92";
 const scope = self.registration.scope;
 
 const sdk = ["app","auth","storage","functions","firestore"].map(name =>
