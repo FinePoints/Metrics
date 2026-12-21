@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.94";
+    const APP_VERSION = "1.2.95";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -80,45 +80,7 @@
       }
     }
 
-const TITLE_THEMES = {
-  none: Array.from({ length: 7 }, (_, i) => ({
-    value: `images/title/title${i}.jpg`,
-    label: `Background ${i + 1}`
-  })),
-  harvest: Array.from({ length: 5 }, (_, i) => ({
-    value: `images/title/harvest/harvesttitle${i + 1}.jpg`,
-    label: `Background ${i + 1}`
-  })),
-  christmas: Array.from({ length: 7 }, (_, i) => ({
-    value: `images/title/christmas/titlechristmas${i + 1}.jpg`,
-    label: `Background ${i + 1}`
-  }))
-};
-
-const SHOUTOUT_THEMES = {
-  none: Array.from({ length: 11 }, (_, i) => ({
-    value: `images/so/so${i + 1}.jpg`,
-    label: `Background ${i + 1}`
-  })),
-  harvest: Array.from({ length: 5 }, (_, i) => ({
-    value: `images/so/harvest/harvestso${i + 1}.jpg`,
-    label: `Background ${i + 1}`
-  })),
-  christmas: Array.from({ length: 8 }, (_, i) => ({
-    value: `images/so/christmas/sochristmas${i + 1}.jpg`,
-    label: `Background ${i + 1}`
-  }))
-};
-
     const types={fulfillment:"Fulfillment",department:"Department",associate:"Associates",title:"Title",shoutouts:"Customer shoutouts"};
-    const legacyFiles={
-      fulfillment:[["Static background","Fulfillment_metrics_and_goals_dashboard_1eb79344_2K.jpg"]],
-      department:[["Static background","Rearranging_layout_elements_1b76f72c_2K (1).jpg"]],
-      associate:[["Static background","associatedashb.jpg"]]
-    };
-    for(const [key,group] of Object.entries({title:TITLE_THEMES,shoutouts:SHOUTOUT_THEMES})){
-      legacyFiles[key]=Object.entries(group).flatMap(([theme,files])=>files.map(f=>[theme+" · "+f.label,f.value]));
-    }
     for(const [key,name] of Object.entries(types))$("libType").add(new Option(name,key));
     let themes=[],unwatch=null,working=false,previewURL="",preferred="";
     const backdropUrlCache=new Map();
@@ -132,7 +94,7 @@ const SHOUTOUT_THEMES = {
       $("bgLibrary").open=false;
       $("addBackdrop").reset();$("themeCreate").reset();
       $("libItems").replaceChildren();$("libTheme").replaceChildren();
-      updateLegacy();libraryMessage("");
+      previewLibrary();libraryMessage("");
     }
     function startLibrary(){
       if(!isMasterUnlocked()||unwatch)return;
@@ -226,7 +188,7 @@ const SHOUTOUT_THEMES = {
       });
     }
     function removeBackdrop(theme,id,item){
-      if(!confirm('Permanently delete “'+item.name+'” from “'+theme.name+'” for all rooms? Published slides and legacy files will stay intact.'))return;
+      if(!confirm('Permanently delete “'+item.name+'” from “'+theme.name+'” for all rooms? Published slides will stay intact.'))return;
       libraryTask(async()=>{
         const ref=themeDoc(theme.id);
         await updateDoc(ref,{["images."+id+".ready"]:false});
@@ -290,7 +252,7 @@ const SHOUTOUT_THEMES = {
     }
     function previewLibrary(){
       const src=$("libSource").value,files=[...$("libFile").files];
-      $("libUpload").hidden=src!=="upload";$("libCopy").hidden=src!=="copy";$("libMake").hidden=src!=="make";
+      $("libUpload").hidden=src!=="upload";$("libMake").hidden=src!=="make";
       if(previewURL)URL.revokeObjectURL(previewURL);
       const preview=$("libPreview");
       if(src==="upload"){
@@ -313,16 +275,10 @@ const SHOUTOUT_THEMES = {
       renderBatch();
       preview.hidden=false;
       if(src==="make")preview.src=gradient(640,360).toDataURL("image/jpeg",.9);
-      else if(src==="copy")preview.src=$("libLegacy").value;
     }
-    function updateLegacy(){
-      $("libLegacy").replaceChildren(...legacyFiles[$("libType").value].map(([label,path])=>new Option(label,path)));
-      previewLibrary();
-      drawLibrary();
-    }
-    $("libType").onchange=updateLegacy;
-    for(const id of ["libFile","libLegacy","libStart","libEnd","libSource"])$(id).onchange=previewLibrary;
-    updateLegacy();
+    $("libType").onchange=()=>{previewLibrary();drawLibrary();};
+    for(const id of ["libFile","libStart","libEnd","libSource"])$(id).onchange=previewLibrary;
+    previewLibrary();
     async function fitLibraryUpload(file){
       const image=await createImageBitmap(file);
       try{
@@ -372,23 +328,16 @@ const SHOUTOUT_THEMES = {
         return;
       }
       const name=$("libName").value.trim();
-      const legacyPath=src==="copy"?$("libLegacy").value:"";
-      const banner=legacyPath.includes("/harvest/")?"harvest":legacyPath.includes("/christmas/")?"christmas":"none";
       if(!name)return;
       libraryTask(async()=>{
         let file=(batchItems[0]?.file)||$("libFile").files[0];
         if(src==="make")file=await new Promise(resolve=>gradient().toBlob(resolve,"image/png"));
-        if(src==="copy"){
-          const response=await fetch(legacyPath);
-          if(!response.ok)throw Error("Legacy file unavailable. Check the hosting directory.");
-          file=await response.blob();
-        }
         if(!file||!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size===0||file.size>=MAX_IMAGE_BYTES)throw Error("Choose a non-empty JPEG, PNG or WebP under 15 MB.");
         const original=file;
         if(src==="upload")file=await fitLibraryUpload(file);
         const id=crypto.randomUUID(),ref=themeDoc(theme.id);
         libraryMessage("Saving to "+theme.name+"…");
-        await updateDoc(ref,{["images."+id]:{name,type,banner,ready:false}});
+        await updateDoc(ref,{["images."+id]:{name,type,banner:"none",ready:false}});
         const task=uploadBytesResumable(backdropRef(theme.id,id),file,{contentType:file.type});
         await task;
         await updateDoc(ref,{["images."+id+".ready"]:true});
