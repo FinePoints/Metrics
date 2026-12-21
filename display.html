@@ -360,6 +360,13 @@
       background: var(--wm-blue);
       color: #fff;
       box-shadow: 0 4px 18px rgba(0,0,0,.5);
+      animation: fullscreen-prompt-fade 0.35s ease 30s forwards;
+    }
+    @keyframes fullscreen-prompt-fade {
+      to { opacity: 0; visibility: hidden; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .fullscreen-restore-btn { animation-duration: 0s; }
     }
 
     /* Gallery Drawer */
@@ -793,12 +800,12 @@
 #roomAccounts #raRemove{color:#a10d22;background:#fff0f2}
 #raStatus:not(:empty){font-weight:600;margin:10px 0}
 </style>
-  <!-- const APP_VERSION = "1.2.100"; -->
-  <script defer src="updates.js?v=1.2.100" data-version="1.2.100"></script>
-  <link rel="stylesheet" href="shared.css?v=1.2.100">
-  <link rel="stylesheet" href="operations.css?v=1.2.100">
-  <script defer src="shared.js?v=1.2.100"></script>
-  <script defer src="operations.js?v=1.2.100"></script>
+  <!-- const APP_VERSION = "1.2.101"; -->
+  <script defer src="updates.js?v=1.2.101" data-version="1.2.101"></script>
+  <link rel="stylesheet" href="shared.css?v=1.2.101">
+  <link rel="stylesheet" href="operations.css?v=1.2.101">
+  <script defer src="shared.js?v=1.2.101"></script>
+  <script defer src="operations.js?v=1.2.101"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -1208,6 +1215,6 @@
     </div>
   </aside>
   <aside id="alertScreen" hidden role="alert"><strong>IMPORTANT ANNOUNCEMENT</strong><div id="alertBody"></div><button id="alertStop" hidden>End announcement</button></aside>
-  <script type="module" src="display.js?v=1.2.100"></script>
+  <script type="module" src="display.js?v=1.2.101"></script>
 </body>
 </html>
