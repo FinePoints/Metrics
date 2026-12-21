@@ -2090,7 +2090,7 @@ async function signIntoRoom(room,password,remember){
           $("pairTVBtn").disabled=false;
           renderTvSetupQr();
           watchTvAssignment();
-          $("tvMessage").textContent=ROOM_CODE?"Scan the QR code with an Admin’s phone, or enter a 6-character code.":"Scan the QR code with an Admin’s phone to assign & name this TV.";
+          $("tvMessage").textContent=ROOM_CODE?"Scan with a Room Admin phone to name and activate this TV, or enter a 6-character code.":"Scan with a Room Admin phone to name and activate this TV.";
         }
         if (!ROOM_CODE) { setConn("Enter Room Code", "warn"); return; }
         attachRoomListeners();
