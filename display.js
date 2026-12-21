@@ -1172,7 +1172,7 @@ async function signIntoRoom(room,password,remember){
       state.kiosk = false;
       lastPlayed="";sleeping=false;weatherTakeover=false;
       stopWeatherPolling();
-      $("castSleep").hidden=$("castCountdown").hidden=$("castWeather").hidden=$("weatherBanner").hidden=$("weatherScreen").hidden=true;
+      $("castSleep").hidden=$("castCountdown").hidden=$("weatherBanner").hidden=$("weatherScreen").hidden=true;
       restoreKioskSettings();
       stopPlaybackTimers();
       clearTimeout(imageRetryTimer);
@@ -1429,8 +1429,8 @@ async function signIntoRoom(room,password,remember){
       $("wakeAt").value=prefs68.wakeAt||"";
       $("weatherZip").value=prefs68.weatherZip||"";
       $("weatherLocNote").textContent=prefs68.weatherZip
-        ? `NWS Weather active for ${prefs68.weatherLabel||prefs68.weatherZip} (${prefs68.weatherZip}). Corner badge + automatic full-screen Severe/Tornado warnings. Clear ZIP to disable.`
-        : "Quiet hours pause slides in TV local time. Enter a 5-digit U.S. ZIP for a corner weather badge and automatic full-screen NWS Severe/Tornado warnings (leave blank to disable).";
+        ? `NWS Weather Alerts active for ${prefs68.weatherLabel||prefs68.weatherZip} (${prefs68.weatherZip}). Advisory banners + automatic full-screen Severe/Tornado warnings. Clear ZIP to disable.`
+        : "Quiet hours pause slides in TV local time. Enter a 5-digit U.S. ZIP for NWS advisory banners and automatic full-screen Severe/Tornado warnings (leave blank to disable).";
     }
     function stopWeatherPolling(){
       clearInterval(weatherTimer);weatherTimer=null;weatherGen++;weatherData=null;
@@ -1533,12 +1533,6 @@ async function signIntoRoom(room,password,remember){
       if(showBanner){
         const exp=wAlert.expires?" until "+new Date(wAlert.expires).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"";
         $("weatherBanner").textContent="\u26a0\ufe0f "+wAlert.event+exp+(prefs68.weatherLabel?" \u00b7 "+prefs68.weatherLabel:"");
-      }
-      const showBadge=Boolean(state.kiosk && !alertActive && !weatherTakeover && !sleeping && weatherData?.temp);
-      $("castWeather").hidden=!showBadge;
-      if(showBadge){
-        const parts=[weatherData.icon,weatherData.temp,weatherData.short,weatherData.wind].filter(Boolean);
-        $("castWeather").textContent=parts.join(" \u00b7 ");
       }
       const text=Cast.countdown(state.photos[state.currentIndex]?.countdown,now);
       $("castCountdown").hidden=!(state.kiosk && text && !sleeping && !alertActive && !weatherTakeover && !$("slideImg").hidden);
