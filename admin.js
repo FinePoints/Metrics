@@ -155,7 +155,7 @@ const SHOUTOUT_THEMES = {
       const entries=Object.entries(theme.images).sort(([,a],[,b])=>(a.name||"").localeCompare(b.name||"",undefined,{numeric:true,sensitivity:"base"}));
       if(!entries.length)list.textContent="This theme is empty.";
       for(const [id,item] of entries){
-        const row=document.createElement("div"),name=document.createElement("span"),remove=document.createElement("button");
+        const row=document.createElement("div"),name=document.createElement("span"),rename=document.createElement("button"),remove=document.createElement("button");
         row.className="tools revision";
         name.textContent=types[item.type]+" · "+item.name+(item.ready?"":" · Incomplete");
         if(item.ready){
@@ -165,9 +165,11 @@ const SHOUTOUT_THEMES = {
           if(cached)thumb.src=cached;
           else getDownloadURL(backdropRef(theme.id,id)).then(url=>{backdropUrlCache.set(cacheKey,url);if(thumb.isConnected)thumb.src=url}).catch(()=>{thumb.alt="Unavailable"});
         }
-        remove.textContent="Delete background";remove.className="btn-danger";remove.disabled=working;
+        rename.type="button";rename.textContent="Rename";rename.disabled=working;
+        rename.onclick=()=>renameBackdrop(theme,id,item);
+        remove.type="button";remove.textContent="Delete background";remove.className="btn-danger";remove.disabled=working;
         remove.onclick=()=>removeBackdrop(theme,id,item);
-        row.append(name,remove);list.append(row);
+        row.append(name,rename,remove);list.append(row);
       }
     }
     async function libraryTask(job){
@@ -210,6 +212,16 @@ const SHOUTOUT_THEMES = {
         libraryMessage("Theme deleted.");
       });
     };
+    function renameBackdrop(theme,id,item){
+      const next=prompt("Enter a new name for this background:",item.name||"");
+      if(next===null)return;
+      const clean=next.trim().slice(0,90);
+      if(!clean||clean===item.name)return;
+      libraryTask(async()=>{
+        await updateDoc(themeDoc(theme.id),{["images."+id+".name"]:clean});
+        libraryMessage(`Renamed "${item.name}" to "${clean}".`);
+      });
+    }
     function removeBackdrop(theme,id,item){
       if(!confirm('Permanently delete “'+item.name+'” from “'+theme.name+'” for all rooms? Published slides and legacy files will stay intact.'))return;
       libraryTask(async()=>{
