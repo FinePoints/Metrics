@@ -192,3 +192,39 @@ const WaltonCast = (() => {
 
   return { APP_ID, FIREBASE_CONFIG, normalizeRoomCode, initSessionStart, createRecoveryTools };
 })();
+
+// Page bootstrap (runs once DOM is parsed via <script defer src="shared.js">).
+(() => {
+  if (document.getElementById("sessionWait") && !window.sessionStart) {
+    window.sessionStart = WaltonCast.initSessionStart();
+  }
+  if (document.body.classList.contains("room-locked") &&
+      new URLSearchParams(location.search).get("trusted") === "1") {
+    document.body.classList.add("trusted");
+  }
+  document.querySelectorAll('.cast-nav a[aria-current="page"]').forEach(link => {
+    link.addEventListener("click", e => e.preventDefault());
+  });
+  if (document.getElementById("stage") && document.getElementById("connPill")) {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(console.warn);
+    }
+    window.__opdDisplayBooted = false;
+    window.addEventListener("error", e => {
+      if (!window.__opdDisplayBooted) {
+        const t = document.getElementById("connText");
+        const p = document.getElementById("connPill");
+        if (t) t.textContent = "Script Error: " + (e.message || "Reload required");
+        if (p) p.className = "pill err";
+      }
+    });
+    setTimeout(() => {
+      if (!window.__opdDisplayBooted) {
+        const t = document.getElementById("connText");
+        const p = document.getElementById("connPill");
+        if (t) t.textContent = "Module Blocked / Cached \u2014 Hard Refresh";
+        if (p) p.className = "pill err";
+      }
+    }, 8000);
+  }
+})();

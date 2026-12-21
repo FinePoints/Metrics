@@ -110,7 +110,9 @@
       url.searchParams.set('nocache',Date.now());
       const res = await fetch(url,{cache:'no-store',signal:controller.signal});
       if (!res.ok || res.redirected) throw Error();
-      const version = /const APP_VERSION\s*=\s*["'](\d+\.\d+\.\d+)["']/.exec(await res.text())?.[1];
+      const html = await res.text();
+      const version = (/data-version=["'](\d+\.\d+\.\d+)["']/.exec(html) ||
+        /const APP_VERSION\s*=\s*["'](\d+\.\d+\.\d+)["']/.exec(html))?.[1];
       if (!version) throw Error();
       if (newer(version)) {
         status.textContent = (apply.textContent === 'Retry Update' ? 'Still running v' + current + '. ' : '') + 'Version ' + version + ' is available. Save your work and finish uploads before reloading.';
