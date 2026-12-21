@@ -190,8 +190,8 @@ const Cast = (()=>{
     if (/rain|shower|drizzle/.test(s)) return "\ud83c\udf27\ufe0f";
     if (/fog|mist|haze|smoke/.test(s)) return "\ud83c\udf2b\ufe0f";
     if (/wind|breezy|blustery/.test(s)) return "\ud83d\udca8";
-    if (/sunny|clear/.test(s)) return "\u2600\ufe0f";
     if (/partly|mostly sunny/.test(s)) return "\u26c5";
+    if (/sunny|clear/.test(s)) return "\u2600\ufe0f";
     return "\u2601\ufe0f";
   }
 
