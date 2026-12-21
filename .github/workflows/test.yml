@@ -1,0 +1,32 @@
+name: WaltonCast Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+      - name: Install functions dependencies
+        run: npm ci --prefix functions
+      - name: Syntax-check JavaScript and JSON
+        run: |
+          for f in shared.js operations.js updates.js sw.js studio.js functions/index.js; do
+            node --check "$f"
+          done
+          for f in display.js admin.js access.js; do
+            node --input-type=module --check < "$f"
+          done
+          for f in display.webmanifest site.webmanifest facts.json firebase.json; do
+            node -e "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))" "$f"
+          done
+      - name: Run unit tests
+        run: node --test tests/auth.test.cjs tests/playback.test.cjs
