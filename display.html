@@ -900,12 +900,13 @@
 
       </div>
     </footer>
-        <details class="cast-panel"><summary>Transitions, quiet hours &amp; weather · All TVs in this room</summary>
+        <div class="cast-panel">
           <div class="cast-grid"><label>Transition<select id="transition"><option value="cut">Cut</option><option value="fade">Fade</option><option value="slide">Slide</option></select></label>
           <label>Sleep<input id="sleepAt" type="time"></label><label>Wake<input id="wakeAt" type="time"></label>
           <label>Store ZIP (NWS Weather)<input id="weatherZip" type="text" inputmode="numeric" maxlength="5" placeholder="e.g. 72716"></label></div>
           <small id="weatherLocNote">Quiet hours pause slides in TV local time. Enter a 5-digit U.S. ZIP for NWS advisory banners and automatic full-screen Severe/Tornado warnings (leave blank to disable).</small>
-          <div class="tools"><button type="button" id="savePlayback">Apply to room</button><button type="button" id="testTornadoTone">Test tornado tone</button></div></details>
+          <div class="tools"><button type="button" id="savePlayback">Apply to room</button><button type="button" id="testTornadoTone">Test tornado tone</button></div>
+        </div>
         <small id="settingsStatus" role="status">Saved automatically for this room on this device.</small>
         </div>
       </details>
