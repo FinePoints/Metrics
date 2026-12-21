@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.96";
+    const APP_VERSION = "1.2.97";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -734,7 +734,7 @@ async function signIntoRoom(room,password,remember){
         const hint = document.createElement("div");
         hint.className = "helper-text";
         hint.style.marginBottom = "2px";
-        hint.textContent = "Drag ⋮⋮ to reorder. Tap a slide to edit or move it.";
+        hint.textContent = "Drag a slide’s grip to reorder. Tap a slide to edit or move it.";
         list.append(hint);
       }
 
@@ -749,7 +749,6 @@ async function signIntoRoom(room,password,remember){
           const handle = document.createElement("span");
           handle.className = "drag-handle";
           handle.draggable=false;
-          handle.textContent = "⋮⋮";
           handle.setAttribute("aria-hidden", "true");
           handle.title = "Drag to reorder";
           item.append(handle);

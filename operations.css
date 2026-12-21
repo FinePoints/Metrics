@@ -198,3 +198,11 @@ body.trusted #adminGateModal .tv-setup-copy h2{margin:0;font-size:clamp(28px,3.6
 .bg-batch-row{display:flex;align-items:center;gap:10px}
 .bg-batch-row img{width:68px;height:38px;object-fit:cover;border-radius:6px;background:#0b1220;flex:none}
 .bg-batch-row input{flex:1;min-width:0;padding:8px 10px;border:1px solid #bfcee4;border-radius:8px;background:#fff;color:#001e60;font:600 13.5px/1.2 inherit}
+
+.drag-handle::before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 21px;
+  background: radial-gradient(circle, currentColor 1.6px, transparent 2px) 0 0 / 8px 7px;
+}

@@ -333,9 +333,10 @@
     .drag-handle {
       cursor: grab;
       color: var(--muted);
-      font-size: 18px;
-      line-height: 1;
-      padding: 8px 4px;
+      display: grid;
+      place-items: center;
+      min-width: 32px;
+      min-height: 44px;
       border-radius: 6px;
       user-select: none;
       touch-action: none;
@@ -565,12 +566,12 @@
     @media(min-width:760px){.recover-row{grid-template-columns:84px minmax(0,1fr) auto}.recover-actions{grid-column:3}}
   
 </style>
-  <!-- const APP_VERSION = "1.2.96"; -->
-  <script defer src="updates.js?v=1.2.96" data-version="1.2.96"></script>
-  <link rel="stylesheet" href="shared.css?v=1.2.96">
-  <link rel="stylesheet" href="operations.css?v=1.2.96">
-  <script defer src="shared.js?v=1.2.96"></script>
-  <script defer src="operations.js?v=1.2.96"></script>
+  <!-- const APP_VERSION = "1.2.97"; -->
+  <script defer src="updates.js?v=1.2.97" data-version="1.2.97"></script>
+  <link rel="stylesheet" href="shared.css?v=1.2.97">
+  <link rel="stylesheet" href="operations.css?v=1.2.97">
+  <script defer src="shared.js?v=1.2.97"></script>
+  <script defer src="operations.js?v=1.2.97"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -795,7 +796,7 @@
             </div>
           </div>
           <div class="helper-text">
-            Drag handles (<strong>⋮⋮</strong>) or click <strong>▲ / ▼</strong> to reorder slides. Edit any caption and click <strong>Save</strong>, or use <strong>Replace</strong> to swap an image in place without changing its slide order.
+            Drag a slide’s grip or click <strong>▲ / ▼</strong> to reorder slides. Edit any caption and click <strong>Save</strong>, or use <strong>Replace</strong> to swap an image in place without changing its slide order.
           </div>
 
           <input type="file" id="replaceFileInput" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
@@ -1025,6 +1026,6 @@
     </section>
   </main>
 
-  <script type="module" src="admin.js?v=1.2.96"></script>
+  <script type="module" src="admin.js?v=1.2.97"></script>
 </body>
 </html>
