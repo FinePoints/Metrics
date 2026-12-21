@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.96";
+    const APP_VERSION = "1.2.97";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -1382,7 +1382,6 @@
 
         const handle = document.createElement("span");
         handle.className = "drag-handle";
-        handle.textContent = "⋮⋮";
         handle.setAttribute("aria-hidden", "true");
         handle.title = "Drag to reorder";
 

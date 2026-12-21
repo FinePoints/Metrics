@@ -393,8 +393,8 @@
     .drawer-head h2 { margin: 0; font-size: 17px; }
     .drawer-list {flex:1;overflow-y:auto;overscroll-behavior:contain;padding:10px;display:flex;flex-direction:column;gap:6px}
     .gallery-item {position:relative;flex:none;border:1px solid var(--border);border-radius:9px;background:var(--surface-2)}
-    .gallery-item .drag-handle {position:absolute;top:3px;left:0;width:42px;height:48px;display:grid;place-items:center;padding:0;font-size:20px;letter-spacing:-4px}
-    .gallery-item summary {display:flex;gap:9px;align-items:center;min-height:54px;padding:5px 10px 5px 43px;list-style:none;color:white}
+    .gallery-item .drag-handle {position:absolute;top:3px;left:0;width:44px;height:48px;display:grid;place-items:center}
+    .gallery-item summary {display:flex;gap:9px;align-items:center;min-height:54px;padding:5px 10px 5px 45px;list-style:none;color:white}
     .gallery-item summary::-webkit-details-marker {display:none}
     .gallery-item summary::after {content:"";border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);width:7px;height:7px;transform:rotate(45deg);margin:0 4px}
     .gallery-item details[open] summary::after {transform:rotate(225deg)}
@@ -427,9 +427,6 @@
     .drag-handle {
       cursor: grab;
       color: var(--muted);
-      font-size: 16px;
-      line-height: 1;
-      padding: 6px 4px;
       border-radius: 6px;
       user-select: none;
       touch-action: none;
@@ -796,12 +793,12 @@
 #roomAccounts #raRemove{color:#a10d22;background:#fff0f2}
 #raStatus:not(:empty){font-weight:600;margin:10px 0}
 </style>
-  <!-- const APP_VERSION = "1.2.96"; -->
-  <script defer src="updates.js?v=1.2.96" data-version="1.2.96"></script>
-  <link rel="stylesheet" href="shared.css?v=1.2.96">
-  <link rel="stylesheet" href="operations.css?v=1.2.96">
-  <script defer src="shared.js?v=1.2.96"></script>
-  <script defer src="operations.js?v=1.2.96"></script>
+  <!-- const APP_VERSION = "1.2.97"; -->
+  <script defer src="updates.js?v=1.2.97" data-version="1.2.97"></script>
+  <link rel="stylesheet" href="shared.css?v=1.2.97">
+  <link rel="stylesheet" href="operations.css?v=1.2.97">
+  <script defer src="shared.js?v=1.2.97"></script>
+  <script defer src="operations.js?v=1.2.97"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -1211,6 +1208,6 @@
     </div>
   </aside>
   <aside id="alertScreen" hidden role="alert"><strong>IMPORTANT ANNOUNCEMENT</strong><div id="alertBody"></div><button id="alertStop" hidden>End announcement</button></aside>
-  <script type="module" src="display.js?v=1.2.96"></script>
+  <script type="module" src="display.js?v=1.2.97"></script>
 </body>
 </html>
