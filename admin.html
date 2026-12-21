@@ -512,13 +512,41 @@
     .btn-danger{background:#fff5f5;border-color:#f6baba}
     .pill.live{background:#08783c;color:white}
     .card,.modal{--pad:16px;padding:var(--pad);border-radius:11px;box-shadow:0 3px 8px #00224412;min-width:0}
-    aside.card>.card-head,#bgLibrary>summary,.main-stack>.card:nth-child(n+3)>.card-head{
+    aside.card>.card-head,.cc-card-head{
       margin:calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0;padding:14px var(--pad);
       background:var(--wm-blue);color:white;border-radius:10px 10px 0 0;font-size:17px}
     aside.card>.card-head{background:var(--wm-navy)}
-    #bgLibrary:not([open]){padding-bottom:0}
-    #bgLibrary:not([open])>summary{border-radius:10px}
-    #bgLibrary[open]>summary{margin-bottom:14px}
+    .cc-card-head h2,.cc-card-head h3{color:white;margin:0;font-size:16px}
+    .cc-card-head .helper-text,.cc-card-head small{color:rgba(255,255,255,.84)}
+    .cc-card-danger>.cc-card-head{background:#b42329}
+    .cc-card-danger{border-color:#f5c2c7;background:#fffafa}
+    .cc-sidebar{position:sticky;top:16px}
+    .cc-sidebar .room-list{max-height:calc(100vh - 250px)}
+    .cc-room-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 18px;background:linear-gradient(135deg,#002244 0%,#0046a3 100%);color:white;border-radius:12px;box-shadow:0 6px 20px rgba(0,34,68,.16)}
+    .cc-room-bar h2{margin:0;font-size:20px;color:white;letter-spacing:.2px}
+    .cc-room-bar .helper-text{color:rgba(255,255,255,.8);margin-top:2px}
+    .cc-room-bar .btn-link{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.32);color:white}
+    .cc-room-bar .btn-link:hover{background:rgba(255,255,255,.24)}
+    .cc-tabs{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:6px;background:white;border:1px solid var(--border);border-radius:12px;box-shadow:0 2px 8px rgba(0,34,68,.06)}
+    .cc-tab-group{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+    .cc-tab-sep{width:1px;height:24px;background:#d8e3f0;margin:0 4px}
+    .cc-tab{min-height:36px;padding:7px 13px;border-radius:8px;border:1px solid transparent;background:transparent;color:#354a66;font-size:13.5px;font-weight:700;cursor:pointer;box-shadow:none}
+    .cc-tab:hover{background:#eef5ff;color:#004299}
+    .cc-tab[aria-selected="true"]{background:var(--wm-blue);color:white;border-color:var(--wm-blue)}
+    .cc-tab.cc-tab-global[aria-selected="true"]{background:var(--wm-navy);border-color:var(--wm-navy)}
+    .cc-pane{display:flex;flex-direction:column;gap:16px}
+    .cc-pane[hidden]{display:none!important}
+    .cc-grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+    .cc-pane details.cc-flat>summary{display:none}
+    .cc-pane details.cc-flat{padding:var(--pad)!important}
+    .cc-pane .card-subhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--border)}
+    .cc-pane .card-subhead h3{margin:0;font-size:15.5px;font-weight:800;color:var(--wm-navy)}
+    @media(max-width:900px){
+      .cc-sidebar{position:static}
+      .cc-sidebar .room-list{max-height:220px}
+      .cc-grid-2{grid-template-columns:minmax(0,1fr)}
+      .cc-tab-sep{display:none}
+    }
     .field label{text-transform:none;letter-spacing:0;color:var(--text);font-size:14px}
     input,select,textarea{min-width:0;max-width:100%;font:inherit}
     .room-list{max-height:260px;overflow:auto}
@@ -569,12 +597,12 @@
     @media(min-width:760px){.recover-row{grid-template-columns:84px minmax(0,1fr) auto}.recover-actions{grid-column:3}}
   
 </style>
-  <!-- const APP_VERSION = "1.2.83"; -->
-  <script defer src="updates.js?v=1.2.83" data-version="1.2.83"></script>
-  <link rel="stylesheet" href="shared.css?v=1.2.83">
-  <link rel="stylesheet" href="operations.css?v=1.2.83">
-  <script defer src="shared.js?v=1.2.83"></script>
-  <script defer src="operations.js?v=1.2.83"></script>
+  <!-- const APP_VERSION = "1.2.85"; -->
+  <script defer src="updates.js?v=1.2.85" data-version="1.2.85"></script>
+  <link rel="stylesheet" href="shared.css?v=1.2.85">
+  <link rel="stylesheet" href="operations.css?v=1.2.85">
+  <script defer src="shared.js?v=1.2.85"></script>
+  <script defer src="operations.js?v=1.2.85"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -636,14 +664,14 @@
 
   <!-- Main Workspace -->
   <main class="workspace" id="workspace" hidden>
-    <!-- Left Column: Rooms Manager -->
-    <aside class="card">
+    <!-- Left Column: Sticky Rooms Sidebar -->
+    <aside class="card cc-sidebar">
       <div class="card-head">
         <h2>Slideshow Rooms (<span id="roomCount">0</span>)</h2>
       </div>
 
-      <details><summary>Create a room</summary>
-      <form id="createRoomForm" style="display:flex; flex-direction:column; gap:10px;">
+      <details><summary>+ Create a room</summary>
+      <form id="createRoomForm" style="display:flex; flex-direction:column; gap:10px; margin-top:8px;">
         <div class="field">
           <label for="newRoomCodeInput">New Room Code</label>
           <input type="text" id="newRoomCodeInput" placeholder="e.g. OPD1241 or BREAKROOM" maxlength="24" style="text-transform:uppercase;" required>
@@ -664,146 +692,46 @@
       </div>
     </aside>
 
-    <!-- Right Column: Selected Room Controls -->
+    <!-- Right Column: Tabbed Control Center Workspace -->
     <section class="main-stack" id="roomDetailPanel">
-      <details class="card cast-panel" id="accounts">
-        <summary>Individual Accounts · All rooms</summary>
-        <p id="userMessage" role="status"></p>
-        <div id="accountDirectory">
-          <div class="cast-row"><button id="addUser" class="btn-primary" disabled>Create account</button><button id="refreshUsers">Refresh</button></div>
-          <div class="cast-grid">
-            <label>Search accounts<input id="findUser" type="search" placeholder="Username or room" autocomplete="off"></label>
-            <label>Role<select id="filterRole"><option value="">All roles</option><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Room Admin</option><option value="custom">Custom</option></select></label>
-            <label>Status<select id="filterStatus"><option value="">All statuses</option><option>Active</option><option>Disabled</option><option>Expired</option><option>Unassigned</option></select></label>
-          </div>
-          <div class="directory-meta"><strong id="userCount" role="status"></strong><button id="clearFilters" hidden>Clear filters</button></div>
-          <ul id="userList" aria-label="Individual accounts across all rooms"></ul>
+      <!-- Active Room Banner -->
+      <div class="cc-room-bar" id="roomHeaderBanner">
+        <div>
+          <h2 id="selectedRoomHeading">Room: OPD1241</h2>
+          <div id="selectedRoomSub" class="helper-text">Manage live TVs, alerts, slides, and room settings.</div>
         </div>
-        <form id="accountForm" hidden autocomplete="off" method="post">
-          <button id="backUsers" type="button">← All accounts</button>
-          <h3 id="editHeading" tabindex="-1"></h3>
-          <fieldset id="userFields" disabled>
-            <div class="cast-grid">
-              <label>Username<input id="userName" required autocapitalize="none" spellcheck="false" maxlength="40" placeholder="e.g. casey.s"></label>
-              <label>Role<select id="userRole"><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Room Admin</option><option value="custom">Custom</option></select></label>
-            </div>
-            <small>Every account can view slides in its assigned rooms. Choose a role or check individual permissions to create a custom role.</small>
-            <div id="rights" class="cast-checks">
-              <label><input type="checkbox" value="generate"> Generate and send Studio slides</label>
-              <label><input type="checkbox" value="edit"> Upload, edit and reorder slides</label>
-              <label><input type="checkbox" value="delete"> Recycle and permanently delete</label>
-              <label><input type="checkbox" value="approve"> Approve or hold slides</label>
-              <label><input type="checkbox" value="displays"> Manage displays and announcements</label>
-            </div>
-            <h3>Assigned rooms</h3>
-            <div id="userRooms" class="cast-checks"></div>
-            <div id="localAccess" hidden>
-              <h3>Room permissions</h3>
-              <p>These settings take priority in the rooms below. Global account limits still apply. Promotion to Room Admin clears all room settings.</p>
-              <ul id="localGrants"></ul>
-              <label><input id="clearOverrides" type="checkbox"> Replace all room settings with the account defaults on save</label>
-            </div>
-            <div class="cast-grid">
-              <label><span id="userPassLabel">Temporary password</span><input id="userPass" type="password" autocomplete="new-password" minlength="6" maxlength="256"></label>
-              <label>Confirm password<input id="userRepeat" type="password" autocomplete="new-password" maxlength="256"></label>
-            </div>
-            <div class="cast-checks">
-              <label><input id="userForce" type="checkbox"> Require password change on next login</label>
-              <label><input id="userDisabled" type="checkbox"> Disable this account</label>
-            </div>
-            <label>Access ends · optional, local time<input id="userUntil" type="datetime-local"></label>
-            <div class="cast-row"><button id="saveUser" class="btn-primary">Create account</button>
-              <button id="signOutUser" type="button">Sign out everywhere</button>
-              <button id="deleteUser" type="button">Delete account</button></div>
-          </fieldset>
-        </form>
+        <div class="row-actions">
+          <a id="roomDisplayLink" href="display.html?room=OPD1241" target="_blank" rel="noopener" class="btn-link">Display</a>
+          <a id="roomKioskLink" href="display.html?room=OPD1241&kiosk=1" target="_blank" rel="noopener" class="btn-yellow">Open Kiosk</a>
+        </div>
+      </div>
 
-        <div id="sharedControls">
-        <h3>Shared room login</h3>
-        <small>Turning this off signs out shared-password admins in the selected room. Individual accounts and paired TVs keep working.</small>
-        <div class="cast-grid"><label>Room<select id="sharedRoom"></select></label></div>
-        <button id="toggleShared" disabled>Loading…</button>
+      <!-- Segmented Navigation Tabs -->
+      <div class="cc-tabs" role="tablist" aria-label="Control Center sections">
+        <div class="cc-tab-group">
+          <button type="button" class="cc-tab" role="tab" id="tabBtnTvs" data-cc-tab="tvs" aria-selected="true">Live TVs &amp; Alerts</button>
+          <button type="button" class="cc-tab" role="tab" id="tabBtnSlides" data-cc-tab="slides" aria-selected="false">Slides</button>
+          <button type="button" class="cc-tab" role="tab" id="tabBtnSettings" data-cc-tab="room-settings" aria-selected="false">Room Settings</button>
         </div>
-      </details>
-      <details class="card cast-panel" id="desk">
-        <summary>Access &amp; Activity · <span id="deskRoom"></span></summary>
-        <button type="button" id="refreshDesk">Refresh</button>
-        <p id="deskStatus" role="status"></p>
-        <h3>Active sessions</h3>
-        <small>All Master Admin sessions and this room’s admin sessions. Paired TVs are listed under Live Displays.</small>
-        <div id="sessions" class="cast-log"></div>
-        <h3>Recent activity · All rooms</h3>
-        <small>Latest 100 events. Shared passwords show the device ID.</small>
-        <div id="events" class="cast-log"></div>
-        <h3>Master Admin security</h3>
-        <p id="securityInfo"></p>
-        <div class="cast-grid"><label>Current Master Password<input type="password" autocomplete="current-password" id="securityPass"></label>
-          <label>Authenticator code<input id="securityCode" autocomplete="one-time-code" inputmode="numeric" maxlength="6"></label></div>
-        <button id="setupOTP">Set up authenticator</button>
-        <p id="setupKey"></p>
-        <button hidden id="enableOTP">Verify code and enable</button>
-        <button hidden id="disableOTP">Disable authenticator</button>
-        <p>Keep a secure backup of your authenticator. Changing this setting ends all Master Admin sessions.</p>
-      </details>
-      <details class="card" id="bgLibrary">
-        <summary>Background library · All rooms</summary>
-        <p class="helper-text">Create themes for WaltonCast Studio. Legacy files stay in place. Use 16:9 artwork for the fixed text positions. Images within 2% of 16:9 are resized to fit without cropping.</p>
-        <form class="tools" id="themeCreate">
-          <div class="field"><label for="themeName">New theme</label><input id="themeName" required maxlength="60" type="text" placeholder="e.g. Spring"></div>
-          <button class="btn-primary">Create theme</button>
-        </form>
-        <div class="tools">
-          <label>Theme <select id="libTheme"></select></label>
-          <button class="btn-danger" id="removeTheme">Delete empty theme</button>
+        <span class="cc-tab-sep" aria-hidden="true"></span>
+        <div class="cc-tab-group">
+          <button type="button" class="cc-tab cc-tab-global" role="tab" id="tabBtnAccounts" data-cc-tab="accounts" aria-selected="false">Accounts</button>
+          <button type="button" class="cc-tab cc-tab-global" role="tab" id="tabBtnSecurity" data-cc-tab="security" aria-selected="false">Activity &amp; Security</button>
+          <button type="button" class="cc-tab cc-tab-global" role="tab" id="tabBtnBackgrounds" data-cc-tab="backgrounds" aria-selected="false">Backgrounds</button>
         </div>
-        <div class="divider"></div>
-        <form id="addBackdrop">
-          <div class="tools">
-            <label>Slide type <select id="libType"></select></label>
-            <label>Source <select id="libSource"><option value="upload">Upload image</option><option value="copy">Copy legacy background</option><option value="make">Create gradient</option></select></label>
-          </div>
-          <div id="libUpload"><input type="file" id="libFile" accept="image/jpeg,image/png,image/webp"></div>
-          <div id="libCopy" hidden><label>Legacy file <select id="libLegacy"></select></label></div>
-          <div class="tools" id="libMake" hidden><label>Left <input id="libStart" type="color" value="#ffffff"></label><label>Right <input id="libEnd" type="color" value="#c4dcff"></label></div>
-          <div class="tools">
-            <div class="field"><label for="libName">Background name</label><input type="text" id="libName" maxlength="90" required placeholder="e.g. Morning shift"></div>
-            <button class="btn-primary" id="libSave">Add to theme</button>
-          </div>
-          <img id="libPreview" alt="New background preview" hidden>
-        </form>
-        <p role="status" id="libStatus" class="helper-text"></p>
-        <div id="libItems"></div>
-      </details>
-      <!-- Room Header, Password Reset & Delete Room -->
-      <div class="card">
-        <div class="card-head">
-          <div>
-            <h2 id="selectedRoomHeading">Room: OPD1241</h2>
-            <div id="selectedRoomSub" class="helper-text" style="margin-top:2px;">Manage room password, image slides, order, and captions.</div>
-          </div>
-          <div class="row-actions">
-            <a id="roomDisplayLink" href="display.html?room=OPD1241" target="_blank" rel="noopener" class="btn-link">Display</a>
-            <a id="roomKioskLink" href="display.html?room=OPD1241&kiosk=1" target="_blank" rel="noopener" class="btn-yellow">Kiosk</a>
-            <button id="deleteRoomBtn" type="button" class="btn-danger">Delete Room</button>
-          </div>
-        </div>
+      </div>
 
-        <div class="divider"></div>
-
-        <section id="controlDeck">
-          <div class="tools"><h3>Live Displays</h3><small>Check-in every 40 seconds · Offline after 100 seconds · Cleanup runs every 12 hours for displays offline 30+ minutes</small></div>
-          <details><summary>Trusted kiosks · Display only</summary>
-            <p class="helper-text">On the TV, open this link in a dedicated browser profile. Set it as the startup page.</p>
-            <a id="tvLink" class="helper-text" style="overflow-wrap:anywhere;color:#005fae" target="_blank" rel="noopener"></a>
-            <div class="tools"><button id="issueTV" class="btn-primary" type="button">Generate pairing code</button>
-              <output id="pairOutput" style="font-weight:bold;letter-spacing:1px"></output></div>
-            <small>One use within 10 minutes. A new code replaces the previous unused code. Each online TV renews daily.</small>
-            <div id="pairedTVs"></div>
-          </details>
+      <!-- TAB 1: LIVE TVs & ALERTS -->
+      <div class="cc-pane" data-cc-pane="tvs" role="tabpanel" aria-labelledby="tabBtnTvs">
+        <section id="controlDeck" class="card" style="padding:16px;">
+          <div class="tools" style="margin:-16px -16px 12px;padding:14px 16px;background:var(--wm-navy);border-radius:10px 10px 0 0;">
+            <h3>Live Displays</h3>
+            <small>Check-in every 40s · Offline after 100s</small>
+            <button type="button" id="castNotify" title="While this dashboard is open" style="margin-left:auto;">Enable browser alerts</button>
+          </div>
           <div id="castAlerts" role="status" hidden></div>
-          <button type="button" id="castNotify" title="While this dashboard is open">Enable browser alerts</button>
-          <small>Offline and 24-hour expiration alerts while this room is open.</small>
-          <div id="snapshotStatus" role="status"></div><img id="castSnapshot" hidden alt="Requested kiosk preview">
+          <div id="snapshotStatus" role="status"></div>
+          <img id="castSnapshot" hidden alt="Requested kiosk preview">
           <div id="devices" class="helper-text"></div>
           <div class="tools" id="remote">
             <select id="target" aria-label="Target display"><option value="*">All displays</option></select>
@@ -811,130 +739,326 @@
             <button data-action="play" class="btn-primary">Resume</button><button data-action="next">Next</button>
             <button data-action="reload">Reload</button>
           </div>
-          <details><summary>Emergency announcement</summary>
-            <p id="noticeState" aria-live="polite"></p>
-            <div class="tools">
+        </section>
+
+        <div class="cc-grid-2">
+          <!-- Emergency Announcement -->
+          <div class="card">
+            <div class="card-subhead">
+              <h3>Emergency Announcement</h3>
+            </div>
+            <p id="noticeState" class="helper-text" aria-live="polite" style="margin:0;"></p>
+            <div class="tools" style="margin:0;">
               <input type="text" id="noticeText" maxlength="240" placeholder="Message for every screen in this room" aria-label="Announcement">
               <select id="minutes" aria-label="Announcement duration"><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select>
-              <button id="announce" class="btn-danger">Broadcast</button><button id="clearNotice">End now</button>
             </div>
-            <small>Online displays only. Use established safety channels for urgent alerts.</small>
-          </details>
-          <details><summary>Kiosk Weather (NWS)</summary>
-            <p id="adminWeatherStatus" class="helper-text" aria-live="polite">Weather off</p>
-            <div class="tools">
-              <input type="text" id="adminWeatherZip" inputmode="numeric" maxlength="5" placeholder="5-digit U.S. ZIP (e.g. 72716)" aria-label="Store ZIP code for NWS weather">
+            <div class="tools" style="margin:0;">
+              <button id="announce" class="btn-danger">Broadcast</button>
+              <button id="clearNotice">End now</button>
+            </div>
+            <small class="helper-text">Online displays only. Use established safety channels for urgent alerts.</small>
+          </div>
+
+          <!-- Kiosk Weather (NWS) -->
+          <div class="card">
+            <div class="card-subhead">
+              <h3>Kiosk Weather (NWS)</h3>
+            </div>
+            <p id="adminWeatherStatus" class="helper-text" aria-live="polite" style="margin:0;">Weather off</p>
+            <div class="tools" style="margin:0;">
+              <input type="text" id="adminWeatherZip" inputmode="numeric" maxlength="5" placeholder="5-digit U.S. ZIP (e.g. 72716)" aria-label="Store ZIP code for NWS weather" style="flex:1 1 160px;">
               <button type="button" id="saveAdminWeather" class="btn-primary">Save ZIP</button>
               <button type="button" id="clearAdminWeather">Turn off</button>
             </div>
-            <small>Shows an advisory banner on TVs and triggers a full-screen alert for official NWS Severe Thunderstorm or Tornado warnings. Follow store safety channels.</small>
-          </details>
+            <small class="helper-text">Shows an advisory banner on TVs and triggers a full-screen alert for official NWS Severe Thunderstorm or Tornado warnings. Follow store safety channels.</small>
+          </div>
+        </div>
+
+        <!-- Trusted Kiosks -->
+        <div class="card">
+          <div class="card-subhead">
+            <h3>Trusted Kiosks · Display Only</h3>
+          </div>
+          <p class="helper-text" style="margin:0;">On the TV, open this link in a dedicated browser profile and set it as the startup page:</p>
+          <a id="tvLink" class="helper-text" style="overflow-wrap:anywhere;color:#005fae;font-weight:600;" target="_blank" rel="noopener"></a>
+          <div class="tools" style="margin:0;">
+            <button id="issueTV" class="btn-primary" type="button">Generate pairing code</button>
+            <output id="pairOutput" style="font-weight:bold;letter-spacing:1px"></output>
+          </div>
+          <small class="helper-text">One use within 10 minutes. A new code replaces the previous unused code. Each online TV renews daily.</small>
+          <div id="pairedTVs"></div>
+        </div>
+      </div>
+
+      <!-- TAB 2: SLIDES & UPLOAD -->
+      <div class="cc-pane" data-cc-pane="slides" role="tabpanel" aria-labelledby="tabBtnSlides" hidden>
+        <!-- Add Image Slide -->
+        <div class="card">
+          <div class="card-head cc-card-head">
+            <h2>Add Image Slide</h2>
+            <span class="pill">JPG · PNG · WebP</span>
+          </div>
+
+          <div id="mediaDropzone" class="dropzone" role="button" tabindex="0" aria-label="Select images to upload">
+            <div style="font-size:15px; font-weight:800; margin-bottom:4px;">Click to Select Images, or Drag &amp; Drop Here</div>
+            <div class="helper-text">Supports images (JPG, PNG, WebP · up to 15 MB per photo)</div>
+            <input type="file" id="mediaFileInput" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
+          </div>
+
+          <section class="upload-plan" aria-label="Upload schedule">
+            <div id="pendingNames" class="helper-text" aria-live="polite">No images selected</div>
+            <div class="helper-text">Set each image’s title, description and local playback times. Blank times mean an immediate start and no expiration.</div>
+            <div id="imagePlans"></div>
+            <div id="scheduleError" role="alert" hidden></div>
+            <div class="upload-actions">
+              <button type="button" id="startUpload" class="btn-primary" disabled>Upload</button>
+              <button type="button" id="clearUpload">Clear</button>
+            </div>
+          </section>
+
+          <div id="uploadProgressWrap" hidden>
+            <div id="uploadStatusText" class="helper-text" style="margin-bottom:6px;">Uploading…</div>
+            <div class="upload-progress"><div id="uploadProgressBar" class="upload-progress-bar"></div></div>
+          </div>
+        </div>
+
+        <!-- Slideshow Editor -->
+        <div class="card">
+          <div class="card-head cc-card-head">
+            <h2>Edit Slideshow (<span id="slideCount">0</span> Slides)</h2>
+            <div class="row-actions">
+              <button id="bumpAllTimestampsBtn" type="button" title="Force all displays to jump/refresh">Force Refresh Displays</button>
+            </div>
+          </div>
+          <div class="helper-text">
+            Drag handles (<strong>⋮⋮</strong>) or click <strong>▲ / ▼</strong> to reorder slides. Edit any caption and click <strong>Save</strong>, or use <strong>Replace</strong> to swap an image in place without changing its slide order.
+          </div>
+
+          <input type="file" id="replaceFileInput" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+          <label><input type="checkbox" id="review" disabled> Require Master Admin approval for room submissions and edits</label>
+          <p class="helper-text" style="margin:0;">Held slides stay in the gallery and stop playing until approved. Existing slides keep playing until edited.</p>
+          <div id="slideEditorList" class="slide-editor-list"></div>
+        </div>
+
+        <!-- Version History & Recycle Bin -->
+        <div class="card">
+          <div class="card-subhead">
+            <h3>History &amp; Recovery</h3>
+          </div>
           <details><summary>Version History · <span id="versionCount">0</span></summary><div id="versionList"></div></details>
-          <details><summary>Recycle Bin · <span id="recoveryCount">0</span></summary><div id="recovery"></div></details>
-        </section>
-        <div class="grid-2" style="align-items:end;">
-          <div class="field">
-            <label for="renameRoomInput">Rename Room Code</label>
-            <input type="text" id="renameRoomInput" placeholder="e.g. OPD1241_MAIN" maxlength="24" style="text-transform:uppercase;">
+          <details style="border-top:1px solid var(--border);padding-top:6px;"><summary>Recycle Bin · <span id="recoveryCount">0</span></summary><div id="recovery"></div></details>
+        </div>
+      </div>
+
+      <!-- TAB 3: ROOM SETTINGS -->
+      <div class="cc-pane" data-cc-pane="room-settings" role="tabpanel" aria-labelledby="tabBtnSettings" hidden>
+        <div class="card">
+          <div class="card-head cc-card-head">
+            <h2>Rename Room</h2>
           </div>
-          <div class="row-actions">
-            <button id="renameRoomBtn" type="button" style="flex:1;">Rename Room</button>
+          <div class="grid-2" style="align-items:end;">
+            <div class="field">
+              <label for="renameRoomInput">New Room Code</label>
+              <input type="text" id="renameRoomInput" placeholder="e.g. OPD1241_MAIN" maxlength="24" style="text-transform:uppercase;">
+            </div>
+            <div class="row-actions">
+              <button id="renameRoomBtn" type="button" class="btn-primary" style="flex:1;">Rename Room</button>
+            </div>
           </div>
         </div>
 
-        <div class="grid-2" style="align-items:end;">
-          <div class="field">
-            <label for="resetRoomPassInput">Reset Room Admin Password</label>
-            <input type="password" id="resetRoomPassInput" placeholder="Min 6 characters" maxlength="256" autocomplete="new-password">
+        <div class="card">
+          <div class="card-head cc-card-head">
+            <h2>Reset Room Admin Password</h2>
           </div>
-          <div class="field">
-            <label for="confirmReset">Confirm New Room Password</label>
-            <input type="password" id="confirmReset" maxlength="256" autocomplete="new-password" required>
+          <div class="grid-2" style="align-items:end;">
+            <div class="field">
+              <label for="resetRoomPassInput">New Room Admin Password</label>
+              <input type="password" id="resetRoomPassInput" placeholder="Min 6 characters" maxlength="256" autocomplete="new-password">
+            </div>
+            <div class="field">
+              <label for="confirmReset">Confirm New Room Password</label>
+              <input type="password" id="confirmReset" maxlength="256" autocomplete="new-password" required>
+            </div>
+            <div class="field">
+              <label for="resetMaster">Current Master Password</label>
+              <input type="password" id="resetMaster" autocomplete="current-password" required>
+            </div>
+            <div class="row-actions">
+              <button id="resetRoomPassBtn" type="button" class="btn-primary" style="flex:1;">Reset Password</button>
+            </div>
           </div>
-          <div class="field">
-            <label for="resetMaster">Current Master Password</label>
-            <input type="password" id="resetMaster" autocomplete="current-password" required>
+        </div>
+
+        <div class="card cc-card-danger">
+          <div class="card-head cc-card-head">
+            <h2>Danger Zone</h2>
           </div>
+          <p class="helper-text" style="margin:0;">Deleting a room permanently removes its slides, history, paired TVs, and room settings. This cannot be undone.</p>
           <div class="row-actions">
-            <button id="resetRoomPassBtn" type="button" class="btn-primary" style="flex:1;">Reset Password</button>
+            <button id="deleteRoomBtn" type="button" class="btn-danger">Delete Room</button>
           </div>
         </div>
       </div>
 
-      <!-- Add Image Slide -->
-      <div class="card">
-        <div class="card-head">
-          <h2>Add Image Slide</h2>
-          <span class="pill">JPG · PNG · WebP</span>
-        </div>
-
-        <div id="mediaDropzone" class="dropzone" role="button" tabindex="0" aria-label="Select images to upload">
-          <div style="font-size:15px; font-weight:800; margin-bottom:4px;">Click to Select Images, or Drag &amp; Drop Here</div>
-          <div class="helper-text">Supports images (JPG, PNG, WebP · up to 15 MB per photo)</div>
-          <input type="file" id="mediaFileInput" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
-        </div>
-
-        <section class="upload-plan" aria-label="Upload schedule">
-          <div id="pendingNames" class="helper-text" aria-live="polite">No images selected</div>
-          <div class="helper-text">Set each image’s title, description and local playback times. Blank times mean an immediate start and no expiration.</div>
-          <div id="imagePlans"></div>
-          <div id="scheduleError" role="alert" hidden></div>
-          <div class="upload-actions">
-            <button type="button" id="startUpload" class="btn-primary" disabled>Upload</button>
-            <button type="button" id="clearUpload">Clear</button>
+      <!-- TAB 4: ACCOUNTS (GLOBAL) -->
+      <div class="cc-pane" data-cc-pane="accounts" role="tabpanel" aria-labelledby="tabBtnAccounts" hidden>
+        <details class="card cast-panel cc-flat" id="accounts">
+          <summary>Individual Accounts · All rooms</summary>
+          <div class="card-head cc-card-head" style="margin-bottom:12px;">
+            <h2>Individual Accounts · All Rooms</h2>
           </div>
-        </section>
+          <p id="userMessage" role="status"></p>
+          <div id="accountDirectory">
+            <div class="cast-row"><button id="addUser" class="btn-primary" disabled>Create account</button><button id="refreshUsers">Refresh</button></div>
+            <div class="cast-grid">
+              <label>Search accounts<input id="findUser" type="search" placeholder="Username or room" autocomplete="off"></label>
+              <label>Role<select id="filterRole"><option value="">All roles</option><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Room Admin</option><option value="custom">Custom</option></select></label>
+              <label>Status<select id="filterStatus"><option value="">All statuses</option><option>Active</option><option>Disabled</option><option>Expired</option><option>Unassigned</option></select></label>
+            </div>
+            <div class="directory-meta"><strong id="userCount" role="status"></strong><button id="clearFilters" hidden>Clear filters</button></div>
+            <ul id="userList" aria-label="Individual accounts across all rooms"></ul>
+          </div>
+          <form id="accountForm" hidden autocomplete="off" method="post">
+            <button id="backUsers" type="button">← All accounts</button>
+            <h3 id="editHeading" tabindex="-1"></h3>
+            <fieldset id="userFields" disabled>
+              <div class="cast-grid">
+                <label>Username<input id="userName" required autocapitalize="none" spellcheck="false" maxlength="40" placeholder="e.g. casey.s"></label>
+                <label>Role<select id="userRole"><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Room Admin</option><option value="custom">Custom</option></select></label>
+              </div>
+              <small>Every account can view slides in its assigned rooms. Choose a role or check individual permissions to create a custom role.</small>
+              <div id="rights" class="cast-checks">
+                <label><input type="checkbox" value="generate"> Generate and send Studio slides</label>
+                <label><input type="checkbox" value="edit"> Upload, edit and reorder slides</label>
+                <label><input type="checkbox" value="delete"> Recycle and permanently delete</label>
+                <label><input type="checkbox" value="approve"> Approve or hold slides</label>
+                <label><input type="checkbox" value="displays"> Manage displays and announcements</label>
+              </div>
+              <h3>Assigned rooms</h3>
+              <div id="userRooms" class="cast-checks"></div>
+              <div id="localAccess" hidden>
+                <h3>Room permissions</h3>
+                <p>These settings take priority in the rooms below. Global account limits still apply. Promotion to Room Admin clears all room settings.</p>
+                <ul id="localGrants"></ul>
+                <label><input id="clearOverrides" type="checkbox"> Replace all room settings with the account defaults on save</label>
+              </div>
+              <div class="cast-grid">
+                <label><span id="userPassLabel">Temporary password</span><input id="userPass" type="password" autocomplete="new-password" minlength="6" maxlength="256"></label>
+                <label>Confirm password<input id="userRepeat" type="password" autocomplete="new-password" maxlength="256"></label>
+              </div>
+              <div class="cast-checks">
+                <label><input id="userForce" type="checkbox"> Require password change on next login</label>
+                <label><input id="userDisabled" type="checkbox"> Disable this account</label>
+              </div>
+              <label>Access ends · optional, local time<input id="userUntil" type="datetime-local"></label>
+              <div class="cast-row"><button id="saveUser" class="btn-primary">Create account</button>
+                <button id="signOutUser" type="button">Sign out everywhere</button>
+                <button id="deleteUser" type="button">Delete account</button></div>
+            </fieldset>
+          </form>
 
-        <div id="uploadProgressWrap" hidden>
-          <div id="uploadStatusText" class="helper-text" style="margin-bottom:6px;">Uploading…</div>
-          <div class="upload-progress"><div id="uploadProgressBar" class="upload-progress-bar"></div></div>
-        </div>
+          <div id="sharedControls" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
+            <h3>Shared room login</h3>
+            <small>Turning this off signs out shared-password admins in the selected room. Individual accounts and paired TVs keep working.</small>
+            <div class="cast-grid"><label>Room<select id="sharedRoom"></select></label></div>
+            <button id="toggleShared" disabled>Loading…</button>
+          </div>
+        </details>
       </div>
 
-      <!-- Slideshow Editor (Reorder, Edit Caption, Replace Media, Delete) -->
-      <div class="card">
-        <div class="card-head">
-          <h2>Edit Slideshow (<span id="slideCount">0</span> Slides)</h2>
+      <!-- TAB 5: ACTIVITY & SECURITY (GLOBAL) -->
+      <div class="cc-pane" data-cc-pane="security" role="tabpanel" aria-labelledby="tabBtnSecurity" hidden>
+        <!-- Master Password Management -->
+        <div class="card">
+          <div class="card-head cc-card-head">
+            <h2>Master Admin Password</h2>
+          </div>
+          <div class="grid-2" style="align-items:end;">
+            <div class="field">
+              <label for="curMasterPassInput">Current Master Password</label>
+              <input type="password" id="curMasterPassInput" placeholder="Required to change password" autocomplete="current-password">
+            </div>
+            <div class="field">
+              <label for="newMasterPassInput">New Master Admin Password</label>
+              <input type="password" id="newMasterPassInput" placeholder="Min 6 characters" maxlength="256" autocomplete="new-password">
+            </div>
+            <div class="field">
+              <label for="confirmMaster">Confirm New Master Password</label>
+              <input type="password" id="confirmMaster" maxlength="256" autocomplete="new-password" required>
+            </div>
+          </div>
           <div class="row-actions">
-            <button id="bumpAllTimestampsBtn" type="button" title="Force all displays to jump/refresh">Force Refresh Displays</button>
+            <button id="saveMasterPassBtn" type="button" class="btn-primary">Update Master Password</button>
           </div>
         </div>
-        <div class="helper-text">
-          Drag handles (<strong>⋮⋮</strong>) or click <strong>▲ / ▼</strong> to reorder slides. Edit any caption and click <strong>Save</strong>, or use <strong>Replace</strong> to swap an image in place without changing its slide order.
-        </div>
 
-        <input type="file" id="replaceFileInput" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
-        <label><input type="checkbox" id="review" disabled> Require Master Admin approval for room submissions and edits</label>
-        <p class="helper-text">Held slides stay in the gallery and stop playing until approved. Existing slides keep playing until edited.</p>
-        <div id="slideEditorList" class="slide-editor-list"></div>
+        <details class="card cast-panel cc-flat" id="desk">
+          <summary>Access &amp; Activity · <span id="deskRoom"></span></summary>
+          <div class="card-head cc-card-head" style="margin-bottom:12px;">
+            <h2>Access, Activity &amp; Authenticator</h2>
+            <button type="button" id="refreshDesk">Refresh</button>
+          </div>
+          <p id="deskStatus" role="status"></p>
+          <h3>Master Admin security (2FA)</h3>
+          <p id="securityInfo"></p>
+          <div class="cast-grid"><label>Current Master Password<input type="password" autocomplete="current-password" id="securityPass"></label>
+            <label>Authenticator code<input id="securityCode" autocomplete="one-time-code" inputmode="numeric" maxlength="6"></label></div>
+          <div class="tools">
+            <button id="setupOTP">Set up authenticator</button>
+            <button hidden id="enableOTP" class="btn-primary">Verify code and enable</button>
+            <button hidden id="disableOTP" class="btn-danger">Disable authenticator</button>
+          </div>
+          <p id="setupKey"></p>
+          <p class="helper-text">Keep a secure backup of your authenticator. Changing this setting ends all Master Admin sessions.</p>
+          <div class="divider"></div>
+          <h3>Active sessions</h3>
+          <small>All Master Admin sessions and this room’s admin sessions. Paired TVs are listed under Live Displays.</small>
+          <div id="sessions" class="cast-log"></div>
+          <h3>Recent activity · All rooms</h3>
+          <small>Latest 100 events. Shared passwords show the device ID.</small>
+          <div id="events" class="cast-log"></div>
+        </details>
       </div>
 
-      <!-- Master Password Management -->
-      <div class="card">
-        <div class="card-head">
-          <h2>Master Admin Password</h2>
-        </div>
-        <div class="grid-2" style="align-items:end;">
-          <div class="field">
-            <label for="curMasterPassInput">Current Master Password</label>
-            <input type="password" id="curMasterPassInput" placeholder="Required to change password" autocomplete="current-password">
+      <!-- TAB 6: BACKGROUNDS (GLOBAL) -->
+      <div class="cc-pane" data-cc-pane="backgrounds" role="tabpanel" aria-labelledby="tabBtnBackgrounds" hidden>
+        <details class="card cc-flat" id="bgLibrary">
+          <summary>Background library · All rooms</summary>
+          <div class="card-head cc-card-head" style="margin-bottom:12px;">
+            <h2>Studio Background Library · All Rooms</h2>
           </div>
-          <div class="field">
-            <label for="newMasterPassInput">New Master Admin Password</label>
-            <input type="password" id="newMasterPassInput" placeholder="Min 6 characters" maxlength="256" autocomplete="new-password">
+          <p class="helper-text">Create themes for WaltonCast Studio. Legacy files stay in place. Use 16:9 artwork for the fixed text positions. Images within 2% of 16:9 are resized to fit without cropping.</p>
+          <form class="tools" id="themeCreate">
+            <div class="field"><label for="themeName">New theme</label><input id="themeName" required maxlength="60" type="text" placeholder="e.g. Spring"></div>
+            <button class="btn-primary">Create theme</button>
+          </form>
+          <div class="tools">
+            <label>Theme <select id="libTheme"></select></label>
+            <button class="btn-danger" id="removeTheme">Delete empty theme</button>
           </div>
-          <div class="field">
-            <label for="confirmMaster">Confirm New Master Password</label>
-            <input type="password" id="confirmMaster" maxlength="256" autocomplete="new-password" required>
-          </div>
-        </div>
-        <div class="row-actions">
-          <button id="saveMasterPassBtn" type="button" class="btn-primary">Update Master Password</button>
-        </div>
+          <div class="divider"></div>
+          <form id="addBackdrop">
+            <div class="tools">
+              <label>Slide type <select id="libType"></select></label>
+              <label>Source <select id="libSource"><option value="upload">Upload image</option><option value="copy">Copy legacy background</option><option value="make">Create gradient</option></select></label>
+            </div>
+            <div id="libUpload"><input type="file" id="libFile" accept="image/jpeg,image/png,image/webp"></div>
+            <div id="libCopy" hidden><label>Legacy file <select id="libLegacy"></select></label></div>
+            <div class="tools" id="libMake" hidden><label>Left <input id="libStart" type="color" value="#ffffff"></label><label>Right <input id="libEnd" type="color" value="#c4dcff"></label></div>
+            <div class="tools">
+              <div class="field"><label for="libName">Background name</label><input type="text" id="libName" maxlength="90" required placeholder="e.g. Morning shift"></div>
+              <button class="btn-primary" id="libSave">Add to theme</button>
+            </div>
+            <img id="libPreview" alt="New background preview" hidden>
+          </form>
+          <p role="status" id="libStatus" class="helper-text"></p>
+          <div id="libItems"></div>
+        </details>
       </div>
     </section>
   </main>
 
-  <script type="module" src="admin.js?v=1.2.83"></script>
+  <script type="module" src="admin.js?v=1.2.85"></script>
 </body>
 </html>

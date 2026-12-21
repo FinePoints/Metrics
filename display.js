@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.83";
+    const APP_VERSION = "1.2.85";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -438,7 +438,7 @@ async function signIntoRoom(room,password,remember){
     let signedAccount=null;
     function allowed(permission){
       if(trusted)return false;
-      if(!signedAccount?.username)return permission!=="approve";
+      if(!signedAccount?.username)return true;
       return signedAccount.rights?.includes(permission)===true;
     }
     function isAdminUnlocked() {
@@ -653,7 +653,13 @@ async function signIntoRoom(room,password,remember){
     }
 
     /* ---------------- Slideshow Engine ---------------- */
-    function renderStage(animate = false) {
+    function clearOutgoing() {
+      document.querySelectorAll("#stage .slide-outgoing").forEach(el => {
+        try { el.getAnimations?.().forEach(a => a.cancel()); } catch {}
+        el.remove();
+      });
+    }
+    function renderStage(animate = false, dir = 1) {
       if(!state.kiosk){
 
         renderGallery();
@@ -667,6 +673,7 @@ async function signIntoRoom(room,password,remember){
 
       if (count === 0) {
         lastPlayed="";
+        clearOutgoing();
         $("welcomeCard").hidden = false;
         $("slideImg").hidden = true;
         slideCache.clear();
@@ -708,19 +715,63 @@ async function signIntoRoom(room,password,remember){
       loadSlide(freshUrl).then(pre => {
         if (generation !== imageGeneration) return;
         imageFailures = 0;
+        const hadSlide = Boolean(lastGoodUrl && img && !img.hidden && img.getAttribute("src"));
         lastGoodUrl = freshUrl;
+        clearOutgoing();
+        try { pre.getAnimations?.().forEach(a => a.cancel()); } catch {}
+        const mode = prefs68.transition || "cut";
+        const shouldTrans = Boolean(
+          animate && hadSlide && pre !== img && mode !== "cut" &&
+          !matchMedia("(prefers-reduced-motion: reduce)").matches &&
+          typeof pre.animate === "function"
+        );
         // Reuse the loaded node, rather than assigning its URL to another image.
         if (pre !== img) {
           pre.id = "slideImg";
           pre.className = "slide-img";
           pre.alt = "Slideshow display";
           img.removeAttribute("id");
-          img.replaceWith(pre);
+          if (shouldTrans) {
+            img.className = "slide-img slide-outgoing";
+            img.after(pre);
+          } else {
+            img.replaceWith(pre);
+          }
         }
         pre.hidden = false;
         notePlay(photo,animate);
-        if(animate && !matchMedia("(prefers-reduced-motion: reduce)").matches && prefs68.transition!=="cut"){
-          pre.animate(prefs68.transition==="fade"?[{opacity:0},{opacity:1}]:[{transform:"translateX(100%)"},{transform:"translateX(0)"}],{duration:400,easing:"ease-out"});
+        if (shouldTrans) {
+          const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
+          let inAnim, outAnim;
+          if (mode === "fade") {
+            inAnim = pre.animate(
+              [{ opacity: 0, transform: "scale(1.018)" }, { opacity: 1, transform: "scale(1)" }],
+              { duration: 720, easing: ease }
+            );
+            outAnim = img.animate(
+              [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.985)" }],
+              { duration: 720, easing: ease, fill: "forwards" }
+            );
+          } else {
+            const fromX = dir < 0 ? "-100%" : "100%";
+            const outX = dir < 0 ? "28%" : "-28%";
+            pre.classList.add("slide-shadow");
+            inAnim = pre.animate(
+              [{ transform: `translate3d(${fromX},0,0)` }, { transform: "translate3d(0,0,0)" }],
+              { duration: 640, easing: ease }
+            );
+            outAnim = img.animate(
+              [{ transform: "translate3d(0,0,0)", opacity: 1 }, { transform: `translate3d(${outX},0,0)`, opacity: 0.32 }],
+              { duration: 640, easing: ease, fill: "forwards" }
+            );
+          }
+          const done = () => {
+            pre.classList.remove("slide-shadow");
+            try { outAnim?.cancel(); } catch {}
+            if (img.parentNode) img.remove();
+          };
+          inAnim.onfinish = done;
+          inAnim.oncancel = done;
         }
         applyOverlays(Date.now());
         $("welcomeCard").hidden = true;
@@ -952,6 +1003,7 @@ async function signIntoRoom(room,password,remember){
         }
         const moderate=document.createElement("button");
         moderate.type="button";
+        if(p.pending)moderate.className="btn-green";
         moderate.textContent=p.pending?"Approve":"Hold for review";
         moderate.onclick=async()=>{
           if(!confirm(moderate.textContent+" · "+(p.caption||p.fileName||p.id)+"?"))return;
@@ -964,6 +1016,7 @@ async function signIntoRoom(room,password,remember){
                 throw Error("Slide changed. Review the latest version first.");
               tx.update(ref,{uid:state.uid,pending:!p.pending});
             });
+            showToast(p.pending?"Slide approved.":"Slide held for review.","ok");
           }catch(e){showToast(e.message,"err")}
         };
         if(!canManage){
@@ -1171,6 +1224,7 @@ async function signIntoRoom(room,password,remember){
       if(trusted)return;
       state.kiosk = false;
       lastPlayed="";sleeping=false;weatherTakeover=false;
+      clearOutgoing();
       stopWeatherPolling();
       $("castSleep").hidden=$("castCountdown").hidden=$("weatherBanner").hidden=$("weatherScreen").hidden=true;
       restoreKioskSettings();
@@ -2269,7 +2323,7 @@ async function signIntoRoom(room,password,remember){
       $("prevBtn").addEventListener("click", () => {
         if (!state.photos.length) return;
         state.currentIndex = (state.currentIndex - 1 + state.photos.length) % state.photos.length;
-        renderStage(true);
+        renderStage(true, -1);
       });
       $("nextBtn").addEventListener("click", () => {
         if (!state.photos.length) return;

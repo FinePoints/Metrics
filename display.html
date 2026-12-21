@@ -160,17 +160,24 @@
       overflow: hidden;
     }
     .slide-img {
+      position: absolute;
+      inset: 0;
       max-width: 100%;
       max-height: 100%;
       width: 100%;
       height: 100%;
       object-fit: contain;
       object-position: center;
+      background: #000;
       image-rendering: high-quality;
       image-rendering: -webkit-optimize-contrast;
       display: block;
+      z-index: 2;
+      will-change: transform, opacity;
       transition: opacity 0.35s ease;
     }
+    .slide-img.slide-outgoing { z-index: 1; pointer-events: none; }
+    .slide-img.slide-shadow { box-shadow: -18px 0 44px rgba(0, 0, 0, 0.58), 18px 0 44px rgba(0, 0, 0, 0.58); }
     .slide-img.fading { opacity: 0; }
 
     /* Slide Caption Overlay */
@@ -782,12 +789,12 @@
 #roomAccounts #raRemove{color:#a10d22;background:#fff0f2}
 #raStatus:not(:empty){font-weight:600;margin:10px 0}
 </style>
-  <!-- const APP_VERSION = "1.2.83"; -->
-  <script defer src="updates.js?v=1.2.83" data-version="1.2.83"></script>
-  <link rel="stylesheet" href="shared.css?v=1.2.83">
-  <link rel="stylesheet" href="operations.css?v=1.2.83">
-  <script defer src="shared.js?v=1.2.83"></script>
-  <script defer src="operations.js?v=1.2.83"></script>
+  <!-- const APP_VERSION = "1.2.85"; -->
+  <script defer src="updates.js?v=1.2.85" data-version="1.2.85"></script>
+  <link rel="stylesheet" href="shared.css?v=1.2.85">
+  <link rel="stylesheet" href="operations.css?v=1.2.85">
+  <script defer src="shared.js?v=1.2.85"></script>
+  <script defer src="operations.js?v=1.2.85"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -1098,6 +1105,6 @@
     </div>
   </aside>
   <aside id="alertScreen" hidden role="alert"><strong>IMPORTANT ANNOUNCEMENT</strong><div id="alertBody"></div><button id="alertStop" hidden>End announcement</button></aside>
-  <script type="module" src="display.js?v=1.2.83"></script>
+  <script type="module" src="display.js?v=1.2.85"></script>
 </body>
 </html>
