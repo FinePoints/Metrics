@@ -10,16 +10,39 @@ const source = fs.readFileSync(require.resolve("../functions/index.js"), "utf8")
 
 function fixture() {
   let now = Date.now(), tail = Promise.resolve();
-  const records = new Map(), api = {};
+  const records = new Map(), api = {}, deletedFiles = [];
   const erase = Symbol("delete");
   const snapshot = path => {
     const data = records.get(path);
     return {id:path.split("/").pop(), ref:doc(path), exists:!!data, data:()=>data};
   };
+  const queryDocs = (path, filter) => {
+    const children = [...records.keys()].filter(k=>k.startsWith(path+"/") && !k.slice(path.length+1).includes("/"));
+    return {docs:children.filter(key=>!filter||filter(records.get(key))).map(snapshot)};
+  };
   const doc = path => ({path, get:()=>snapshot(path), delete:()=>records.delete(path)});
   const db = {
     doc, collection:path=>({path, doc:id=>doc(path+"/"+id), query:true,
-      where:(key,op,value)=>{assert(["==","array-contains"].includes(op));return {path,query:true,filter:r=>op==="=="?r[key]===value:r[key].includes(value)}}}),
+      get:async()=>queryDocs(path),
+      where:(key,op,value)=>{
+        assert(["==","array-contains"].includes(op));
+        const filter = r=>op==="=="?r[key]===value:Array.isArray(r[key])&&r[key].includes(value);
+        return {path,query:true,filter,get:async()=>queryDocs(path,filter)};
+      }}),
+    batch() {
+      const staged = [];
+      return {
+        set:(ref,data)=>staged.push(()=>records.set(ref.path,data)),
+        delete:ref=>staged.push(()=>records.delete(ref.path)),
+        update:(ref,data)=>staged.push(()=>{
+          assert(records.has(ref.path));
+          const copy = {...records.get(ref.path),...data};
+          for (const key in copy) if (copy[key]===erase) delete copy[key];
+          records.set(ref.path,copy);
+        }),
+        commit:async()=>{ for (const fn of staged) fn(); }
+      };
+    },
     runTransaction(fn) {
       // Serialize commits, discard writes on exceptions and enforce Firestore read order.
       const operation = tail.then(async () => {
@@ -28,8 +51,7 @@ function fixture() {
           get({path,query,filter}) {
             assert.equal(staged.size,0);
             if (!query) return snapshot(path);
-            const children = [...records.keys()].filter(k=>k.startsWith(path+"/") && !k.slice(path.length+1).includes("/"));
-            return {docs:children.filter(key=>!filter||filter(records.get(key))).map(snapshot)};
+            return queryDocs(path,filter);
           },
           set:(ref,data)=>staged.set(ref.path,data),
           create(ref,data) { assert(!records.has(ref.path)); staged.set(ref.path,data); },
@@ -52,11 +74,12 @@ function fixture() {
     }
   };
   const firestore = Object.assign(()=>db,{FieldValue:{serverTimestamp:()=>now, delete:()=>erase}});
+  const storage = ()=>({bucket:()=>({file:path=>({delete:async()=>{deletedFiles.push(path);}})})});
   class HttpsError extends Error {
     constructor(code,message) {super(message); this.code=code;}
   }
   const mocks = {
-    "firebase-admin":{initializeApp(){},firestore,auth:()=>({verifyIdToken:async proof=>proof})},
+    "firebase-admin":{initializeApp(){},firestore,storage,auth:()=>({verifyIdToken:async proof=>proof})},
     "otpauth":require("../functions/node_modules/otpauth"),
     "firebase-functions/v2/firestore":{onDocumentWrittenWithAuthContext:(_,fn)=>fn},
     "firebase-functions/v2/https":{onCall:f=>f,HttpsError},
@@ -69,7 +92,7 @@ function fixture() {
     records.set(root+path,{salt:salt.toString("hex"),
       passwordHash:crypto.pbkdf2Sync(password,salt,120000,32,"sha512").toString("hex")});
   }
-  return {call,legacy,now:()=>now,seed:(key,data)=>records.set(root+key,data),advance:ms=>now+=ms,get:key=>records.get(root+key)};
+  return {call,legacy,deletedFiles,now:()=>now,seed:(key,data)=>records.set(root+key,data),advance:ms=>now+=ms,get:key=>records.get(root+key),keys:()=>[...records.keys()]};
 }
 
 const denied = {code:"permission-denied"};
@@ -283,4 +306,60 @@ test("Shared room access manages local accounts only and respects shared login r
   assert.equal((await local("list")).accounts.length,0);
   await call("manageAccounts","owner",{action:"shared",roomCode:"AA",enabled:false});
   await assert.rejects(local("list"),denied);
+});
+
+test("deleteRoom cleans up subcollections, room-scoped storage files and stale account keys",async()=>{
+  const {call,legacy,seed,get,deletedFiles,keys}=fixture();
+  legacy(master,"master");
+  legacy("roomMeta/AA","roompass");
+  legacy("roomMeta/BB","roompass");
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  await call("manageAccounts","owner",{username:"alex",password:"secret1",rooms:["AA","BB"],role:"editor",action:"create"});
+  const tv=(action,uid,code)=>call("manageTrustedKiosk",uid,{action,roomCode:"AA",code});
+  await tv("pair","tv1",(await tv("issue","owner")).code);
+  seed("rooms/AA/screens/tv1",{seen:1});
+  seed("rooms/AA/broadcast/notice",{message:"Hi"});
+  seed("rooms/AA/broadcast/command",{action:"reload"});
+  seed("rooms/AA/photos/s1",{
+    storagePath:"artifacts/opdslide/public/rooms/AA/live.jpg",
+    replacement:{storagePath:"artifacts/opdslide/public/rooms/AA/next.jpg"},
+    history:[
+      {storagePath:"artifacts/opdslide/public/rooms/AA/old.jpg"},
+      {storagePath:"artifacts/opdslide/public/rooms/BB/other-room.jpg"}
+    ]
+  });
+
+  await call("deleteRoom","owner",{roomCode:"AA"});
+  assert(!get("roomMeta/AA"));
+  assert(!get("rooms/AA/photos/s1"));
+  assert(!get("rooms/AA/trustedKiosks/tv1"));
+  assert(!get("rooms/AA/screens/tv1"));
+  assert(!get("rooms/AA/broadcast/notice"));
+  assert(!get("rooms/AA/broadcast/command"));
+  assert.deepEqual(deletedFiles.sort(),[
+    "artifacts/opdslide/public/rooms/AA/live.jpg",
+    "artifacts/opdslide/public/rooms/AA/next.jpg",
+    "artifacts/opdslide/public/rooms/AA/old.jpg"
+  ]);
+  const alex=get("accounts/alex");
+  assert.equal(alex.keys.length,1);
+  assert(keys().some(k=>k.startsWith(root+"events/") && get(k.slice(root.length))?.action==="Room deleted"));
+});
+
+test("TV pairing is rate-limited and checkRoomStatus handles missing rights safely",async()=>{
+  const {call,legacy,seed,now,advance}=fixture();
+  legacy(master,"master");
+  legacy("roomMeta/AA","roompass");
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  const issued=await call("manageTrustedKiosk","owner",{action:"issue",roomCode:"AA"});
+  const pair=(uid,code)=>call("manageTrustedKiosk",uid,{action:"pair",roomCode:"AA",code});
+  for(let i=0;i<8;i++) await assert.rejects(pair("tv1","0000000000000000"),denied);
+  await assert.rejects(pair("tv1",issued.code),limited);
+  advance(600001);
+  const fresh=await call("manageTrustedKiosk","owner",{action:"issue",roomCode:"AA"});
+  await pair("tv1",fresh.code);
+  seed("rooms/AA/adminSessions/no-rights",{uid:"no-rights",username:"viewer",expiresAt:now()+60000});
+  const status=await call("checkRoomStatus","no-rights",{roomCode:"AA"});
+  assert.equal(status.unlocked,true);
+  assert.equal(status.canGenerate,false);
 });
