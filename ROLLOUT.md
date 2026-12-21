@@ -1,6 +1,8 @@
-# WaltonCast v1.2.78
+# WaltonCast v1.2.80
 
-v1.2.78 pauses new scheduled replacements in Studio. Refresh Studio after publishing so it loads the new controls. Previously queued replacements remain scheduled and can be canceled in Display or Control Center. Room upload schedules and immediate Studio publishing are still available. Installations already running v1.2.77 can publish this website update with their existing rules.
+v1.2.80 moves the Studio, Display, and Control Center scripts out of HTML into `studio.js`, `display.js`, and `admin.js`, drops `'unsafe-inline'` from `script-src` in the Content-Security-Policy, and adds GitHub Actions CI (`.github/workflows/test.yml`) for JS/JSON syntax and unit tests. Installations already running v1.2.77–v1.2.79 can publish this website update with their existing rules and functions.
+
+v1.2.79 extracted shared UI theme CSS (`shared.css`) and shared Firebase/session/recovery helpers (`shared.js`). New scheduled replacements in Studio remain paused (since v1.2.78); previously queued replacements remain scheduled and can be canceled in Display or Control Center, while room upload schedules and immediate Studio publishing remain available.
 
 Deploy Firestore and Storage rules together from the repository root. Run `npx --yes firebase-tools@14.27.0 deploy --only firestore:rules,storage --project opdslide` in Cloud Shell. After the rules deploy succeeds, merge the website release and refresh Studio, Display, Control Center, and all kiosks. Verify v1.2.77 before queueing replacements. This upgrade uses the existing functions and scheduler.
 
