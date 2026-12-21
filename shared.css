@@ -7,7 +7,7 @@ body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.drawer,.
 body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.drawer,.modal,.topbar) :is(button,.btn-link,.btn-yellow){font-weight:750;box-shadow:none;border-radius:9px}
 body:not(.kiosk-mode) :is(.btn-primary,.export-btn){background:var(--royal);color:white}
 body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.modal) :is(.btn-yellow,.send-btn,#masterSubmitBtn,#gateSubmitBtn){background:var(--gold);color:#001844;border:0;border-radius:32px}
-body:not(.kiosk-mode) .workspace :is(#sendSlideBtn,#exportBtn){border-radius:9px}
+body:not(.kiosk-mode) .controls-container :is(#sendSlideBtn,#exportBtn){border-radius:9px}
 body:not(.kiosk-mode) button:enabled:hover{filter:brightness(.96)}
 body:not(.kiosk-mode) :is(.toolbar,.metrics-bar){background:var(--royal);height:74px;flex:none;display:flex;align-items:center;justify-content:start;padding-inline:max(18px,calc((100% - 1160px)/2));box-shadow:none;box-sizing:border-box}
 body:not(.kiosk-mode) .toolbar-logo{height:49px;width:auto;max-width:62vw}
