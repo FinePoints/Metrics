@@ -789,12 +789,12 @@
 #roomAccounts #raRemove{color:#a10d22;background:#fff0f2}
 #raStatus:not(:empty){font-weight:600;margin:10px 0}
 </style>
-  <!-- const APP_VERSION = "1.2.90"; -->
-  <script defer src="updates.js?v=1.2.90" data-version="1.2.90"></script>
-  <link rel="stylesheet" href="shared.css?v=1.2.90">
-  <link rel="stylesheet" href="operations.css?v=1.2.90">
-  <script defer src="shared.js?v=1.2.90"></script>
-  <script defer src="operations.js?v=1.2.90"></script>
+  <!-- const APP_VERSION = "1.2.91"; -->
+  <script defer src="updates.js?v=1.2.91" data-version="1.2.91"></script>
+  <link rel="stylesheet" href="shared.css?v=1.2.91">
+  <link rel="stylesheet" href="operations.css?v=1.2.91">
+  <script defer src="shared.js?v=1.2.91"></script>
+  <script defer src="operations.js?v=1.2.91"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -1069,13 +1069,27 @@
         Use your room code and admin password to manage slides and displays.
       </div>
       <form id="pairTV" hidden autocomplete="off">
-        <h2>Trusted Kiosk Setup</h2>
-        <p style="margin:0 0 10px;">Scan this QR code with a Room Admin phone to name and activate this TV.</p>
-        <div id="tvSetupQrWrap" class="tv-qr-wrap">
-          <div id="tvSetupQr" class="tv-qr-box" aria-label="Scan with Room Admin phone to approve this TV"></div>
-          <small id="tvDeviceTag" class="helper-text"></small>
+        <div class="tv-setup-shell">
+          <div class="tv-setup-copy">
+            <span class="tv-setup-eyebrow">Trusted Kiosk · Display Only</span>
+            <h2>Activate This Display</h2>
+            <p class="tv-setup-lead">Connect this screen to your WaltonCast room in seconds — no remote typing required.</p>
+            <ol class="tv-setup-steps">
+              <li><span>1</span><div><strong>Scan the QR code</strong> with a Room Admin phone camera.</div></li>
+              <li><span>2</span><div><strong>Name this TV</strong> (e.g., <em>Backroom TV</em> or <em>Dispense Wall</em>).</div></li>
+              <li><span>3</span><div><strong>Slides launch automatically</strong> and stay paired on this device.</div></li>
+            </ol>
+            <div class="tv-setup-status">
+              <span class="tv-status-dot" aria-hidden="true"></span>
+              <p id="tvMessage" role="status">Preparing TV…</p>
+            </div>
+            <div id="tvDeviceTag" class="tv-device-pill"></div>
+          </div>
+          <div id="tvSetupQrWrap" class="tv-qr-wrap">
+            <div id="tvSetupQr" class="tv-qr-box" aria-label="Scan with Room Admin phone to approve this TV"></div>
+            <span class="tv-qr-caption">Scan with Room Admin phone</span>
+          </div>
         </div>
-        <p id="tvMessage" role="status" style="margin:10px 0 0;">Preparing TV…</p>
       </form>
       <form id="adminGateForm" method="post" autocomplete="on" style="display:flex; flex-direction:column; gap:12px;">
         <div class="field">
@@ -1190,6 +1204,6 @@
     </div>
   </aside>
   <aside id="alertScreen" hidden role="alert"><strong>IMPORTANT ANNOUNCEMENT</strong><div id="alertBody"></div><button id="alertStop" hidden>End announcement</button></aside>
-  <script type="module" src="display.js?v=1.2.90"></script>
+  <script type="module" src="display.js?v=1.2.91"></script>
 </body>
 </html>
