@@ -196,10 +196,17 @@ service cloud.firestore {
             && d.issued is int && d.issued >= request.time.toMillis()-30000 && d.issued <= request.time.toMillis()+30000;
         }
         function playback(d) {
-          return kind == 'playback' && d.keys().hasOnly(['sent','transition','sleepAt','wakeAt'])
+          return kind == 'playback'
+            && d.keys().hasOnly(['sent','transition','sleepAt','wakeAt','weatherZip','weatherLat','weatherLon','weatherLabel'])
             && d.transition in ['fade','cut','slide']
             && ((d.sleepAt == '' && d.wakeAt == '') || (d.sleepAt != d.wakeAt
-              && d.sleepAt.matches('([01][0-9]|2[0-3]):[0-5][0-9]') && d.wakeAt.matches('([01][0-9]|2[0-3]):[0-5][0-9]')));
+              && d.sleepAt.matches('([01][0-9]|2[0-3]):[0-5][0-9]') && d.wakeAt.matches('([01][0-9]|2[0-3]):[0-5][0-9]')))
+            && (d.get('weatherZip','') == '' || (
+              d.get('weatherZip','') is string && d.get('weatherZip','').matches('[0-9]{5}')
+              && d.get('weatherLat',0) is number && d.get('weatherLat',0) >= 18 && d.get('weatherLat',0) <= 72
+              && d.get('weatherLon',0) is number && d.get('weatherLon',0) >= -180 && d.get('weatherLon',0) <= -64
+              && d.get('weatherLabel','') is string && d.get('weatherLabel','').size() <= 80
+            ));
         }
         function notice(d) {
           return kind == 'notice' && d.keys().hasOnly(['sent','message','until'])

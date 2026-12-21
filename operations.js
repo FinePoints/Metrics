@@ -180,6 +180,92 @@ const Cast = (()=>{
       line.append(btn);
     }
   }
-  return {due,archive,promotion,effective,queueError,replacementPanel,changeQueue,watchDue,status,options,duration,between,time,countdown,alerts,health,notifications};
+  const weatherGridCache = new Map();
+  const TAKEOVER_EVENTS = /\b(tornado|severe thunderstorm|flash flood|extreme wind|blizzard|ice storm|hurricane|tropical storm|dust storm)\s+warning\b/i;
+
+  function weatherIcon(short = "") {
+    const s = String(short).toLowerCase();
+    if (/thunder|t-storm|lightning/.test(s)) return "\u26c8\ufe0f";
+    if (/snow|blizzard|sleet|flurr|ice|freez/.test(s)) return "\u2744\ufe0f";
+    if (/rain|shower|drizzle/.test(s)) return "\ud83c\udf27\ufe0f";
+    if (/fog|mist|haze|smoke/.test(s)) return "\ud83c\udf2b\ufe0f";
+    if (/wind|breezy|blustery/.test(s)) return "\ud83d\udca8";
+    if (/sunny|clear/.test(s)) return "\u2600\ufe0f";
+    if (/partly|mostly sunny/.test(s)) return "\u26c5";
+    return "\u2601\ufe0f";
+  }
+
+  function pickWeatherAlert(features = [], now = Date.now()) {
+    const rank = { Extreme: 4, Severe: 3, Moderate: 2, Minor: 1 };
+    let best = null;
+    for (const f of Array.isArray(features) ? features : []) {
+      const p = f?.properties || f;
+      if (!p || !p.event) continue;
+      if (p.status && p.status !== "Actual") continue;
+      if (p.messageType === "Cancel") continue;
+      const expires = p.expires ? Date.parse(p.expires) : 0;
+      if (expires && expires <= now) continue;
+      const takeover = TAKEOVER_EVENTS.test(p.event) || p.severity === "Extreme";
+      const score = (takeover ? 10 : 0) + (rank[p.severity] || 0);
+      if (!best || score > best.score) {
+        best = {
+          score,
+          level: takeover ? "takeover" : "banner",
+          event: String(p.event),
+          headline: String(p.headline || p.event),
+          instruction: String(p.instruction || "").trim().slice(0, 320),
+          expires
+        };
+      }
+    }
+    if (!best) return null;
+    const { score, ...alert } = best;
+    return alert;
+  }
+
+  async function lookupZip(rawZip) {
+    const zip = String(rawZip || "").trim();
+    if (!/^\d{5}$/.test(zip)) throw Error("Enter a valid 5-digit U.S. ZIP code.");
+    const res = await fetch("https://api.zippopotam.us/us/" + zip, { signal: AbortSignal.timeout?.(10000) });
+    if (!res.ok) throw Error("ZIP code not found. Check the 5-digit U.S. ZIP.");
+    const data = await res.json();
+    const place = data?.places?.[0];
+    const lat = Number(place?.latitude), lon = Number(place?.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw Error("Could not resolve ZIP coordinates.");
+    const label = [place["place name"], place["state abbreviation"]].filter(Boolean).join(", ");
+    return { weatherZip: zip, weatherLat: +lat.toFixed(4), weatherLon: +lon.toFixed(4), weatherLabel: label.slice(0, 80) };
+  }
+
+  async function fetchWeather(lat, lon) {
+    const key = lat.toFixed(4) + "," + lon.toFixed(4);
+    const headers = { Accept: "application/geo+json" };
+    const alertsPromise = fetch("https://api.weather.gov/alerts/active?point=" + key, {
+      headers, signal: AbortSignal.timeout?.(12000)
+    }).then(r => r.ok ? r.json() : null).catch(() => null);
+
+    let hourlyUrl = weatherGridCache.get(key);
+    if (!hourlyUrl) {
+      const pts = await fetch("https://api.weather.gov/points/" + key, {
+        headers, signal: AbortSignal.timeout?.(12000)
+      }).then(r => r.ok ? r.json() : null).catch(() => null);
+      hourlyUrl = pts?.properties?.forecastHourly || "";
+      if (hourlyUrl) weatherGridCache.set(key, hourlyUrl);
+    }
+
+    const [alertsData, hourlyData] = await Promise.all([
+      alertsPromise,
+      hourlyUrl ? fetch(hourlyUrl, { headers, signal: AbortSignal.timeout?.(12000) }).then(r => r.ok ? r.json() : null).catch(() => null) : null
+    ]);
+
+    const period = hourlyData?.properties?.periods?.[0];
+    const temp = period && Number.isFinite(period.temperature) ? `${period.temperature}\u00b0${period.temperatureUnit || "F"}` : "";
+    const short = period?.shortForecast || "";
+    const wind = period?.windSpeed || "";
+    const alert = alertsData ? pickWeatherAlert(alertsData.features) : null;
+    if (!temp && !alert) throw Error("Weather temporarily unavailable.");
+    return { temp, short, wind, icon: weatherIcon(short), alert, updatedAt: Date.now() };
+  }
+
+  return {due,archive,promotion,effective,queueError,replacementPanel,changeQueue,watchDue,status,options,duration,between,time,countdown,alerts,health,notifications,weatherIcon,pickWeatherAlert,lookupZip,fetchWeather};
 })();
 if(typeof module!=="undefined")module.exports=Cast;

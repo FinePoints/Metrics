@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="WaltonCast Display">
   <meta name="theme-color" content="#000000">
   <link rel="manifest" href="display.webmanifest">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://*.firebasestorage.app; connect-src 'self' https://www.gstatic.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.cloudfunctions.net https://*.run.app https://firebasestorage.googleapis.com https://*.firebasestorage.app; font-src 'self' data:; object-src 'none'; base-uri 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://*.firebasestorage.app; connect-src 'self' https://www.gstatic.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.cloudfunctions.net https://*.run.app https://firebasestorage.googleapis.com https://*.firebasestorage.app https://api.weather.gov https://api.zippopotam.us; font-src 'self' data:; object-src 'none'; base-uri 'self';">
   <style>
     :root {
       --bg: #081220;
@@ -782,12 +782,12 @@
 #roomAccounts #raRemove{color:#a10d22;background:#fff0f2}
 #raStatus:not(:empty){font-weight:600;margin:10px 0}
 </style>
-  <!-- const APP_VERSION = "1.2.81"; -->
-  <script defer src="updates.js?v=1.2.81" data-version="1.2.81"></script>
-  <link rel="stylesheet" href="shared.css?v=1.2.81">
-  <link rel="stylesheet" href="operations.css?v=1.2.81">
-  <script defer src="shared.js?v=1.2.81"></script>
-  <script defer src="operations.js?v=1.2.81"></script>
+  <!-- const APP_VERSION = "1.2.82"; -->
+  <script defer src="updates.js?v=1.2.82" data-version="1.2.82"></script>
+  <link rel="stylesheet" href="shared.css?v=1.2.82">
+  <link rel="stylesheet" href="operations.css?v=1.2.82">
+  <script defer src="shared.js?v=1.2.82"></script>
+  <script defer src="operations.js?v=1.2.82"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -900,10 +900,11 @@
 
       </div>
     </footer>
-        <details class="cast-panel"><summary>Transitions &amp; quiet hours · All TVs in this room</summary>
+        <details class="cast-panel"><summary>Transitions, quiet hours &amp; weather · All TVs in this room</summary>
           <div class="cast-grid"><label>Transition<select id="transition"><option value="cut">Cut</option><option value="fade">Fade</option><option value="slide">Slide</option></select></label>
-          <label>Sleep<input id="sleepAt" type="time"></label><label>Wake<input id="wakeAt" type="time"></label></div>
-          <small>Quiet hours pause slides and black out the kiosk in TV local time. Announcements still appear. Leave both times blank to disable.</small>
+          <label>Sleep<input id="sleepAt" type="time"></label><label>Wake<input id="wakeAt" type="time"></label>
+          <label>Store ZIP (NWS Weather)<input id="weatherZip" type="text" inputmode="numeric" maxlength="5" placeholder="e.g. 72716"></label></div>
+          <small id="weatherLocNote">Quiet hours pause slides in TV local time. Enter a 5-digit U.S. ZIP for a corner weather badge and automatic full-screen NWS Severe/Tornado warnings (leave blank to disable).</small>
           <button type="button" id="savePlayback">Apply to room</button></details>
         <small id="settingsStatus" role="status">Saved automatically for this room on this device.</small>
         </div>
@@ -1059,7 +1060,15 @@
   </div>
 
   <div id="castSleep" hidden></div><div id="castCountdown" hidden></div>
+  <div id="castWeather" hidden aria-live="polite"></div>
+  <div id="weatherBanner" hidden role="status"></div>
+  <aside id="weatherScreen" hidden role="alert">
+    <span class="weather-tag">Official NWS Weather Warning</span>
+    <h1 id="weatherEvent"></h1>
+    <p id="weatherHeadline"></p>
+    <small id="weatherDetail"></small>
+  </aside>
   <aside id="alertScreen" hidden role="alert"><strong>IMPORTANT ANNOUNCEMENT</strong><div id="alertBody"></div><button id="alertStop" hidden>End announcement</button></aside>
-  <script type="module" src="display.js?v=1.2.81"></script>
+  <script type="module" src="display.js?v=1.2.82"></script>
 </body>
 </html>

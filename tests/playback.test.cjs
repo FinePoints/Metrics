@@ -60,3 +60,25 @@ test("cancel and approve require the same queued image",async()=>{
   assert.equal(patch.history[0].url,"queued");
   assert.equal(slide.url,"old");
 });
+
+test("NWS weather alert classification prioritizes Severe/Tornado takeovers and ignores expired/canceled alerts",()=>{
+  const now=Date.UTC(2026,6,15,20,0);
+  const future=new Date(now+3600000).toISOString();
+  const past=new Date(now-60000).toISOString();
+  const alerts=[
+    {properties:{event:"Tornado Warning",severity:"Extreme",status:"Actual",messageType:"Cancel",expires:future}},
+    {properties:{event:"Severe Thunderstorm Warning",severity:"Severe",status:"Actual",expires:past}},
+    {properties:{event:"Heat Advisory",severity:"Moderate",status:"Actual",headline:"Heat Advisory until 7 PM",expires:future}},
+    {properties:{event:"Severe Thunderstorm Warning",severity:"Severe",status:"Actual",headline:"Severe Thunderstorm Warning",instruction:"Move indoors.",expires:future}}
+  ];
+  const chosen=Cast.pickWeatherAlert(alerts,now);
+  assert.equal(chosen.level,"takeover");
+  assert.equal(chosen.event,"Severe Thunderstorm Warning");
+  assert.equal(chosen.instruction,"Move indoors.");
+  const advisoryOnly=Cast.pickWeatherAlert([alerts[2]],now);
+  assert.equal(advisoryOnly.level,"banner");
+  assert.equal(advisoryOnly.event,"Heat Advisory");
+  assert.equal(Cast.pickWeatherAlert([alerts[0],alerts[1]],now),null);
+  assert.equal(Cast.weatherIcon("Chance Showers And Thunderstorms"),"\u26c8\ufe0f");
+  assert.equal(Cast.weatherIcon("Mostly Sunny"),"\u26c5");
+});
