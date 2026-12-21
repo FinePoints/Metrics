@@ -195,8 +195,9 @@ service cloud.firestore {
       match /rooms/{room}/broadcast/{kind} {
         function command(d) {
           return kind == 'command' && d.keys().hasOnly(['sent','target','token','issued','action'])
-            && d.action in ['previous','next','pause','play','reload','snapshot']
+            && d.action in ['previous','next','pause','play','reload','snapshot','testAlert']
             && d.target is string && d.target.size() <= 128 && d.token is string && d.token.size() <= 64
+            && (d.action != 'testAlert' || (d.target.size() > 0 && d.target != '*'))
             && d.issued is int && d.issued >= request.time.toMillis()-30000 && d.issued <= request.time.toMillis()+30000;
         }
         function playback(d) {

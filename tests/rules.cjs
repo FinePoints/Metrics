@@ -78,6 +78,19 @@ const policy=room+"broadcast/policy";
     const playback={transition:"cut",sleepAt:"",wakeAt:"",sent:serverTimestamp()};
     await assertFails(setDoc(doc(w,room+"broadcast/playback"),playback));
     await assertSucceeds(setDoc(doc(m,room+"broadcast/playback"),playback));
+    const testAlert=(target="tv",issued=Date.now())=>({
+      action:"testAlert",target,issued,token:"test-kiosk-alert",sent:serverTimestamp()
+    });
+    const command=room+"broadcast/command";
+    await assertFails(setDoc(doc(w,command),testAlert()));
+    await assertFails(setDoc(doc(tv,command),testAlert()));
+    await assertFails(setDoc(doc(m,command),testAlert("*")));
+    await assertFails(setDoc(doc(m,command),testAlert("")));
+    await assertFails(setDoc(doc(m,command),testAlert("tv",Date.now()-60000)));
+    await assertSucceeds(setDoc(doc(m,command),testAlert()));
+    await assertSucceeds(getDoc(doc(tv,command)));
+    await assertFails(getDoc(doc(m,root+"rooms/BB/broadcast/command")));
+    await assertSucceeds(setDoc(doc(boss,command),testAlert()));
     const put=(user,name)=>uploadBytes(ref(user.storage(),"artifacts/opdslide/public/rooms/AA/"+name),new Uint8Array([1,2,3]),{contentType:"image/jpeg"});
     await assertFails(put(reader,"r.jpg"));
     await assertSucceeds(put(writer,"w.jpg"));
