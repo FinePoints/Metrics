@@ -747,19 +747,9 @@
           <div class="card-subhead">
             <h3>Trusted Kiosks · Display Only</h3>
           </div>
-          <p class="helper-text" style="margin:0;">On the TV, open this link and scan the TV’s QR code with your phone to name and activate it (or use a 6-character code):</p>
+          <p class="helper-text" style="margin:0;">Open this link on the TV (and set it as the startup page), then scan the TV’s QR code with a Room Admin phone to name and activate it:</p>
           <a id="tvLink" class="helper-text" style="overflow-wrap:anywhere;color:#005fae;font-weight:600;" target="_blank" rel="noopener"></a>
-          <div class="tools" style="margin:0;">
-            <button id="issueTV" class="btn-primary" type="button">Generate 6-char code</button>
-          </div>
-          <div id="pairBox" class="pair-box" hidden>
-            <div class="pair-info">
-              <div class="pair-label">One-time pairing code (10 min)</div>
-              <output id="pairOutput" class="pair-code"></output>
-              <small class="helper-text">Type this 6-character code on the TV if you aren’t scanning the TV’s QR code.</small>
-            </div>
-          </div>
-          <small class="helper-text">One use within 10 minutes. A new code replaces the previous unused code. Each online TV renews daily.</small>
+          <small class="helper-text">Each online TV renews automatically every day. You can rename or revoke paired TVs below.</small>
           <div id="pairedTVs"></div>
         </div>
       </div>

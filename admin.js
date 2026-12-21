@@ -478,7 +478,7 @@ const SHOUTOUT_THEMES = {
         await httpsCallable(functions, "resetRoomPassword")({ roomCode, currentPassword, newPassword });
         if (roomCode === state.selectedRoom) {
           clearResetFields();
-          $("pairOutput").textContent = "";
+          $("tvLink").textContent = "";
         }
         showToast(`Password reset for ${roomCode}. Pair its TVs again.`, "ok");
       } catch (err) {
@@ -597,8 +597,6 @@ const SHOUTOUT_THEMES = {
       monitors.splice(0).forEach(fn=>fn());
       clearInterval(screenTimer);
       screens=[];
-      $("pairOutput").textContent="";
-      $("pairBox").hidden=true;
       $("tvLink").textContent="";
       $("pairedTVs").replaceChildren();
       $("devices").replaceChildren();
@@ -606,20 +604,6 @@ const SHOUTOUT_THEMES = {
       $("noticeText").value="";
       $("target").replaceChildren(new Option("All displays","*"));
     }
-    let codeTimer;
-    $("issueTV").onclick=async()=>{
-      const roomCode=state.selectedRoom;
-      $("issueTV").disabled=true;
-      try {
-        const {data}=await httpsCallable(functions,"manageTrustedKiosk")({action:"issue",roomCode});
-        if(state.selectedRoom!==roomCode || !$("tvLink").textContent)return;
-        clearTimeout(codeTimer);
-        $("pairOutput").textContent=WaltonCast.formatPairCode(data.code);
-        $("pairBox").hidden=false;
-        codeTimer=setTimeout(()=>{$("pairOutput").textContent="";$("pairBox").hidden=true;},600000);
-      }catch(e){showToast(e.message,"err")}
-      finally{$("issueTV").disabled=false}
-    };
     $("review").onchange=async()=>{
       const room=state.selectedRoom,review=$("review").checked;
       try{await setDoc(doc(db,...roomPath(room),"broadcast","policy"),{review})}
