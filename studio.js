@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "1.2.92";
+const APP_VERSION = "1.2.93";
 const SCHEDULED_REPLACEMENTS_ENABLED = false;
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
@@ -244,16 +244,11 @@ let catalog=[],libraryActive=false,libraryUnsub=null;
 function sortAlpha(a,b){
   return String(a||"").localeCompare(String(b||""),undefined,{numeric:true,sensitivity:"base"});
 }
-function cleanBgName(filename){
-  return String(filename||"").replace(/\.[^.]+$/,"").replace(/[_-]+/g," ").trim().slice(0,90)||"Custom Background";
-}
 function libraryRows(view){
   return catalog.flatMap(theme=>Object.entries(theme.images||{}).filter(([,item])=>item&&item.ready&&item.type===view)
     .map(([id,item])=>({key:theme.id+"/"+id,name:item.name||id,theme:theme.name||theme.id,banner:item.banner})))
     .sort((a,b)=>sortAlpha(a.name,b.name));
 }
-const localBgs=new Map();
-const activeLocal=new Map();
 const legacyNames={none:"Legacy",harvest:"Harvest · Legacy",christmas:"Christmas · Legacy"};
 function legacyKey(view){
   return view==="title"?state.title.theme:view==="shoutouts"?state.shoutoutsTheme:"none";
@@ -263,23 +258,9 @@ function legacyOptions(view){
   if(view==="shoutouts")return SHOUTOUT_THEMES;
   return {none:[{value:VIEWS[view].img,label:"Original background"}]};
 }
-function applyLocalBg(view,id){
-  const list=localBgs.get(view)||[];
-  const found=list.find(x=>x.id===id)||list[0];
-  if(!found)return;
-  const img=$(VIEWS[view].bg);
-  cancelDownload(img);backgroundErrors.delete(view);
-  jobs.delete(img);choices.delete(view);
-  activeLocal.set(view,found.id);
-  img.src=found.dataUrl;
-  if(view==="title")renderTitle();
-  refreshBackgrounds();
-}
 function refreshBackgrounds(){
   const view=currentView(),theme=$("globalTheme"),select=$("globalBackground");
   const rows=libraryRows(view),shared=choices.get(view);
-  const locals=(localBgs.get(view)||[]).slice().sort((a,b)=>sortAlpha(a.name,b.name));
-  const localId=activeLocal.get(view);
   const legacy=legacyOptions(view),active=legacyKey(view);
   theme.replaceChildren(...Object.keys(legacy).map(k=>new Option(legacyNames[k],"legacy:"+k)));
   const available=[...new Map(rows.map(r=>[r.key.split("/")[0],r.theme])).entries()].sort(([,a],[,b])=>sortAlpha(a,b));
@@ -289,14 +270,7 @@ function refreshBackgrounds(){
     for(const [id,name] of available)group.append(new Option(name,id));
     theme.append(group);
   }
-  if(locals.length){
-    theme.add(new Option(`Uploaded backgrounds (${locals.length})`,"local"));
-  }
-  if(localId && locals.some(x=>x.id===localId)){
-    theme.value="local";
-    select.replaceChildren(...locals.map(x=>new Option(x.name,x.id)));
-    select.value=localId;
-  }else if(shared){
+  if(shared){
     theme.value=shared.split("/")[0];
     const items=rows.filter(r=>r.key.startsWith(theme.value+"/")).sort((a,b)=>sortAlpha(a.name,b.name));
     select.replaceChildren(...items.map(r=>new Option(r.name,r.key)));
@@ -310,7 +284,6 @@ function refreshBackgrounds(){
   showBackgroundStatus(view);
 }
 function pickLegacy(view,theme,path){
-  activeLocal.delete(view);
   if(view==="title"){state.title.theme=theme;state.title.bg=path}
   if(view==="shoutouts"){state.shoutoutsTheme=theme;state.shoutoutsBg=path}
   VIEWS[view].img=path;
@@ -324,19 +297,14 @@ $("globalTheme").onchange=()=>{
     const k=id.slice(7),files=legacyOptions(view)[k];
     const path=k===legacyKey(view)?VIEWS[view].img:files[Math.floor(Math.random()*files.length)].value;
     pickLegacy(view,k,path);
-  }else if(id==="local"){
-    const locals=(localBgs.get(view)||[]).slice().sort((a,b)=>sortAlpha(a.name,b.name));
-    if(locals.length)applyLocalBg(view,locals[0].id);
   }else{
-    activeLocal.delete(view);
     const row=libraryRows(view).find(r=>r.key.startsWith(id+"/"));
     if(row)chooseBackground(row.key);
   }
 };
 $("globalBackground").onchange=()=>{
   const view=currentView(),val=$("globalBackground").value;
-  if(activeLocal.has(view))applyLocalBg(view,val);
-  else if(choices.has(view))chooseBackground(val);
+  if(choices.has(view))chooseBackground(val);
   else pickLegacy(view,legacyKey(view),val);
 };
 function stopLibrary(){
@@ -390,7 +358,6 @@ $("retryBackground").onclick=()=>{
 };
 async function chooseBackground(key){
   const view=currentView(),img=$(VIEWS[view].bg);
-  activeLocal.delete(view);
   state.dirty=true;
   if(!key){restoreLegacy(view);refreshBackgrounds();return}
   cancelDownload(img);
@@ -1994,73 +1961,6 @@ async function renderFileTo16x9DataUrl(file) {
   }
 }
 
-async function handleImageUpload(event) {
-  const files = [...(event.target.files || [])];
-  if (!files.length) return;
-  const view = currentView();
-  const drafts = [];
-  try {
-    for (const file of files) {
-      const dataUrl = await renderFileTo16x9DataUrl(file);
-      drafts.push({ id: "local-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7), name: cleanBgName(file.name), dataUrl });
-    }
-  } catch (err) {
-    console.error("Background image load error:", err);
-    showToast("Could not load one or more images. Please select valid JPG, PNG, or WebP files.");
-    event.target.value = "";
-    return;
-  } finally {
-    event.target.value = "";
-  }
-  const wrap = $("localBgDrafts");
-  if (!wrap) {
-    const list = localBgs.get(view) || [];
-    list.push(...drafts);
-    localBgs.set(view, list);
-    applyLocalBg(view, drafts[0].id);
-    return;
-  }
-  wrap.replaceChildren();
-  const title = document.createElement("div");
-  title.style.cssText = "font-size:13px;font-weight:700;color:#001e60;margin-bottom:4px;";
-  title.textContent = `Name ${drafts.length === 1 ? "this background" : `these ${drafts.length} backgrounds`}:`;
-  wrap.append(title);
-  drafts.forEach(item => {
-    const row = document.createElement("div");
-    row.className = "bg-batch-row";
-    const thumb = document.createElement("img");
-    thumb.src = item.dataUrl; thumb.alt = "";
-    const input = document.createElement("input");
-    input.type = "text"; input.maxLength = 90; input.placeholder = "Background name";
-    input.value = item.name;
-    input.oninput = () => { item.name = input.value; };
-    row.append(thumb, input);
-    wrap.append(row);
-  });
-  const actions = document.createElement("div");
-  actions.style.cssText = "display:flex;gap:8px;justify-content:flex-end;margin-top:6px;";
-  const cancelBtn = document.createElement("button");
-  cancelBtn.type = "button"; cancelBtn.className = "secondary-btn"; cancelBtn.textContent = "Cancel";
-  cancelBtn.onclick = () => { wrap.replaceChildren(); wrap.hidden = true; };
-  const saveBtn = document.createElement("button");
-  saveBtn.type = "button"; saveBtn.className = "send-btn"; saveBtn.style.cssText = "width:auto;padding:8px 14px;font-size:13px;";
-  saveBtn.textContent = drafts.length === 1 ? "Add Background" : `Add ${drafts.length} Backgrounds`;
-  saveBtn.onclick = () => {
-    const cleaned = drafts.map(d => ({ ...d, name: d.name.trim() || "Custom Background" }));
-    const list = localBgs.get(view) || [];
-    list.push(...cleaned);
-    localBgs.set(view, list);
-    wrap.replaceChildren();
-    wrap.hidden = true;
-    applyLocalBg(view, cleaned[0].id);
-    showToast(cleaned.length === 1 ? `Added "${cleaned[0].name}".` : `Added ${cleaned.length} backgrounds.`, "success");
-  };
-  actions.append(cancelBtn, saveBtn);
-  wrap.append(actions);
-  wrap.hidden = false;
-  wrap.querySelector("input")?.focus();
-}
-
 function initPWA() {
   const banner = $("installBanner");
   if (deferredPrompt) banner.hidden = false;
@@ -2108,8 +2008,6 @@ function init() {
 
   $("viewSelect").addEventListener("change", toggleView);
   $("exportBtn").addEventListener("click", exportGraphic);
-  $("imageUpload").addEventListener("change", handleImageUpload);
-  if ($("uploadBgBtn")) $("uploadBgBtn").addEventListener("click", () => $("imageUpload").click());
 
   $("weekInput").addEventListener("input", e => {
     state.week = e.target.value.replace(/[^0-9]/g, "");
