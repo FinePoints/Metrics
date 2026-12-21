@@ -16,7 +16,8 @@
 #castAlerts[hidden],#castSnapshot[hidden],#castSleep[hidden],#castCountdown[hidden],#castWeather[hidden],#weatherBanner[hidden],#weatherScreen[hidden]{display:none!important}
 #castSnapshot{width:100%;max-width:480px;display:block;margin:10px auto}
 #castSleep{position:fixed;inset:0;background:#000;z-index:9980;pointer-events:none}
-#castWeather{position:fixed;top:2.2vmin;right:2.4vmin;z-index:9975;display:flex;align-items:center;gap:.45em;padding:.4em .8em;border-radius:999px;background:rgba(0,30,96,.88);border:1px solid rgba(255,255,255,.22);color:#fff;font:700 2.35vmin/1.2 Figtree,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35);pointer-events:none;white-space:nowrap}
+#castWeather{position:fixed;top:2.2vmin;right:2.4vmin;z-index:9975;display:flex;align-items:center;gap:.45em;padding:.4em .8em;border-radius:999px;background:rgba(0,30,96,.88);border:1px solid rgba(255,255,255,.22);color:#fff;font:700 2.35vmin/1.2 Figtree,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35);pointer-events:none;white-space:nowrap;transition:top .2s ease}
+#castWeather:has(+ #weatherBanner:not([hidden])){top:7.2vmin}
 #weatherBanner{position:fixed;top:0;left:0;right:0;z-index:9978;padding:.55em 1.2em;background:#b45309;color:#fff;font:800 2.4vmin/1.25 Figtree,Arial,sans-serif;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.4);pointer-events:none}
 #weatherScreen{position:fixed;inset:0;z-index:9985;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.2vmin;padding:5vmin;background:#991b1b;color:#fff;text-align:center;font-family:Figtree,Arial,sans-serif;pointer-events:none}
 #weatherScreen .weather-tag{font-size:2.4vmin;font-weight:800;letter-spacing:.12em;text-transform:uppercase;background:#ffc220;color:#001e60;padding:.3em .9em;border-radius:999px}
