@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.86";
+    const APP_VERSION = "1.2.87";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -644,6 +644,9 @@ async function signIntoRoom(room,password,remember){
         signedAccount.username+" · "+({viewer:"Viewer",admin:"Room Admin",editor:"Editor",custom:"Custom"}[signedAccount.role]):"Room Admin";
       for(const id of ["transport","kioskBtn","remote"])$(id).hidden=!controls;
       for(const id of ["announce","durationSelect"])$(id).closest(".room-section").hidden=!controls;
+      if($("dispTabSettings"))$("dispTabSettings").hidden=!controls;
+      if($("dispTabAccounts"))$("dispTabAccounts").hidden=accountPanel.hidden;
+      if((activeDisplayTab==="settings"&&!controls)||(activeDisplayTab==="accounts"&&accountPanel.hidden))setDisplayTab("live");
       const studio=document.querySelector('.cast-nav a[href^="index"]');
       if(studio)studio.hidden=!allowed("generate");
       if(!unlocked && !$("roomTools").hidden)closeModal("roomTools");
@@ -2462,7 +2465,23 @@ async function signIntoRoom(room,password,remember){
         setConn("Enter Room Code", "warn");
         $("welcomeQrBox").hidden = true;
       }
+      document.querySelectorAll("[data-disp-tab]").forEach(btn => {
+        btn.addEventListener("click", () => setDisplayTab(btn.dataset.dispTab));
+      });
+      setDisplayTab("live");
       openModal("adminGateModal");
+    }
+
+    let activeDisplayTab = "live";
+    function setDisplayTab(tab) {
+      activeDisplayTab = tab;
+      document.querySelectorAll("[data-disp-tab]").forEach(btn => {
+        btn.setAttribute("aria-selected", String(btn.dataset.dispTab === tab));
+      });
+      document.querySelectorAll("[data-disp-pane]").forEach(pane => {
+        pane.hidden = pane.dataset.dispPane !== tab;
+      });
+      if (accountPanel) accountPanel.open = tab === "accounts" && !accountPanel.hidden;
     }
 
     function syncRoomSessionFromPeer(msg){

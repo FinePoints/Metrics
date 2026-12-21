@@ -120,3 +120,23 @@ body #remote[hidden],body #transport[hidden],body #kioskBtn[hidden],body .room-s
   .workspace .cc-grid-2{grid-template-columns:minmax(0,1fr)}
   .workspace .cc-tab-sep{display:none}
 }
+/* Display tabbed room workspace (matches Control Center palette) */
+.room-content .disp-room-bar{background:#fff;border:1px solid #e1e4e9;border-left:4px solid #0053e2;border-radius:14px;padding:14px 18px;box-shadow:0 4px 12px #003c8310;margin-bottom:14px}
+.room-content .disp-tabs{display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:5px;margin-bottom:16px;background:#fff;border:1px solid #e1e4e9;border-radius:12px;box-shadow:0 2px 8px #003c830c}
+.room-content button.disp-tab{min-height:36px;padding:7px 14px;border-radius:8px;border:0;background:transparent;color:#475569;font-size:13.5px;font-weight:700;cursor:pointer;box-shadow:none}
+.room-content button.disp-tab[hidden]{display:none!important}
+.room-content button.disp-tab:hover{background:#eff3ff;color:#0053e2}
+.room-content button.disp-tab[aria-selected="true"]{background:#0053e2;color:#fff}
+.room-content .disp-pane{display:flex;flex-direction:column;gap:16px}
+.room-content .disp-pane[hidden]{display:none!important}
+.room-content .disp-grid-2{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
+.room-content .disp-card,.room-content .disp-flat{overflow:hidden}
+.room-content .disp-flat>summary{display:none}
+.room-content .disp-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:13px 16px;background:#eff3ff;border-bottom:1px solid #dde6f7}
+.room-content .disp-card-head h3{margin:0;font-size:17px;font-weight:800;color:#252627}
+.room-content .disp-card-head #castNotify{margin:0;background:#fff;color:#0053e2;border:1px solid #bfd3f7;border-radius:8px;padding:6px 12px;min-height:34px;font-size:13px}
+.room-content .disp-card .panel-body,.room-content .disp-flat .panel-body{padding:16px}
+.room-content #snapshotStatus:empty,.room-content #castAlerts:empty,.room-content #noticeState:empty{display:none}
+@media(max-width:850px){
+  .room-content .disp-grid-2{grid-template-columns:minmax(0,1fr)}
+}
