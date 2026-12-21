@@ -565,12 +565,12 @@
     @media(min-width:760px){.recover-row{grid-template-columns:84px minmax(0,1fr) auto}.recover-actions{grid-column:3}}
   
 </style>
-  <!-- const APP_VERSION = "1.2.88"; -->
-  <script defer src="updates.js?v=1.2.88" data-version="1.2.88"></script>
-  <link rel="stylesheet" href="shared.css?v=1.2.88">
-  <link rel="stylesheet" href="operations.css?v=1.2.88">
-  <script defer src="shared.js?v=1.2.88"></script>
-  <script defer src="operations.js?v=1.2.88"></script>
+  <!-- const APP_VERSION = "1.2.89"; -->
+  <script defer src="updates.js?v=1.2.89" data-version="1.2.89"></script>
+  <link rel="stylesheet" href="shared.css?v=1.2.89">
+  <link rel="stylesheet" href="operations.css?v=1.2.89">
+  <script defer src="shared.js?v=1.2.89"></script>
+  <script defer src="operations.js?v=1.2.89"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -751,7 +751,15 @@
           <a id="tvLink" class="helper-text" style="overflow-wrap:anywhere;color:#005fae;font-weight:600;" target="_blank" rel="noopener"></a>
           <div class="tools" style="margin:0;">
             <button id="issueTV" class="btn-primary" type="button">Generate pairing code</button>
-            <output id="pairOutput" style="font-weight:bold;letter-spacing:1px"></output>
+          </div>
+          <div id="pairBox" class="pair-box" hidden>
+            <div id="pairQr" class="pair-qr" aria-label="Scan to pair trusted kiosk"></div>
+            <div class="pair-info">
+              <div class="pair-label">One-time pairing code (10 min)</div>
+              <output id="pairOutput" class="pair-code"></output>
+              <small class="helper-text">Scan the QR code on the TV/tablet to pair automatically, or type the 6-character code.</small>
+              <div class="tools" style="margin:6px 0 0;"><button type="button" id="copyPairLink">Copy auto-pair link</button></div>
+            </div>
           </div>
           <small class="helper-text">One use within 10 minutes. A new code replaces the previous unused code. Each online TV renews daily.</small>
           <div id="pairedTVs"></div>
@@ -1027,6 +1035,6 @@
     </section>
   </main>
 
-  <script type="module" src="admin.js?v=1.2.88"></script>
+  <script type="module" src="admin.js?v=1.2.89"></script>
 </body>
 </html>

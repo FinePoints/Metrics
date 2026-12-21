@@ -45,8 +45,8 @@ service cloud.firestore {
         return (roomSession(room) && knownRoom(room)) || (active(tv) && sameRoom(room, get(tv).data.epoch));
       }
       match /rooms/{room}/trustedKiosks/{uid} {
-        allow list: if master();
-        allow get: if master() || (owner(uid) && (resource == null || sameRoom(room,resource.data.epoch)));
+        allow list: if master() || (knownRoom(room) && can(room, "displays"));
+        allow get: if master() || (knownRoom(room) && can(room, "displays")) || (owner(uid) && (resource == null || sameRoom(room,resource.data.epoch)));
       }
       // Created atomically with the Studio slide. Clients cannot remove a
       // publication marker, even after the image moves into Version History.

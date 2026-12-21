@@ -740,6 +740,26 @@ function hexEquals(a, b) {
   return crypto.timingSafeEqual(Buffer.from(a, "hex"), Buffer.from(b, "hex"));
 }
 
+const PAIR_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function generatePairCode() {
+  const bytes = crypto.randomBytes(6);
+  let out = "";
+  for (let i = 0; i < 6; i++) out += PAIR_ALPHABET[bytes[i] & 31];
+  return out;
+}
+
+async function requireTrustedKioskManager(uid, roomCode) {
+  const masterRef = db.doc(`artifacts/${APP_ID}/public/data/system/masterAdmin/sessions/${uid}`);
+  const roomSessionRef = db.doc(`artifacts/${APP_ID}/public/data/rooms/${roomCode}/adminSessions/${uid}`);
+  const [masterSnap, roomSnap] = await Promise.all([masterRef.get(), roomSessionRef.get()]);
+  if (active(masterSnap)) return;
+  if (active(roomSnap)) {
+    const d = roomSnap.data() || {};
+    if (!d.username || (Array.isArray(d.rights) && d.rights.includes("displays"))) return;
+  }
+  throw new HttpsError("permission-denied", "Room Admin or Master Admin access required.");
+}
+
 exports.manageTrustedKiosk = onCall(async request => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Sign in first.");
@@ -750,14 +770,14 @@ exports.manageTrustedKiosk = onCall(async request => {
   const metaRef = db.doc(root + "/roomMeta/" + roomCode);
   const devices = db.collection(root + "/rooms/" + roomCode + "/trustedKiosks");
   if (action === "issue" || action === "revoke") {
-    await requireActiveMasterSession(uid);
+    await requireTrustedKioskManager(uid, roomCode);
     if (action === "revoke") {
       if (typeof deviceId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(deviceId))
         throw new HttpsError("invalid-argument", "Invalid device.");
       await devices.doc(deviceId).delete();
       return {ok:true};
     }
-    const secret = crypto.randomBytes(8).toString("hex").toUpperCase();
+    const secret = generatePairCode();
     const until = Date.now() + 10*60000;
     await db.runTransaction(async tx => {
       const meta = await tx.get(metaRef);
@@ -771,7 +791,7 @@ exports.manageTrustedKiosk = onCall(async request => {
   }
   if (!["pair","renew"].includes(action)) throw new HttpsError("invalid-argument","Invalid action.");
   const ref = devices.doc(uid);
-  const invalid = () => new HttpsError("permission-denied","Pairing unavailable. Request a new code from Master Admin.");
+  const invalid = () => new HttpsError("permission-denied","Pairing unavailable. Request a new code from an admin.");
   const result = await db.runTransaction(async tx => {
     const personalRef = limitRef("user", "pair", uid);
     const sharedRef = limitRef("pair", roomCode);
@@ -787,8 +807,9 @@ exports.manageTrustedKiosk = onCall(async request => {
         throw new HttpsError("resource-exhausted", "Too many attempts. Try again in " +
           Math.ceil((until - now) / 60000) + " minute(s).");
       }
-      if (!settings.kioskEpoch || typeof code !== "string" || !/^[0-9A-F]{16}$/.test(code) ||
-          !(settings.pairingUntil > now) || !hexEquals(settings.pairingHash, tvDigest(roomCode,code))) {
+      const cleanCode = typeof code === "string" ? code.toUpperCase().replace(/[-\s]/g, "") : "";
+      if (!settings.kioskEpoch || !/^[A-HJ-NP-Z2-9]{6}$/.test(cleanCode) ||
+          !(settings.pairingUntil > now) || !hexEquals(settings.pairingHash, tvDigest(roomCode,cleanCode))) {
         noteFailure(tx, personal, now, MAX_ATTEMPTS);
         if (meta.exists) noteFailure(tx, shared, now, 32);
         audit(tx, "TV pairing failed", uid, roomCode);

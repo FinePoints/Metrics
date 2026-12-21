@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.88";
+    const APP_VERSION = "1.2.89";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -77,12 +77,16 @@ async function signIntoRoom(room,password,remember){
   } catch (error) { console.info("Browser password saving unavailable",error.name); }
   return res;
 }
+    const TRUSTED_ROOM_KEY = "wc_trusted_room";
     const _initParams = new URLSearchParams(location.search);
     const _paramRoom = normalizeRoomCode(_initParams.get("room") || "");
     let _storedRoom = "";
     try { if (localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_login_v3") === "1") _storedRoom = normalizeRoomCode(localStorage.getItem("sm_slideshow_room") || ""); } catch {}
+    let _trustedRoom = "";
+    try { _trustedRoom = normalizeRoomCode(localStorage.getItem(TRUSTED_ROOM_KEY) || ""); } catch {}
     const trusted=_initParams.get("trusted")==="1";
-    const ROOM_CODE = trusted?_paramRoom:(_paramRoom || _storedRoom || tabRoom() || DEFAULT_ROOM_CODE);
+    const ROOM_CODE = trusted?(_paramRoom || _trustedRoom):(_paramRoom || _storedRoom || tabRoom() || DEFAULT_ROOM_CODE);
+    if (trusted && _paramRoom) { try { localStorage.setItem(TRUSTED_ROOM_KEY, _paramRoom); } catch {} }
     document.body.classList.toggle("trusted",trusted);
     
 
@@ -94,226 +98,7 @@ async function signIntoRoom(room,password,remember){
 
     const FIREBASE_CONFIG = WaltonCast.FIREBASE_CONFIG;
 
-    /* ---------------- Zero-Dependency Pure-JS SVG QR Code (Byte Mode, ECC M) ---------------- */
-    const QR = (() => {
-      const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
-      let x = 1;
-      for (let i = 0; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; }
-      for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
-      const mul = (a, b) => (a && b) ? EXP[LOG[a] + LOG[b]] : 0;
-
-      // Version table for ECC Level M: [totalCodewords, ecPerBlock, numBlocks, alignCenters]
-      const VER = [
-        null,
-        [26, 10, 1, []],
-        [44, 16, 1, [6, 18]],
-        [70, 26, 1, [6, 22]],
-        [100, 18, 2, [6, 26]],
-        [134, 24, 2, [6, 30]],
-        [172, 16, 4, [6, 34]],
-        [196, 18, 4, [6, 22, 38]],
-        [242, 22, 4, [6, 24, 42]],
-        [292, 22, 5, [6, 26, 46]],
-        [346, 26, 5, [6, 28, 50]]
-      ];
-
-      function rsGenPoly(deg) {
-        let poly = [1];
-        for (let i = 0; i < deg; i++) {
-          const next = new Array(poly.length + 1).fill(0);
-          for (let j = 0; j < poly.length; j++) {
-            next[j] ^= poly[j];
-            next[j + 1] ^= mul(poly[j], EXP[i]);
-          }
-          poly = next;
-        }
-        return poly;
-      }
-
-      function rsEncode(data, ecLen) {
-        const gen = rsGenPoly(ecLen);
-        const rem = new Uint8Array(ecLen);
-        for (let i = 0; i < data.length; i++) {
-          const factor = data[i] ^ rem[0];
-          rem.copyWithin(0, 1);
-          rem[ecLen - 1] = 0;
-          for (let j = 0; j < ecLen; j++) rem[j] ^= mul(gen[j + 1], factor);
-        }
-        return rem;
-      }
-
-      function encode(text) {
-        const bytes = new TextEncoder().encode(text);
-        let ver = 0;
-        for (let v = 1; v < VER.length; v++) {
-          const [total, ec, blocks] = VER[v];
-          const dataCap = total - ec * blocks;
-          const headerBits = 4 + (v >= 10 ? 16 : 8);
-          if (Math.ceil((headerBits + bytes.length * 8) / 8) <= dataCap) { ver = v; break; }
-        }
-        if (!ver) throw new Error("QR text too long");
-
-        const [totalCW, ecPerBlock, numBlocks, aligns] = VER[ver];
-        const totalDataCW = totalCW - ecPerBlock * numBlocks;
-
-        // Build bit buffer (Byte mode = 0100)
-        const bits = [];
-        const pushBits = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
-        pushBits(0b0100, 4);
-        pushBits(bytes.length, ver >= 10 ? 16 : 8);
-        for (const b of bytes) pushBits(b, 8);
-        const capBits = totalDataCW * 8;
-        pushBits(0, Math.min(4, capBits - bits.length));
-        while (bits.length % 8 !== 0) bits.push(0);
-        const padBytes = [0xec, 0x11];
-        for (let p = 0; bits.length < capBits; p++) pushBits(padBytes[p & 1], 8);
-
-        const dataCW = new Uint8Array(totalDataCW);
-        for (let i = 0; i < totalDataCW; i++) {
-          let b = 0;
-          for (let k = 0; k < 8; k++) b = (b << 1) | bits[i * 8 + k];
-          dataCW[i] = b;
-        }
-
-        // Split blocks & interleave
-        const shortBlocks = numBlocks - (totalDataCW % numBlocks);
-        const shortLen = Math.floor(totalDataCW / numBlocks);
-        const dBlocks = [], eBlocks = [];
-        let offset = 0;
-        for (let b = 0; b < numBlocks; b++) {
-          const len = shortLen + (b >= shortBlocks ? 1 : 0);
-          const slice = dataCW.subarray(offset, offset + len);
-          offset += len;
-          dBlocks.push(slice);
-          eBlocks.push(rsEncode(slice, ecPerBlock));
-        }
-
-        const finalCW = [];
-        const maxDLen = shortLen + (shortBlocks < numBlocks ? 1 : 0);
-        for (let i = 0; i < maxDLen; i++) {
-          for (let b = 0; b < numBlocks; b++) if (i < dBlocks[b].length) finalCW.push(dBlocks[b][i]);
-        }
-        for (let i = 0; i < ecPerBlock; i++) {
-          for (let b = 0; b < numBlocks; b++) finalCW.push(eBlocks[b][i]);
-        }
-
-        // Matrix setup
-        const size = ver * 4 + 17;
-        const mod = Array.from({ length: size }, () => new Int8Array(size)); // 0=empty, 1=white, 2=black
-        const isFunc = Array.from({ length: size }, () => new Uint8Array(size));
-        const setFunc = (r, c, dark) => {
-          if (r >= 0 && r < size && c >= 0 && c < size) {
-            mod[r][c] = dark ? 2 : 1;
-            isFunc[r][c] = 1;
-          }
-        };
-
-        // Finder patterns + separators
-        const drawFinder = (r0, c0) => {
-          for (let dr = -1; dr <= 7; dr++) {
-            for (let dc = -1; dc <= 7; dc++) {
-              const inBox = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
-              const dark = inBox && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
-              setFunc(r0 + dr, c0 + dc, dark);
-            }
-          }
-        };
-        drawFinder(0, 0);
-        drawFinder(0, size - 7);
-        drawFinder(size - 7, 0);
-
-        // Timing patterns
-        for (let i = 8; i < size - 8; i++) {
-          setFunc(6, i, (i & 1) === 0);
-          setFunc(i, 6, (i & 1) === 0);
-        }
-
-        // Alignment patterns
-        for (const r of aligns) {
-          for (const c of aligns) {
-            if (isFunc[r][c]) continue;
-            for (let dr = -2; dr <= 2; dr++) {
-              for (let dc = -2; dc <= 2; dc++) {
-                const d = Math.max(Math.abs(dr), Math.abs(dc));
-                setFunc(r + dr, c + dc, d !== 1);
-              }
-            }
-          }
-        }
-
-        // Reserve format info + dark module
-        for (let i = 0; i < 9; i++) {
-          if (!isFunc[8][i]) setFunc(8, i, false);
-          if (!isFunc[i][8]) setFunc(i, 8, false);
-        }
-        for (let i = 0; i < 8; i++) {
-          setFunc(8, size - 1 - i, false);
-          setFunc(size - 1 - i, 8, false);
-        }
-        setFunc(size - 8, 8, true);
-
-        // Version info (ver >= 7)
-        if (ver >= 7) {
-          let rem = ver;
-          for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
-          const vBits = (ver << 12) | rem;
-          for (let i = 0; i < 18; i++) {
-            const dark = ((vBits >>> i) & 1) === 1;
-            const a = size - 11 + (i % 3), b = Math.floor(i / 3);
-            setFunc(a, b, dark);
-            setFunc(b, a, dark);
-          }
-        }
-
-        // Place data bits with mask 0 ((r + c) % 2 === 0)
-        let bitIdx = 0;
-        const totalBits = finalCW.length * 8;
-        for (let right = size - 1; right >= 1; right -= 2) {
-          if (right === 6) right = 5;
-          const upward = (((right + 1) & 2) === 0);
-          for (let v = 0; v < size; v++) {
-            const r = upward ? size - 1 - v : v;
-            for (let j = 0; j < 2; j++) {
-              const c = right - j;
-              if (isFunc[r][c]) continue;
-              let dark = false;
-              if (bitIdx < totalBits) {
-                dark = ((finalCW[bitIdx >>> 3] >>> (7 - (bitIdx & 7))) & 1) === 1;
-                bitIdx++;
-              }
-              if (((r + c) & 1) === 0) dark = !dark; // Mask 0
-              mod[r][c] = dark ? 2 : 1;
-            }
-          }
-        }
-
-        // Write format info for ECC M (00) + Mask 0 (000) -> 00000
-        const data5 = 0b00000;
-        let rem = data5;
-        for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
-        const fmt = ((data5 << 10) | rem) ^ 0x5412;
-        for (let i = 0; i <= 5; i++) setFunc(8, i, ((fmt >>> (14 - i)) & 1) === 1);
-        setFunc(8, 7, ((fmt >>> 8) & 1) === 1);
-        setFunc(8, 8, ((fmt >>> 7) & 1) === 1);
-        setFunc(7, 8, ((fmt >>> 6) & 1) === 1);
-        for (let i = 9; i < 15; i++) setFunc(14 - i, 8, ((fmt >>> (14 - i)) & 1) === 1);
-        for (let i = 0; i < 8; i++) setFunc(8, size - 1 - i, ((fmt >>> i) & 1) === 1);
-        for (let i = 8; i < 15; i++) setFunc(size - 15 + i, 8, ((fmt >>> i) & 1) === 1);
-
-        // Build crisp SVG
-        const quiet = 3;
-        const dim = size + quiet * 2;
-        let path = "";
-        for (let r = 0; r < size; r++) {
-          for (let c = 0; c < size; c++) {
-            if (mod[r][c] === 2) path += `M${c + quiet},${r + quiet}h1v1h-1z`;
-          }
-        }
-        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${dim} ${dim}" width="100%" height="100%" shape-rendering="crispEdges"><rect width="${dim}" height="${dim}" fill="#ffffff"/><path d="${path}" fill="#000000"/></svg>`;
-      }
-
-      return { toSvg: encode };
-    })();
+    const QR = { toSvg: WaltonCast.qrSvg };
 
     /* ---------------- State ---------------- */
     const $ = id => document.getElementById(id);
@@ -643,7 +428,7 @@ async function signIntoRoom(room,password,remember){
       $("toolsRoom").nextElementSibling.textContent=signedAccount?.username?
         signedAccount.username+" · "+({viewer:"Viewer",admin:"Room Admin",editor:"Editor",custom:"Custom"}[signedAccount.role]):"Room Admin";
       for(const id of ["transport","kioskBtn","remote"])$(id).hidden=!controls;
-      for(const id of ["announce","durationSelect"])$(id).closest(".room-section").hidden=!controls;
+      for(const id of ["announce","durationSelect","issueTV"])$(id).closest(".room-section").hidden=!controls;
       if($("dispTabSettings"))$("dispTabSettings").hidden=!controls;
       if($("dispTabAccounts"))$("dispTabAccounts").hidden=accountPanel.hidden;
       if((activeDisplayTab==="settings"&&!controls)||(activeDisplayTab==="accounts"&&accountPanel.hidden))setDisplayTab("live");
@@ -1209,6 +994,7 @@ async function signIntoRoom(room,password,remember){
       $("roomTools").hidden=true;
       document.body.classList.add("kiosk-mode");
       $("exitKioskBtn").hidden = false;
+      if (trusted && $("changeRoomBtn")) $("changeRoomBtn").hidden = false;
       closeAllModals();
       closeDrawer();
       requestWakeLock();
@@ -1247,6 +1033,7 @@ async function signIntoRoom(room,password,remember){
       persistKiosk(false);
       document.body.classList.remove("kiosk-mode", "kiosk-idle");
       $("exitKioskBtn").hidden = true;
+      if ($("changeRoomBtn")) $("changeRoomBtn").hidden = true;
       clearTimeout(kioskIdleTimer);
       releaseWakeLock();
       updateFullscreenUI();
@@ -1833,8 +1620,38 @@ async function signIntoRoom(room,password,remember){
       $("devices").replaceChildren();
       $("noticeState").textContent="";
       $("noticeText").value="";
+      if($("pairOutput"))$("pairOutput").textContent="";
+      if($("pairBox"))$("pairBox").hidden=true;
+      if($("pairQr"))$("pairQr").replaceChildren();
+      if($("pairedTVs"))$("pairedTVs").replaceChildren();
       $("target").replaceChildren(new Option("All TVs in this room","*"));
     }
+    let codeTimer, currentPairUrl="";
+    if($("copyPairLink"))$("copyPairLink").onclick=async()=>{
+      if(!currentPairUrl)return;
+      try{await navigator.clipboard.writeText(currentPairUrl);showToast("Auto-pair link copied.","ok");}
+      catch{showToast("Copy failed. Share the QR code or 6-character code instead.","err");}
+    };
+    if($("issueTV"))$("issueTV").onclick=async()=>{
+      const roomCode=ROOM_CODE;
+      if(!roomCode||!allowed("displays"))return;
+      $("issueTV").disabled=true;
+      try{
+        const {data}=await httpsCallable(functions,"manageTrustedKiosk")({action:"issue",roomCode});
+        if(ROOM_CODE!==roomCode)return;
+        clearTimeout(codeTimer);
+        $("pairOutput").textContent=WaltonCast.formatPairCode(data.code);
+        const pairLink=new URL("display.html",location.href);
+        pairLink.searchParams.set("room",roomCode);
+        pairLink.searchParams.set("trusted","1");
+        pairLink.searchParams.set("pair",data.code);
+        currentPairUrl=pairLink.href;
+        try{$("pairQr").innerHTML=WaltonCast.qrSvg(currentPairUrl);}catch{$("pairQr").replaceChildren();}
+        $("pairBox").hidden=false;
+        codeTimer=setTimeout(()=>{$("pairOutput").textContent="";$("pairBox").hidden=true;currentPairUrl="";},600000);
+      }catch(e){showToast(e.message||"Could not generate pairing code.","err")}
+      finally{$("issueTV").disabled=false}
+    };
     let reviewRequired=false;
     function monitor(){
       stopMonitoring();
@@ -1887,6 +1704,31 @@ async function signIntoRoom(room,password,remember){
         $("noticeState").textContent=notice?.until>Date.now()?"Active until "+new Date(notice.until).toLocaleTimeString()+" · "+notice.message:"No active announcement";
       }
       monitors.push(onSnapshot(doc(db,...roomPath(),"broadcast","notice"),s=>{notice=s.data();showNotice()},error));
+      if(allowed("displays") && $("tvLink") && $("pairedTVs")){
+        const link=new URL("display.html",location.href);
+        link.searchParams.set("room",ROOM_CODE);
+        link.searchParams.set("trusted","1");
+        $("tvLink").textContent=$("tvLink").href=link.href;
+        monitors.push(onSnapshot(collection(db,...roomPath(),"trustedKiosks"),snap=>{
+          const list=$("pairedTVs");
+          list.replaceChildren();
+          for(const tv of snap.docs){
+            const line=document.createElement("div"),btn=document.createElement("button");
+            const label="TV "+tv.id.slice(-6);
+            line.className="tools";
+            btn.type="button";btn.className="btn-danger";btn.textContent="Revoke";
+            btn.onclick=async()=>{
+              if(!confirm("Revoke "+label+" in "+ROOM_CODE+"? This TV will need a new code."))return;
+              try{await httpsCallable(functions,"manageTrustedKiosk")({action:"revoke",roomCode:ROOM_CODE,deviceId:tv.id})}
+              catch(e){showToast(e.message,"err")}
+            };
+            const end=tv.data().expiresAt;
+            line.append(label+" · "+(end>Date.now()?"Valid until "+new Date(end).toLocaleString():"Expired"),btn);
+            list.append(line);
+          }
+          if(!snap.docs.length)list.textContent="No paired TVs.";
+        },()=>$("pairedTVs").textContent="Unable to load trusted TVs."));
+      }
       const ticker=setInterval(showNotice,1000);
       monitors.push(()=>clearInterval(ticker));
     }
@@ -2059,6 +1901,7 @@ async function signIntoRoom(room,password,remember){
         releaseWakeLock();
         document.body.classList.remove("kiosk-mode","kiosk-idle");
         $("exitKioskBtn").hidden=true;
+        if($("changeRoomBtn"))$("changeRoomBtn").hidden=true;
         $("slideImg").removeAttribute("src");
         lastGoodUrl="";
         leaveFullscreen();
@@ -2092,7 +1935,16 @@ async function signIntoRoom(room,password,remember){
         if(closing || generation!==listenerGeneration || snap.metadata.fromCache || snap.metadata.hasPendingWrites)return;
         const end=snap.exists()?snap.data().expiresAt:0;
         if(!Number.isFinite(end)||end<=Date.now()||auth.currentUser?.uid!==state.uid){
-          if(trusted)$("tvMessage").textContent="Enter a new code to authorize this display.";
+          if(trusted){
+            if(pendingAutoPair){
+              const autoCode=pendingAutoPair;
+              pendingAutoPair="";
+              sessionStart.finish();
+              pairTrustedTV(autoCode);
+              return;
+            }
+            $("tvMessage").textContent="Enter the 6-character code to authorize this display.";
+          }
           sessionStart.finish();
           lockDisplay();return;
         }
@@ -2235,8 +2087,8 @@ async function signIntoRoom(room,password,remember){
         }
 
         if(trusted){
-          $("pairTVBtn").disabled=!ROOM_CODE;
-          $("tvMessage").textContent=ROOM_CODE?"Checking device access…":"Open the TV link from Control Center.";
+          $("pairTVBtn").disabled=false;
+          $("tvMessage").textContent=ROOM_CODE?"Checking device access…":"Enter your room code and 6-character pairing code.";
         }
         if (!ROOM_CODE) { setConn("Enter Room Code", "warn"); return; }
         attachRoomListeners();
@@ -2265,27 +2117,72 @@ async function signIntoRoom(room,password,remember){
       location.href = `${location.pathname}?${params.toString()}`;
     }
 
+    let pendingAutoPair="";
+    async function pairTrustedTV(rawCode, rawRoom){
+      if(!state.uid || $("pairTVBtn").disabled)return;
+      const targetRoom=normalizeRoomCode(rawRoom || $("tvRoomInput")?.value || ROOM_CODE);
+      if(!targetRoom || targetRoom.length < 2){
+        $("tvMessage").textContent="Enter a valid room code (at least 2 characters).";
+        $("tvRoomInput")?.focus();
+        return;
+      }
+      const code=String(rawCode||"").toUpperCase().replace(/[-\s]/g,"");
+      if(!/^[A-HJ-NP-Z2-9]{6}$/.test(code)){
+        $("tvMessage").textContent="Enter all 6 characters (example: K7M-4NP).";return;
+      }
+      $("pairTVBtn").disabled=true;
+      $("tvMessage").textContent="Pairing to "+targetRoom+"…";
+      try{
+        await httpsCallable(functions,"manageTrustedKiosk")({action:"pair",roomCode:targetRoom,code});
+        try{localStorage.setItem(TRUSTED_ROOM_KEY,targetRoom);}catch{}
+        $("tvCode").value="";
+        if(targetRoom!==ROOM_CODE){
+          const next=new URL(location.pathname,location.origin);
+          next.searchParams.set("trusted","1");
+          location.href=next.href;
+          return;
+        }
+        if(!displayAuthorized)attachRoomListeners();
+      }catch(e){
+        $("tvMessage").textContent=e.code==="functions/permission-denied"?"Invalid or expired code. Request another code.":
+          e.code==="functions/resource-exhausted"?(e.message||"Too many attempts. Try again later."):
+          e.code==="functions/not-found"?"Room not found. Check the room code and try again.":
+          "Could not pair. Check the connection and try again.";
+      }finally{$("pairTVBtn").disabled=false}
+    }
+
     function initUI() {
       if(trusted){
         $("pairTV").hidden=false;
-        $("pairRoom").textContent=ROOM_CODE;
-        $("pairTV").onsubmit=async e=>{
-          e.preventDefault();
-          if(!state.uid || !ROOM_CODE || $("pairTVBtn").disabled)return;
-          const code=$("tvCode").value.toUpperCase().replace(/[-\s]/g,"");
-          if(!/^[0-9A-F]{16}$/.test(code)){
-            $("tvMessage").textContent="Enter all 16 characters.";return;
+        if($("tvRoomInput")){
+          $("tvRoomInput").value=ROOM_CODE;
+          $("tvRoomInput").addEventListener("input",e=>{e.target.value=normalizeRoomCode(e.target.value);});
+        }
+        const urlPair=new URLSearchParams(location.search).get("pair");
+        if(urlPair){
+          const clean=urlPair.toUpperCase().replace(/[-\s]/g,"");
+          if(/^[A-HJ-NP-Z2-9]{6}$/.test(clean)){
+            pendingAutoPair=clean;
+            $("tvCode").value=WaltonCast.formatPairCode(clean);
+            $("tvMessage").textContent="QR code detected. Pairing automatically…";
           }
-          $("pairTVBtn").disabled=true;
-          $("tvMessage").textContent="Pairing…";
-          try{
-            await httpsCallable(functions,"manageTrustedKiosk")({action:"pair",roomCode:ROOM_CODE,code});
-            $("tvCode").value="";
-            if(!displayAuthorized)attachRoomListeners();
-          }catch(e){
-            $("tvMessage").textContent=e.code==="functions/permission-denied"?"Invalid or expired code. Request another code.":"Could not pair. Check the connection and try again.";
-          }finally{$("pairTVBtn").disabled=false}
+          const cleanUrl=new URL(location.href);
+          cleanUrl.searchParams.delete("pair");
+          try{history.replaceState(history.state,"",cleanUrl.href);}catch{}
+        }
+        $("pairTV").onsubmit=e=>{
+          e.preventDefault();
+          pairTrustedTV($("tvCode").value,$("tvRoomInput")?.value);
         };
+        if($("changeRoomBtn")){
+          $("changeRoomBtn").addEventListener("click",()=>{
+            if(!confirm("Switch this TV to a different room? You will need a 6-character pairing code for the new room."))return;
+            try{localStorage.removeItem(TRUSTED_ROOM_KEY);}catch{}
+            const next=new URL(location.pathname,location.origin);
+            next.searchParams.set("trusted","1");
+            location.href=next.href;
+          });
+        }
       }
       restoreKioskSettings();
       window.addEventListener("pageshow",restoreKioskSettings);
