@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.90";
+    const APP_VERSION = "1.2.91";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1676,10 +1676,9 @@ async function signIntoRoom(room,password,remember){
       }
       monitors.push(onSnapshot(doc(db,...roomPath(),"broadcast","notice"),s=>{notice=s.data();showNotice()},error));
       if(allowed("displays") && $("tvLink") && $("pairedTVs")){
-        const link=new URL("display.html",location.href);
-        link.searchParams.set("room",ROOM_CODE);
-        link.searchParams.set("trusted","1");
-        $("tvLink").textContent=$("tvLink").href=link.href;
+        const link=new URL("tv/",location.href);
+        $("tvLink").href=link.href;
+        $("tvLink").textContent=link.href.replace(/\/$/,"");
         monitors.push(onSnapshot(collection(db,...roomPath(),"trustedKiosks"),snap=>{
           const list=$("pairedTVs");
           list.replaceChildren();
