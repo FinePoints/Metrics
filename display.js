@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.87";
+    const APP_VERSION = "1.2.88";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -2466,7 +2466,10 @@ async function signIntoRoom(room,password,remember){
         $("welcomeQrBox").hidden = true;
       }
       document.querySelectorAll("[data-disp-tab]").forEach(btn => {
-        btn.addEventListener("click", () => setDisplayTab(btn.dataset.dispTab));
+        btn.addEventListener("click", () => {
+          setDisplayTab(btn.dataset.dispTab);
+          btn.scrollIntoView?.({ behavior: "smooth", inline: "center", block: "nearest" });
+        });
       });
       setDisplayTab("live");
       openModal("adminGateModal");

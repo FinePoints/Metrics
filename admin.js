@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.87";
+    const APP_VERSION = "1.2.88";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -1856,7 +1856,10 @@ const SHOUTOUT_THEMES = {
 
       $("bumpAllTimestampsBtn").addEventListener("click", forceRefreshDisplays);
       document.querySelectorAll("[data-cc-tab]").forEach(btn => {
-        btn.addEventListener("click", () => setControlTab(btn.dataset.ccTab));
+        btn.addEventListener("click", () => {
+          setControlTab(btn.dataset.ccTab);
+          btn.scrollIntoView?.({ behavior: "smooth", inline: "center", block: "nearest" });
+        });
       });
       setControlTab("tvs");
     }
