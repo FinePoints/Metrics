@@ -1156,6 +1156,7 @@ async function signIntoRoom(room,password,remember){
       closeAllModals();
       closeDrawer();
       requestWakeLock();
+      Cast.unlockWeatherAudio();
       bumpKioskActivity();
       startPlayback();
       syncWeatherPolling();
@@ -1421,7 +1422,7 @@ async function signIntoRoom(room,password,remember){
 
     const playbackKey="wc-playback:"+ROOM_CODE;
     let prefs68=readLocal(playbackKey)||{}, sleeping=false, weatherTakeover=false;
-    let weatherData=null, weatherTimer=null, weatherGen=0;
+    let weatherData=null, weatherTimer=null, weatherGen=0, lastTornadoAlertId="";
     function showPlaybackControls(){
       $("transition").value=prefs68.transition||"cut";
       $("sleepAt").value=prefs68.sleepAt||"";
@@ -1473,6 +1474,9 @@ async function signIntoRoom(room,password,remember){
       if(confirm("Apply transitions, quiet hours, and weather settings to every TV in "+ROOM_CODE+"?"))
         await sendSignal("playback",{sleepAt,wakeAt,transition:$("transition").value,...weather});
     };
+    $("testTornadoTone").onclick=()=>{
+      if(!Cast.playTornadoTone())showToast("Audio unavailable on this device.","err");
+    };
     function watchPlayback(){
       return onSnapshot(doc(db,...roomPath(),"broadcast","playback"),snap=>{
         if(snap.metadata?.fromCache&&!snap.exists())return;
@@ -1512,6 +1516,10 @@ async function signIntoRoom(room,password,remember){
         $("weatherEvent").textContent=wAlert.event;
         $("weatherHeadline").textContent=wAlert.headline;
         $("weatherDetail").textContent=wAlert.instruction||"Move indoors immediately and follow store severe weather protocols.";
+        if(wAlert.theme==="tornado" && wAlert.id && wAlert.id!==lastTornadoAlertId){
+          lastTornadoAlertId=wAlert.id;
+          Cast.playTornadoTone();
+        }
         stopPlaybackTimers();
       }
       const wasSleeping=sleeping;
