@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.81";
+    const APP_VERSION = "1.2.82";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -694,9 +694,22 @@ const SHOUTOUT_THEMES = {
         $("noticeState").textContent=notice?.until>Date.now()?"Active until "+new Date(notice.until).toLocaleTimeString()+" · "+notice.message:"No active announcement";
       }
       monitors.push(onSnapshot(doc(db,...roomPath(code),"broadcast","notice"),s=>{notice=s.data();showNotice()},error));
+      roomPlayback={transition:"cut",sleepAt:"",wakeAt:"",weatherZip:"",weatherLat:0,weatherLon:0,weatherLabel:""};
+      monitors.push(onSnapshot(doc(db,...roomPath(code),"broadcast","playback"),s=>{
+        const d=s.data()||{};
+        roomPlayback={
+          transition:d.transition||"cut",sleepAt:d.sleepAt||"",wakeAt:d.wakeAt||"",
+          weatherZip:d.weatherZip||"",weatherLat:Number(d.weatherLat)||0,weatherLon:Number(d.weatherLon)||0,weatherLabel:d.weatherLabel||""
+        };
+        $("adminWeatherZip").value=roomPlayback.weatherZip;
+        $("adminWeatherStatus").textContent=roomPlayback.weatherZip
+          ? `Active: ${roomPlayback.weatherLabel||roomPlayback.weatherZip} (${roomPlayback.weatherZip})`
+          : "Weather off";
+      },error));
       const ticker=setInterval(showNotice,1000);
       monitors.push(()=>clearInterval(ticker));
     }
+    let roomPlayback={transition:"cut",sleepAt:"",wakeAt:"",weatherZip:"",weatherLat:0,weatherLon:0,weatherLabel:""};
     async function sendSignal(kind,fields){
       const room=state.selectedRoom;
       if(!room || !navigator.onLine || !isMasterUnlocked()) return showToast("Connect and unlock a room first.","err");
@@ -718,6 +731,27 @@ const SHOUTOUT_THEMES = {
         sendSignal("notice",{message,until:Date.now()+Number($("minutes").value)*60000});
     };
     $("clearNotice").onclick=()=>sendSignal("notice",{message:"",until:0});
+    $("saveAdminWeather").onclick=async()=>{
+      const zip=$("adminWeatherZip").value.trim();
+      if(!zip)return $("adminWeatherZip").focus();
+      $("saveAdminWeather").disabled=true;
+      try{
+        const weather=await Cast.lookupZip(zip);
+        await sendSignal("playback",{
+          transition:roomPlayback.transition||"cut",
+          sleepAt:roomPlayback.sleepAt||"",
+          wakeAt:roomPlayback.wakeAt||"",
+          ...weather
+        });
+      }catch(e){showToast(e.message,"err")}
+      finally{$("saveAdminWeather").disabled=false}
+    };
+    $("clearAdminWeather").onclick=()=>sendSignal("playback",{
+      transition:roomPlayback.transition||"cut",
+      sleepAt:roomPlayback.sleepAt||"",
+      wakeAt:roomPlayback.wakeAt||"",
+      weatherZip:"",weatherLat:0,weatherLon:0,weatherLabel:""
+    });
 
     const accountApi=input=>httpsCallable(functions,"manageAccounts")(input);
     let directory={accounts:[],rooms:[]},userGeneration=0,currentUserRecord=null;

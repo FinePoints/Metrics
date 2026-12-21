@@ -180,6 +180,143 @@ const Cast = (()=>{
       line.append(btn);
     }
   }
-  return {due,archive,promotion,effective,queueError,replacementPanel,changeQueue,watchDue,status,options,duration,between,time,countdown,alerts,health,notifications};
+  const weatherGridCache = new Map();
+  const TAKEOVER_EVENTS = /\b(tornado|severe thunderstorm|flash flood|extreme wind|blizzard|ice storm|hurricane|tropical storm|dust storm)\s+warning\b/i;
+
+  function weatherIcon(short = "") {
+    const s = String(short).toLowerCase();
+    if (/thunder|t-storm|lightning/.test(s)) return "\u26c8\ufe0f";
+    if (/snow|blizzard|sleet|flurr|ice|freez/.test(s)) return "\u2744\ufe0f";
+    if (/rain|shower|drizzle/.test(s)) return "\ud83c\udf27\ufe0f";
+    if (/fog|mist|haze|smoke/.test(s)) return "\ud83c\udf2b\ufe0f";
+    if (/wind|breezy|blustery/.test(s)) return "\ud83d\udca8";
+    if (/partly|mostly sunny/.test(s)) return "\u26c5";
+    if (/sunny|clear/.test(s)) return "\u2600\ufe0f";
+    return "\u2601\ufe0f";
+  }
+
+  function weatherTheme(event = "") {
+    const e = String(event).toLowerCase();
+    if (/tornado/.test(e)) return "tornado";
+    if (/severe thunderstorm/.test(e)) return "tstorm";
+    if (/flash flood|flood/.test(e)) return "flood";
+    if (/blizzard|ice storm|winter/.test(e)) return "winter";
+    return "extreme";
+  }
+
+  function pickWeatherAlert(features = [], now = Date.now()) {
+    const rank = { Extreme: 4, Severe: 3, Moderate: 2, Minor: 1 };
+    let best = null;
+    for (const f of Array.isArray(features) ? features : []) {
+      const p = f?.properties || f;
+      if (!p || !p.event) continue;
+      if (p.status && p.status !== "Actual") continue;
+      if (p.messageType === "Cancel") continue;
+      const expires = p.expires ? Date.parse(p.expires) : 0;
+      if (expires && expires <= now) continue;
+      const takeover = TAKEOVER_EVENTS.test(p.event) || p.severity === "Extreme";
+      const score = (takeover ? 10 : 0) + (rank[p.severity] || 0);
+      if (!best || score > best.score) {
+        best = {
+          score,
+          id: String(f?.id || p.id || `${p.event}|${expires}`),
+          level: takeover ? "takeover" : "banner",
+          theme: weatherTheme(p.event),
+          event: String(p.event),
+          severity: String(p.severity || "Severe"),
+          urgency: String(p.urgency || "").trim(),
+          area: String(p.areaDesc || "").trim().slice(0, 140),
+          sender: String(p.senderName || "National Weather Service").trim(),
+          headline: String(p.headline || p.event),
+          instruction: String(p.instruction || "").trim().slice(0, 320),
+          expires
+        };
+      }
+    }
+    if (!best) return null;
+    const { score, ...alert } = best;
+    return alert;
+  }
+
+  async function lookupZip(rawZip) {
+    const zip = String(rawZip || "").trim();
+    if (!/^\d{5}$/.test(zip)) throw Error("Enter a valid 5-digit U.S. ZIP code.");
+    const res = await fetch("https://api.zippopotam.us/us/" + zip, { signal: AbortSignal.timeout?.(10000) });
+    if (!res.ok) throw Error("ZIP code not found. Check the 5-digit U.S. ZIP.");
+    const data = await res.json();
+    const place = data?.places?.[0];
+    const lat = Number(place?.latitude), lon = Number(place?.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw Error("Could not resolve ZIP coordinates.");
+    const label = [place["place name"], place["state abbreviation"]].filter(Boolean).join(", ");
+    return { weatherZip: zip, weatherLat: +lat.toFixed(4), weatherLon: +lon.toFixed(4), weatherLabel: label.slice(0, 80) };
+  }
+
+  async function fetchWeather(lat, lon) {
+    const key = lat.toFixed(4) + "," + lon.toFixed(4);
+    const headers = { Accept: "application/geo+json" };
+    const alertsPromise = fetch("https://api.weather.gov/alerts/active?point=" + key, {
+      headers, signal: AbortSignal.timeout?.(12000)
+    }).then(r => r.ok ? r.json() : null).catch(() => null);
+
+    let hourlyUrl = weatherGridCache.get(key);
+    if (!hourlyUrl) {
+      const pts = await fetch("https://api.weather.gov/points/" + key, {
+        headers, signal: AbortSignal.timeout?.(12000)
+      }).then(r => r.ok ? r.json() : null).catch(() => null);
+      hourlyUrl = pts?.properties?.forecastHourly || "";
+      if (hourlyUrl) weatherGridCache.set(key, hourlyUrl);
+    }
+
+    const [alertsData, hourlyData] = await Promise.all([
+      alertsPromise,
+      hourlyUrl ? fetch(hourlyUrl, { headers, signal: AbortSignal.timeout?.(12000) }).then(r => r.ok ? r.json() : null).catch(() => null) : null
+    ]);
+
+    const period = hourlyData?.properties?.periods?.[0];
+    const temp = period && Number.isFinite(period.temperature) ? `${period.temperature}\u00b0${period.temperatureUnit || "F"}` : "";
+    const short = period?.shortForecast || "";
+    const wind = period?.windSpeed || "";
+    const alert = alertsData ? pickWeatherAlert(alertsData.features) : null;
+    if (!temp && !alert) throw Error("Weather temporarily unavailable.");
+    return { temp, short, wind, icon: weatherIcon(short), alert, updatedAt: Date.now() };
+  }
+
+  // Synthesizes a 3-pulse 1050 Hz NOAA Weather Radio attention tone via Web Audio API (no external audio file needed).
+  let audioCtx = null;
+  function unlockWeatherAudio() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      return audioCtx;
+    } catch { return null; }
+  }
+  function playTornadoTone() {
+    try {
+      const ctx = unlockWeatherAudio();
+      if (!ctx) return false;
+      const start = ctx.currentTime + 0.05;
+      // 3 distinct 1050 Hz pulses (0.85s on, 0.35s pause) — official NOAA Weather Radio alert frequency
+      for (let i = 0; i < 3; i++) {
+        const t0 = start + i * 1.2;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(1050, t0);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.exponentialRampToValueAtTime(0.28, t0 + 0.03);
+        gain.gain.setValueAtTime(0.28, t0 + 0.80);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.85);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.88);
+      }
+      return true;
+    } catch { return false; }
+  }
+
+  return {due,archive,promotion,effective,queueError,replacementPanel,changeQueue,watchDue,status,options,duration,between,time,countdown,alerts,health,notifications,weatherIcon,pickWeatherAlert,lookupZip,fetchWeather,unlockWeatherAudio,playTornadoTone};
 })();
 if(typeof module!=="undefined")module.exports=Cast;

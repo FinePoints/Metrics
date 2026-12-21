@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.81";
+    const APP_VERSION = "1.2.82";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1156,8 +1156,10 @@ async function signIntoRoom(room,password,remember){
       closeAllModals();
       closeDrawer();
       requestWakeLock();
+      Cast.unlockWeatherAudio();
       bumpKioskActivity();
       startPlayback();
+      syncWeatherPolling();
       if (!offlineStart && state.uid && db) startSignals();
       resetPlaybackTimers();
       preloadSlides();
@@ -1168,7 +1170,9 @@ async function signIntoRoom(room,password,remember){
     function exitKiosk() {
       if(trusted)return;
       state.kiosk = false;
-      lastPlayed="";sleeping=false;$("castSleep").hidden=$("castCountdown").hidden=true;
+      lastPlayed="";sleeping=false;weatherTakeover=false;
+      stopWeatherPolling();
+      $("castSleep").hidden=$("castCountdown").hidden=$("castWeather").hidden=$("weatherBanner").hidden=$("weatherScreen").hidden=true;
       restoreKioskSettings();
       stopPlaybackTimers();
       clearTimeout(imageRetryTimer);
@@ -1417,37 +1421,127 @@ async function signIntoRoom(room,password,remember){
     let fbInitializing = false;
 
     const playbackKey="wc-playback:"+ROOM_CODE;
-    let prefs68=readLocal(playbackKey)||{}, sleeping=false;
+    let prefs68=readLocal(playbackKey)||{}, sleeping=false, weatherTakeover=false;
+    let weatherData=null, weatherTimer=null, weatherGen=0, lastTornadoAlertId="";
     function showPlaybackControls(){
       $("transition").value=prefs68.transition||"cut";
       $("sleepAt").value=prefs68.sleepAt||"";
       $("wakeAt").value=prefs68.wakeAt||"";
+      $("weatherZip").value=prefs68.weatherZip||"";
+      $("weatherLocNote").textContent=prefs68.weatherZip
+        ? `NWS Weather active for ${prefs68.weatherLabel||prefs68.weatherZip} (${prefs68.weatherZip}). Corner badge + automatic full-screen Severe/Tornado warnings. Clear ZIP to disable.`
+        : "Quiet hours pause slides in TV local time. Enter a 5-digit U.S. ZIP for a corner weather badge and automatic full-screen NWS Severe/Tornado warnings (leave blank to disable).";
+    }
+    function stopWeatherPolling(){
+      clearInterval(weatherTimer);weatherTimer=null;weatherGen++;weatherData=null;
+    }
+    async function refreshWeather(){
+      if(!state.kiosk||!navigator.onLine||!prefs68.weatherZip||!Number.isFinite(prefs68.weatherLat)||!Number.isFinite(prefs68.weatherLon))return;
+      const gen=++weatherGen;
+      try{
+        const next=await Cast.fetchWeather(prefs68.weatherLat,prefs68.weatherLon);
+        if(gen!==weatherGen||!state.kiosk)return;
+        weatherData=next;
+        applyOverlays(Date.now());
+      }catch(e){console.warn("NWS weather refresh failed",e?.message||e)}
+    }
+    function syncWeatherPolling(){
+      clearInterval(weatherTimer);weatherTimer=null;
+      if(!state.kiosk||!prefs68.weatherZip||!Number.isFinite(prefs68.weatherLat)||!Number.isFinite(prefs68.weatherLon)){
+        weatherData=null;
+        applyOverlays(Date.now());
+        return;
+      }
+      refreshWeather();
+      weatherTimer=setInterval(refreshWeather,300000);
     }
     $("savePlayback").onclick=async()=>{
       const sleepAt=$("sleepAt").value,wakeAt=$("wakeAt").value;
       if (!!sleepAt!==!!wakeAt || sleepAt && sleepAt===wakeAt)
         return showToast("Set different sleep and wake times, or clear both.","err");
-      if(confirm("Apply transitions and quiet hours to every TV in "+ROOM_CODE+"?"))
-        await sendSignal("playback",{sleepAt,wakeAt,transition:$("transition").value});
+      const zip=$("weatherZip").value.trim();
+      let weather={weatherZip:"",weatherLat:0,weatherLon:0,weatherLabel:""};
+      if(zip){
+        if(zip===prefs68.weatherZip && Number.isFinite(prefs68.weatherLat) && Number.isFinite(prefs68.weatherLon)){
+          weather={weatherZip:prefs68.weatherZip,weatherLat:prefs68.weatherLat,weatherLon:prefs68.weatherLon,weatherLabel:prefs68.weatherLabel||""};
+        }else{
+          $("savePlayback").disabled=true;
+          try{weather=await Cast.lookupZip(zip)}
+          catch(e){return showToast(e.message,"err")}
+          finally{$("savePlayback").disabled=false}
+        }
+      }
+      if(confirm("Apply transitions, quiet hours, and weather settings to every TV in "+ROOM_CODE+"?"))
+        await sendSignal("playback",{sleepAt,wakeAt,transition:$("transition").value,...weather});
+    };
+    $("testTornadoTone").onclick=()=>{
+      if(!Cast.playTornadoTone())showToast("Audio unavailable on this device.","err");
     };
     function watchPlayback(){
       return onSnapshot(doc(db,...roomPath(),"broadcast","playback"),snap=>{
         if(snap.metadata?.fromCache&&!snap.exists())return;
-        const {sleepAt="",wakeAt="",transition="cut"}=snap.data()||{};
-        prefs68={sleepAt,wakeAt,transition};
+        const d=snap.data()||{};
+        const prevZip=prefs68.weatherZip||"";
+        prefs68={
+          sleepAt:d.sleepAt||"",wakeAt:d.wakeAt||"",transition:d.transition||"cut",
+          weatherZip:d.weatherZip||"",weatherLat:Number(d.weatherLat)||0,weatherLon:Number(d.weatherLon)||0,weatherLabel:d.weatherLabel||""
+        };
         saveLocal(playbackKey,prefs68);
         showPlaybackControls();
+        if(state.kiosk && prevZip!==prefs68.weatherZip)syncWeatherPolling();
         updatePlayback();
       },e=>console.warn("Playback settings unavailable",e.code));
     }
     function applyOverlays(now){
+      const alertActive=!$("alertScreen").hidden;
+      const wAlert=weatherData?.alert && (!weatherData.alert.expires || weatherData.alert.expires>now) ? weatherData.alert : null;
+      const wasTakeover=weatherTakeover;
+      weatherTakeover=Boolean(state.kiosk && !alertActive && wAlert?.level==="takeover");
+      $("weatherScreen").hidden=!weatherTakeover;
+      if(weatherTakeover){
+        $("weatherScreen").dataset.theme=wAlert.theme||"extreme";
+        $("weatherSender").textContent=(wAlert.sender||"National Weather Service")+" · weather.gov";
+        const nowClock=new Date(now).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+        if(wAlert.expires){
+          const mins=Math.max(1,Math.ceil((wAlert.expires-now)/60000));
+          const left=mins>=60?`${Math.floor(mins/60)}h ${mins%60}m`:`${mins}m`;
+          $("weatherExpires").textContent=`${nowClock} · Expires in ${left} (${new Date(wAlert.expires).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})})`;
+        }else{
+          $("weatherExpires").textContent=`${nowClock} · Active Warning`;
+        }
+        $("weatherLoc").textContent=(prefs68.weatherLabel?prefs68.weatherLabel+" · ":"")+"Source: National Weather Service (api.weather.gov)";
+        $("weatherSeverity").textContent=wAlert.severity||"Severe";
+        $("weatherUrgency").hidden=!wAlert.urgency;
+        $("weatherUrgency").textContent=wAlert.urgency||"";
+        $("weatherArea").textContent=wAlert.area||prefs68.weatherLabel||"";
+        $("weatherEvent").textContent=wAlert.event;
+        $("weatherHeadline").textContent=wAlert.headline;
+        $("weatherDetail").textContent=wAlert.instruction||"Move indoors immediately and follow store severe weather protocols.";
+        if(wAlert.theme==="tornado" && wAlert.id && wAlert.id!==lastTornadoAlertId){
+          lastTornadoAlertId=wAlert.id;
+          Cast.playTornadoTone();
+        }
+        stopPlaybackTimers();
+      }
       const wasSleeping=sleeping;
-      sleeping=state.kiosk && $("alertScreen").hidden && Cast.between(Cast.time(new Date(now)),prefs68.sleepAt,prefs68.wakeAt);
+      sleeping=state.kiosk && !alertActive && !weatherTakeover && Cast.between(Cast.time(new Date(now)),prefs68.sleepAt,prefs68.wakeAt);
       $("castSleep").hidden=!sleeping;
       if(sleeping)stopPlaybackTimers();
-      else if(wasSleeping && state.kiosk)renderStage(false);
+      else if((wasSleeping || wasTakeover) && !weatherTakeover && !alertActive && state.kiosk)renderStage(false);
+      const showBanner=Boolean(state.kiosk && !alertActive && !weatherTakeover && !sleeping && wAlert?.level==="banner");
+      $("weatherBanner").hidden=!showBanner;
+      if(showBanner){
+        const exp=wAlert.expires?" until "+new Date(wAlert.expires).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"";
+        $("weatherBanner").textContent="\u26a0\ufe0f "+wAlert.event+exp+(prefs68.weatherLabel?" \u00b7 "+prefs68.weatherLabel:"");
+      }
+      const showBadge=Boolean(state.kiosk && !alertActive && !weatherTakeover && !sleeping && weatherData?.temp);
+      $("castWeather").hidden=!showBadge;
+      if(showBadge){
+        const parts=[weatherData.icon,weatherData.temp,weatherData.short,weatherData.wind].filter(Boolean);
+        $("castWeather").textContent=parts.join(" \u00b7 ");
+      }
       const text=Cast.countdown(state.photos[state.currentIndex]?.countdown,now);
-      $("castCountdown").hidden=!(state.kiosk && text && !sleeping && $("alertScreen").hidden && !$("slideImg").hidden);
+      $("castCountdown").hidden=!(state.kiosk && text && !sleeping && !alertActive && !weatherTakeover && !$("slideImg").hidden);
       $("castCountdown").textContent=text;
     }
     function playStats(){
@@ -1458,7 +1552,7 @@ async function signIntoRoom(room,password,remember){
     }
     let lastPlayed="";
     function notePlay(photo,animate){
-      if(!state.kiosk || sleeping || !$("alertScreen").hidden || !state.playing)return;
+      if(!state.kiosk || sleeping || weatherTakeover || !$("alertScreen").hidden || !state.playing)return;
       const key=photo.id+"|"+photo.url;
       if(!animate && key===lastPlayed)return;
       lastPlayed=key;
@@ -1597,7 +1691,7 @@ async function signIntoRoom(room,password,remember){
         pending=true;
         setDoc(doc(db,...path,"screens",screenId),{
           seen:serverTimestamp(),version:APP_VERSION,...playStats(),...extra,
-          status:(sleeping?"Quiet hours":!$("alertScreen").hidden?"Announcement":state.playing?"Playing":"Paused")+" · "+readyText,
+          status:(!$("alertScreen").hidden?"Announcement":weatherTakeover?"Weather warning":sleeping?"Quiet hours":state.playing?"Playing":"Paused")+" · "+readyText,
           slide:String(photo?.caption||photo?.fileName||"No active slides").slice(0,100)
         }).catch(e=>console.warn("TV check-in failed",e.code)).finally(()=>pending=false);
       }
@@ -2340,7 +2434,7 @@ async function signIntoRoom(room,password,remember){
       if (!displayAuthorized || !ROOM_CODE || !state.kiosk || document.visibilityState !== "visible") return;
       requestWakeLock();
       updateFullscreenUI();
-      if (!sleeping && $("alertScreen").hidden && state.playing && (state.photos.length > 1 || !lastGoodUrl) && Date.now() - lastRenderAt > Math.max(90000, Cast.duration(state.photos[state.currentIndex],state.durationMs) + 45000)) {
+      if (!sleeping && !weatherTakeover && $("alertScreen").hidden && state.playing && (state.photos.length > 1 || !lastGoodUrl) && Date.now() - lastRenderAt > Math.max(90000, Cast.duration(state.photos[state.currentIndex],state.durationMs) + 45000)) {
         renderStage(false);
       }
       if (!navigator.onLine || probePending || fbInitializing) return;

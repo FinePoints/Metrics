@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="WaltonCast Display">
   <meta name="theme-color" content="#000000">
   <link rel="manifest" href="display.webmanifest">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://*.firebasestorage.app; connect-src 'self' https://www.gstatic.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.cloudfunctions.net https://*.run.app https://firebasestorage.googleapis.com https://*.firebasestorage.app; font-src 'self' data:; object-src 'none'; base-uri 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://*.firebasestorage.app; connect-src 'self' https://www.gstatic.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.cloudfunctions.net https://*.run.app https://firebasestorage.googleapis.com https://*.firebasestorage.app https://api.weather.gov https://api.zippopotam.us; font-src 'self' data:; object-src 'none'; base-uri 'self';">
   <style>
     :root {
       --bg: #081220;
@@ -782,12 +782,12 @@
 #roomAccounts #raRemove{color:#a10d22;background:#fff0f2}
 #raStatus:not(:empty){font-weight:600;margin:10px 0}
 </style>
-  <!-- const APP_VERSION = "1.2.81"; -->
-  <script defer src="updates.js?v=1.2.81" data-version="1.2.81"></script>
-  <link rel="stylesheet" href="shared.css?v=1.2.81">
-  <link rel="stylesheet" href="operations.css?v=1.2.81">
-  <script defer src="shared.js?v=1.2.81"></script>
-  <script defer src="operations.js?v=1.2.81"></script>
+  <!-- const APP_VERSION = "1.2.82"; -->
+  <script defer src="updates.js?v=1.2.82" data-version="1.2.82"></script>
+  <link rel="stylesheet" href="shared.css?v=1.2.82">
+  <link rel="stylesheet" href="operations.css?v=1.2.82">
+  <script defer src="shared.js?v=1.2.82"></script>
+  <script defer src="operations.js?v=1.2.82"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -900,11 +900,12 @@
 
       </div>
     </footer>
-        <details class="cast-panel"><summary>Transitions &amp; quiet hours · All TVs in this room</summary>
+        <details class="cast-panel"><summary>Transitions, quiet hours &amp; weather · All TVs in this room</summary>
           <div class="cast-grid"><label>Transition<select id="transition"><option value="cut">Cut</option><option value="fade">Fade</option><option value="slide">Slide</option></select></label>
-          <label>Sleep<input id="sleepAt" type="time"></label><label>Wake<input id="wakeAt" type="time"></label></div>
-          <small>Quiet hours pause slides and black out the kiosk in TV local time. Announcements still appear. Leave both times blank to disable.</small>
-          <button type="button" id="savePlayback">Apply to room</button></details>
+          <label>Sleep<input id="sleepAt" type="time"></label><label>Wake<input id="wakeAt" type="time"></label>
+          <label>Store ZIP (NWS Weather)<input id="weatherZip" type="text" inputmode="numeric" maxlength="5" placeholder="e.g. 72716"></label></div>
+          <small id="weatherLocNote">Quiet hours pause slides in TV local time. Enter a 5-digit U.S. ZIP for a corner weather badge and automatic full-screen NWS Severe/Tornado warnings (leave blank to disable).</small>
+          <div class="tools"><button type="button" id="savePlayback">Apply to room</button><button type="button" id="testTornadoTone">Test tornado tone</button></div></details>
         <small id="settingsStatus" role="status">Saved automatically for this room on this device.</small>
         </div>
       </details>
@@ -1059,7 +1060,44 @@
   </div>
 
   <div id="castSleep" hidden></div><div id="castCountdown" hidden></div>
+  <div id="castWeather" hidden aria-live="polite"></div>
+  <div id="weatherBanner" hidden role="status"></div>
+  <aside id="weatherScreen" hidden role="alert" data-theme="extreme">
+    <div class="nws-stripe" aria-hidden="true"></div>
+    <div class="nws-head">
+      <div class="nws-brand">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2L1 21h22L12 2zm0 4.5L19.53 19H4.47L12 6.5zM11 10v4h2v-4h-2zm0 6v2h2v-2h-2z"/></svg>
+        <div>
+          <div class="nws-title">National Weather Service</div>
+          <div class="nws-sub" id="weatherSender">Official Weather Alert &middot; weather.gov</div>
+        </div>
+      </div>
+      <div class="nws-meta-right">
+        <span class="nws-live"><span class="nws-dot" aria-hidden="true"></span>Live NWS Alert</span>
+        <div class="nws-expires" id="weatherExpires">Active Warning</div>
+      </div>
+    </div>
+    <div class="nws-body">
+      <div class="nws-card">
+        <div class="nws-badges">
+          <span class="nws-sev" id="weatherSeverity">Severe</span>
+          <span class="nws-urg" id="weatherUrgency" hidden></span>
+          <span class="nws-area" id="weatherArea"></span>
+        </div>
+        <h1 id="weatherEvent"></h1>
+        <p class="nws-headline" id="weatherHeadline"></p>
+        <div class="nws-action">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm-1 14l-3.5-3.5 1.41-1.41L11 13.17l4.59-4.58L17 10l-6 6z"/></svg>
+          <div><strong>Recommended Safety Action</strong><span id="weatherDetail"></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="nws-foot">
+      <span id="weatherLoc">Data Source: National Weather Service (api.weather.gov)</span>
+      <span>Follow established store safety channels</span>
+    </div>
+  </aside>
   <aside id="alertScreen" hidden role="alert"><strong>IMPORTANT ANNOUNCEMENT</strong><div id="alertBody"></div><button id="alertStop" hidden>End announcement</button></aside>
-  <script type="module" src="display.js?v=1.2.81"></script>
+  <script type="module" src="display.js?v=1.2.82"></script>
 </body>
 </html>
