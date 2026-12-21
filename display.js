@@ -1501,12 +1501,13 @@ async function signIntoRoom(room,password,remember){
       if(weatherTakeover){
         $("weatherScreen").dataset.theme=wAlert.theme||"extreme";
         $("weatherSender").textContent=(wAlert.sender||"National Weather Service")+" · weather.gov";
+        const nowClock=new Date(now).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
         if(wAlert.expires){
           const mins=Math.max(1,Math.ceil((wAlert.expires-now)/60000));
           const left=mins>=60?`${Math.floor(mins/60)}h ${mins%60}m`:`${mins}m`;
-          $("weatherExpires").textContent=`Expires in ${left} · ${new Date(wAlert.expires).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}`;
+          $("weatherExpires").textContent=`${nowClock} · Expires in ${left} (${new Date(wAlert.expires).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})})`;
         }else{
-          $("weatherExpires").textContent="Active Warning";
+          $("weatherExpires").textContent=`${nowClock} · Active Warning`;
         }
         $("weatherLoc").textContent=(prefs68.weatherLabel?prefs68.weatherLabel+" · ":"")+"Source: National Weather Service (api.weather.gov)";
         $("weatherSeverity").textContent=wAlert.severity||"Severe";
