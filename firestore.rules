@@ -17,7 +17,7 @@ service cloud.firestore {
         let session = /databases/$(database)/documents/artifacts/$(appId)/public/data/rooms/$(room)/adminSessions/$(request.auth.uid);
         return signed() && (master() || (active(session) &&
           (permission in get(session).data.get("rights", []) ||
-          (!("username" in get(session).data) && permission != "approve"))));
+          !("username" in get(session).data))));
       }
       function knownRoom(room) {
         return appId == "opdslide" && exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/roomMeta/$(room));
@@ -151,7 +151,7 @@ service cloud.firestore {
           let path = /databases/$(database)/documents/artifacts/$(appId)/public/data/rooms/$(room)/adminSessions/$(request.auth.uid);
           return isMaster ? ["edit","generate","approve","delete"] :
             (!active(path) ? [] : ("username" in get(path).data ?
-              get(path).data.get("rights",[]) : ["edit","generate","delete"]));
+              get(path).data.get("rights",[]) : ["edit","generate","approve","delete"]));
         }
         function updatePhoto() {
           let isMaster = master();

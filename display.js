@@ -438,7 +438,7 @@ async function signIntoRoom(room,password,remember){
     let signedAccount=null;
     function allowed(permission){
       if(trusted)return false;
-      if(!signedAccount?.username)return permission!=="approve";
+      if(!signedAccount?.username)return true;
       return signedAccount.rights?.includes(permission)===true;
     }
     function isAdminUnlocked() {
@@ -1003,6 +1003,7 @@ async function signIntoRoom(room,password,remember){
         }
         const moderate=document.createElement("button");
         moderate.type="button";
+        if(p.pending)moderate.className="btn-green";
         moderate.textContent=p.pending?"Approve":"Hold for review";
         moderate.onclick=async()=>{
           if(!confirm(moderate.textContent+" · "+(p.caption||p.fileName||p.id)+"?"))return;
@@ -1015,6 +1016,7 @@ async function signIntoRoom(room,password,remember){
                 throw Error("Slide changed. Review the latest version first.");
               tx.update(ref,{uid:state.uid,pending:!p.pending});
             });
+            showToast(p.pending?"Slide approved.":"Slide held for review.","ok");
           }catch(e){showToast(e.message,"err")}
         };
         if(!canManage){
