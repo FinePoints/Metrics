@@ -77,12 +77,16 @@ async function signIntoRoom(room,password,remember){
   } catch (error) { console.info("Browser password saving unavailable",error.name); }
   return res;
 }
+    const TRUSTED_ROOM_KEY = "wc_trusted_room";
     const _initParams = new URLSearchParams(location.search);
     const _paramRoom = normalizeRoomCode(_initParams.get("room") || "");
     let _storedRoom = "";
     try { if (localStorage.getItem("sm_slideshow_remember") === "1" && localStorage.getItem("sm_room_login_v3") === "1") _storedRoom = normalizeRoomCode(localStorage.getItem("sm_slideshow_room") || ""); } catch {}
+    let _trustedRoom = "";
+    try { _trustedRoom = normalizeRoomCode(localStorage.getItem(TRUSTED_ROOM_KEY) || ""); } catch {}
     const trusted=_initParams.get("trusted")==="1";
-    const ROOM_CODE = trusted?_paramRoom:(_paramRoom || _storedRoom || tabRoom() || DEFAULT_ROOM_CODE);
+    const ROOM_CODE = trusted?(_paramRoom || _trustedRoom):(_paramRoom || _storedRoom || tabRoom() || DEFAULT_ROOM_CODE);
+    if (trusted && _paramRoom) { try { localStorage.setItem(TRUSTED_ROOM_KEY, _paramRoom); } catch {} }
     document.body.classList.toggle("trusted",trusted);
     
 
@@ -990,6 +994,7 @@ async function signIntoRoom(room,password,remember){
       $("roomTools").hidden=true;
       document.body.classList.add("kiosk-mode");
       $("exitKioskBtn").hidden = false;
+      if (trusted && $("changeRoomBtn")) $("changeRoomBtn").hidden = false;
       closeAllModals();
       closeDrawer();
       requestWakeLock();
@@ -1028,6 +1033,7 @@ async function signIntoRoom(room,password,remember){
       persistKiosk(false);
       document.body.classList.remove("kiosk-mode", "kiosk-idle");
       $("exitKioskBtn").hidden = true;
+      if ($("changeRoomBtn")) $("changeRoomBtn").hidden = true;
       clearTimeout(kioskIdleTimer);
       releaseWakeLock();
       updateFullscreenUI();
@@ -1895,6 +1901,7 @@ async function signIntoRoom(room,password,remember){
         releaseWakeLock();
         document.body.classList.remove("kiosk-mode","kiosk-idle");
         $("exitKioskBtn").hidden=true;
+        if($("changeRoomBtn"))$("changeRoomBtn").hidden=true;
         $("slideImg").removeAttribute("src");
         lastGoodUrl="";
         leaveFullscreen();
@@ -2080,8 +2087,8 @@ async function signIntoRoom(room,password,remember){
         }
 
         if(trusted){
-          $("pairTVBtn").disabled=!ROOM_CODE;
-          $("tvMessage").textContent=ROOM_CODE?"Checking device access…":"Open the TV link from Control Center.";
+          $("pairTVBtn").disabled=false;
+          $("tvMessage").textContent=ROOM_CODE?"Checking device access…":"Enter your room code and 6-character pairing code.";
         }
         if (!ROOM_CODE) { setConn("Enter Room Code", "warn"); return; }
         attachRoomListeners();
@@ -2111,21 +2118,35 @@ async function signIntoRoom(room,password,remember){
     }
 
     let pendingAutoPair="";
-    async function pairTrustedTV(rawCode){
-      if(!state.uid || !ROOM_CODE || $("pairTVBtn").disabled)return;
+    async function pairTrustedTV(rawCode, rawRoom){
+      if(!state.uid || $("pairTVBtn").disabled)return;
+      const targetRoom=normalizeRoomCode(rawRoom || $("tvRoomInput")?.value || ROOM_CODE);
+      if(!targetRoom || targetRoom.length < 2){
+        $("tvMessage").textContent="Enter a valid room code (at least 2 characters).";
+        $("tvRoomInput")?.focus();
+        return;
+      }
       const code=String(rawCode||"").toUpperCase().replace(/[-\s]/g,"");
       if(!/^[A-HJ-NP-Z2-9]{6}$/.test(code)){
         $("tvMessage").textContent="Enter all 6 characters (example: K7M-4NP).";return;
       }
       $("pairTVBtn").disabled=true;
-      $("tvMessage").textContent="Pairing…";
+      $("tvMessage").textContent="Pairing to "+targetRoom+"…";
       try{
-        await httpsCallable(functions,"manageTrustedKiosk")({action:"pair",roomCode:ROOM_CODE,code});
+        await httpsCallable(functions,"manageTrustedKiosk")({action:"pair",roomCode:targetRoom,code});
+        try{localStorage.setItem(TRUSTED_ROOM_KEY,targetRoom);}catch{}
         $("tvCode").value="";
+        if(targetRoom!==ROOM_CODE){
+          const next=new URL(location.pathname,location.origin);
+          next.searchParams.set("trusted","1");
+          location.href=next.href;
+          return;
+        }
         if(!displayAuthorized)attachRoomListeners();
       }catch(e){
         $("tvMessage").textContent=e.code==="functions/permission-denied"?"Invalid or expired code. Request another code.":
           e.code==="functions/resource-exhausted"?(e.message||"Too many attempts. Try again later."):
+          e.code==="functions/not-found"?"Room not found. Check the room code and try again.":
           "Could not pair. Check the connection and try again.";
       }finally{$("pairTVBtn").disabled=false}
     }
@@ -2133,7 +2154,10 @@ async function signIntoRoom(room,password,remember){
     function initUI() {
       if(trusted){
         $("pairTV").hidden=false;
-        $("pairRoom").textContent=ROOM_CODE;
+        if($("tvRoomInput")){
+          $("tvRoomInput").value=ROOM_CODE;
+          $("tvRoomInput").addEventListener("input",e=>{e.target.value=normalizeRoomCode(e.target.value);});
+        }
         const urlPair=new URLSearchParams(location.search).get("pair");
         if(urlPair){
           const clean=urlPair.toUpperCase().replace(/[-\s]/g,"");
@@ -2148,8 +2172,17 @@ async function signIntoRoom(room,password,remember){
         }
         $("pairTV").onsubmit=e=>{
           e.preventDefault();
-          pairTrustedTV($("tvCode").value);
+          pairTrustedTV($("tvCode").value,$("tvRoomInput")?.value);
         };
+        if($("changeRoomBtn")){
+          $("changeRoomBtn").addEventListener("click",()=>{
+            if(!confirm("Switch this TV to a different room? You will need a 6-character pairing code for the new room."))return;
+            try{localStorage.removeItem(TRUSTED_ROOM_KEY);}catch{}
+            const next=new URL(location.pathname,location.origin);
+            next.searchParams.set("trusted","1");
+            location.href=next.href;
+          });
+        }
       }
       restoreKioskSettings();
       window.addEventListener("pageshow",restoreKioskSettings);

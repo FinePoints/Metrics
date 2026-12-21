@@ -806,6 +806,7 @@
 
   <button id="restoreFullscreenBtn" class="fullscreen-restore-btn" type="button" hidden>Tap to restore fullscreen</button>
   <button id="exitKioskBtn" class="exit-kiosk-btn" hidden>Exit Kiosk (ESC)</button>
+  <button id="changeRoomBtn" class="exit-kiosk-btn" hidden>Change Room</button>
 
   <div class="app-shell">
     <header class="metrics-bar"><a href="index.html" aria-label="Back to WaltonCast Studio"><img class="toolbar-logo" src="waltoncast.svg" alt="WaltonCast"><span class="nc-section">Display</span></a></header>
@@ -1081,7 +1082,10 @@
       </div>
       <form id="pairTV" hidden autocomplete="off">
         <h2>Trusted kiosk</h2>
-        <p>Display only · Room <strong id="pairRoom"></strong></p>
+        <p>Display only · Saved permanently on this device</p>
+        <div class="field"><label for="tvRoomInput">Room code</label>
+          <input id="tvRoomInput" required maxlength="24" placeholder="e.g. 1241OPD" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;font-weight:700;">
+        </div>
         <div class="field"><label for="tvCode">One-time 6-character code</label>
           <input id="tvCode" required maxlength="10" placeholder="XXX-XXX" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;letter-spacing:2px;font-weight:800;">
         </div>
