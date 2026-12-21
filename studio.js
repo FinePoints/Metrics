@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "1.2.94";
+const APP_VERSION = "1.2.95";
 const SCHEDULED_REPLACEMENTS_ENABLED = false;
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
@@ -55,36 +55,6 @@ const ASSOC_GROUPS = [
   { key: "preppers",   title: "Top Preppers",   valueLabel: "Total Preps",     count: 2,  required: 2 }
 ];
 
-const TITLE_THEMES = {
-  none: Array.from({ length: 7 }, (_, i) => ({
-    value: `images/title/title${i}.jpg`,
-    label: `Background ${i + 1}`
-  })),
-  harvest: Array.from({ length: 5 }, (_, i) => ({
-    value: `images/title/harvest/harvesttitle${i + 1}.jpg`,
-    label: `Background ${i + 1}`
-  })),
-  christmas: Array.from({ length: 7 }, (_, i) => ({
-    value: `images/title/christmas/titlechristmas${i + 1}.jpg`,
-    label: `Background ${i + 1}`
-  }))
-};
-
-const SHOUTOUT_THEMES = {
-  none: Array.from({ length: 11 }, (_, i) => ({
-    value: `images/so/so${i + 1}.jpg`,
-    label: `Background ${i + 1}`
-  })),
-  harvest: Array.from({ length: 5 }, (_, i) => ({
-    value: `images/so/harvest/harvestso${i + 1}.jpg`,
-    label: `Background ${i + 1}`
-  })),
-  christmas: Array.from({ length: 8 }, (_, i) => ({
-    value: `images/so/christmas/sochristmas${i + 1}.jpg`,
-    label: `Background ${i + 1}`
-  }))
-};
-
 const SHOUTOUT_SLOTS = [
   // Top row (Sat - Tue)
   { day: "Saturday",  text: { left: 6.9,  top: 27.6, width: 18.6, height: 14.3 }, badge: { left: 19.6, top: 42.3, width: 6.3, height: 6.0 } },
@@ -98,11 +68,11 @@ const SHOUTOUT_SLOTS = [
 ];
 
 const VIEWS = {
-  fulfillment: { container: "fulfillmentContainer", controls: "controls-fulfillment", file: "WaltonCast_Fulfillment_Metrics",   bg: "fulfillment-bg", img: "Fulfillment_metrics_and_goals_dashboard_1eb79344_2K.jpg" },
-  department:  { container: "departmentContainer",  controls: "controls-department",  file: "WaltonCast_Department_Metrics",    bg: "department-bg",  img: "Rearranging_layout_elements_1b76f72c_2K (1).jpg" },
-  associate:   { container: "associateContainer",   controls: "controls-associate",   file: "WaltonCast_Associate_Performance", bg: "associate-bg",   img: "associatedashb.jpg" },
-  shoutouts:   { container: "shoutoutsContainer",   controls: "controls-shoutouts",   file: "WaltonCast_Customer_Shoutouts",    bg: "shoutouts-bg",   img: "588.jpg" }, // img is overridden dynamically
-  title:       { container: "titleContainer",       controls: "controls-title",       file: "WaltonCast_Title_Slide",           bg: "title-bg",       img: TITLE_THEMES["none"][0].value } // img is overridden dynamically
+  fulfillment: { container: "fulfillmentContainer", controls: "controls-fulfillment", file: "WaltonCast_Fulfillment_Metrics",   bg: "fulfillment-bg" },
+  department:  { container: "departmentContainer",  controls: "controls-department",  file: "WaltonCast_Department_Metrics",    bg: "department-bg" },
+  associate:   { container: "associateContainer",   controls: "controls-associate",   file: "WaltonCast_Associate_Performance", bg: "associate-bg" },
+  shoutouts:   { container: "shoutoutsContainer",   controls: "controls-shoutouts",   file: "WaltonCast_Customer_Shoutouts",    bg: "shoutouts-bg" },
+  title:       { container: "titleContainer",       controls: "controls-title",       file: "WaltonCast_Title_Slide",           bg: "title-bg" }
 };
 
 /** Walmart facts live in their own database file, facts.json ({ "facts": ["...", ...] }).
@@ -156,14 +126,10 @@ const state = {
   title: {
     date: "",
     store: "1241",
-    theme: "none",
-    bg: TITLE_THEMES["none"][Math.floor(Math.random() * TITLE_THEMES["none"].length)].value,
     factTitle: "Fact of the Week",
     fact: "",
     factAuto: true
   },
-  shoutoutsTheme: "none",
-  shoutoutsBg: SHOUTOUT_THEMES["none"][Math.floor(Math.random() * SHOUTOUT_THEMES["none"].length)].value,
   dirty: false,
   perf:  METRICS.map(() => ""),
   goals: METRICS.map(m => m.goal),
@@ -173,8 +139,6 @@ const state = {
   ])),
   shoutouts: SHOUTOUT_SLOTS.map(() => ({ text: "", date: "", dateAuto: true }))
 };
-VIEWS.title.img = state.title.bg;
-VIEWS.shoutouts.img = state.shoutoutsBg;
 
 /* ---------------- Helpers ---------------- */
 
@@ -249,63 +213,55 @@ function libraryRows(view){
     .map(([id,item])=>({key:theme.id+"/"+id,name:item.name||id,theme:theme.name||theme.id,banner:item.banner})))
     .sort((a,b)=>sortAlpha(a.name,b.name));
 }
-const legacyNames={none:"Legacy",harvest:"Harvest · Legacy",christmas:"Christmas · Legacy"};
-function legacyKey(view){
-  return view==="title"?state.title.theme:view==="shoutouts"?state.shoutoutsTheme:"none";
+function pickRandom(items){
+  return items.length ? items[Math.floor(Math.random()*items.length)] : null;
 }
-function legacyOptions(view){
-  if(view==="title")return TITLE_THEMES;
-  if(view==="shoutouts")return SHOUTOUT_THEMES;
-  return {none:[{value:VIEWS[view].img,label:"Original background"}]};
+function pickDefaultBackground(view){
+  const rows=libraryRows(view);
+  if(!rows.length)return null;
+  const everyday=rows.filter(r=>r.theme.trim().toLowerCase()==="everyday");
+  if(everyday.length)return pickRandom(everyday);
+  const firstTheme=rows[0].key.split("/")[0];
+  return pickRandom(rows.filter(r=>r.key.startsWith(firstTheme+"/")));
+}
+function clearBackground(view){
+  const img=$(VIEWS[view].bg);
+  cancelDownload(img);backgroundErrors.delete(view);
+  choices.delete(view);
+  img.src=PLACEHOLDER_IMG;
+  if(view==="title")renderTitle();
 }
 function refreshBackgrounds(){
   const view=currentView(),theme=$("globalTheme"),select=$("globalBackground");
   const rows=libraryRows(view),shared=choices.get(view);
-  const legacy=legacyOptions(view),active=legacyKey(view);
-  theme.replaceChildren(...Object.keys(legacy).map(k=>new Option(legacyNames[k],"legacy:"+k)));
   const available=[...new Map(rows.map(r=>[r.key.split("/")[0],r.theme])).entries()].sort(([,a],[,b])=>sortAlpha(a,b));
-  if(available.length){
-    const group=document.createElement("optgroup");
-    group.label="Shared themes";
-    for(const [id,name] of available)group.append(new Option(name,id));
-    theme.append(group);
+  if(!available.length){
+    theme.replaceChildren(new Option("No themes available",""));
+    select.replaceChildren(new Option("No backgrounds available",""));
+    theme.disabled=select.disabled=true;
+    showBackgroundStatus(view);
+    return;
   }
-  if(shared){
-    theme.value=shared.split("/")[0];
-    const items=rows.filter(r=>r.key.startsWith(theme.value+"/")).sort((a,b)=>sortAlpha(a.name,b.name));
-    select.replaceChildren(...items.map(r=>new Option(r.name,r.key)));
-    select.value=shared;
-  }else{
-    theme.value="legacy:"+active;
-    const items=legacy[active].slice().sort((a,b)=>sortAlpha(a.label,b.label));
-    select.replaceChildren(...items.map(f=>new Option(f.label,f.value)));
-    select.value=VIEWS[view].img;
-  }
+  theme.disabled=select.disabled=false;
+  theme.replaceChildren(...available.map(([id,name])=>new Option(name,id)));
+  const activeThemeId=shared&&available.some(([id])=>id===shared.split("/")[0])
+    ? shared.split("/")[0]
+    : (available.find(([,name])=>name.trim().toLowerCase()==="everyday")?.[0]||available[0][0]);
+  theme.value=activeThemeId;
+  const items=rows.filter(r=>r.key.startsWith(activeThemeId+"/")).sort((a,b)=>sortAlpha(a.name,b.name));
+  select.replaceChildren(...items.map(r=>new Option(r.name,r.key)));
+  if(shared&&items.some(r=>r.key===shared))select.value=shared;
   showBackgroundStatus(view);
-}
-function pickLegacy(view,theme,path){
-  if(view==="title"){state.title.theme=theme;state.title.bg=path}
-  if(view==="shoutouts"){state.shoutoutsTheme=theme;state.shoutoutsBg=path}
-  VIEWS[view].img=path;
-  state.dirty=true;
-  restoreLegacy(view);
-  refreshBackgrounds();
 }
 $("globalTheme").onchange=()=>{
   const view=currentView(),id=$("globalTheme").value;
-  if(id.startsWith("legacy:")){
-    const k=id.slice(7),files=legacyOptions(view)[k];
-    const path=k===legacyKey(view)?VIEWS[view].img:files[Math.floor(Math.random()*files.length)].value;
-    pickLegacy(view,k,path);
-  }else{
-    const row=libraryRows(view).find(r=>r.key.startsWith(id+"/"));
-    if(row)chooseBackground(row.key);
-  }
+  if(!id)return;
+  const chosen=pickRandom(libraryRows(view).filter(r=>r.key.startsWith(id+"/")));
+  if(chosen)chooseBackground(chosen.key,view,true);
 };
 $("globalBackground").onchange=()=>{
   const view=currentView(),val=$("globalBackground").value;
-  if(choices.has(view))chooseBackground(val);
-  else pickLegacy(view,legacyKey(view),val);
+  if(val)chooseBackground(val,view,true);
 };
 function stopLibrary(){
   libraryUnsub?.();
@@ -322,9 +278,14 @@ async function browseLibrary(){
     libraryUnsub=fsMod.onSnapshot(fsMod.collection(db,"artifacts",SLIDESHOW_APP_ID,"public","data","backgroundThemes"),snap=>{
       catalog=snap.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>sortAlpha(a.name,b.name));
       $("browseLibrary").hidden=true;
-      for(const [type,key] of choices){
-        if(!libraryRows(type).some(r=>r.key===key)){
-          restoreLegacy(type);showToast("A background was removed. Legacy selection restored.");
+      for(const type of Object.keys(VIEWS)){
+        const cur=choices.get(type);
+        const valid=cur&&libraryRows(type).some(r=>r.key===cur);
+        if(!valid){
+          const next=pickDefaultBackground(type);
+          if(cur)showToast("A background was removed. Switched to Everyday.");
+          if(next)chooseBackground(next.key,type,false);
+          else clearBackground(type);
         }
       }
       refreshBackgrounds();
@@ -334,14 +295,6 @@ async function browseLibrary(){
 function libraryUnavailable(){
   stopLibrary();
   $("browseLibrary").hidden=false;$("browseLibrary").disabled=false;
-  // Legacy choices remain usable offline.
-}
-function restoreLegacy(view){
-  cancelDownload($(VIEWS[view].bg));backgroundErrors.delete(view);
-  choices.delete(view);
-  const v=VIEWS[view];
-  loadImage($(v.bg),v.img+"?v="+APP_VERSION);
-  if(view==="title")renderTitle();
 }
 const backgroundErrors=new Map();
 function cancelDownload(img){
@@ -353,19 +306,19 @@ function showBackgroundStatus(view){
   $("retryBackground").hidden=!message;
 }
 $("retryBackground").onclick=()=>{
-  const key=choices.get(currentView());
-  if(key)chooseBackground(key);
+  const view=currentView(),key=choices.get(view);
+  if(key)chooseBackground(key,view,false);
 };
-async function chooseBackground(key){
-  const view=currentView(),img=$(VIEWS[view].bg);
-  state.dirty=true;
-  if(!key){restoreLegacy(view);refreshBackgrounds();return}
+async function chooseBackground(key,view=currentView(),markDirty=true){
+  const img=$(VIEWS[view].bg);
+  if(markDirty)state.dirty=true;
+  if(!key){clearBackground(view);refreshBackgrounds();return}
   cancelDownload(img);
   backgroundErrors.delete(view);
   const controller=new AbortController();
   const job={};
   jobs.set(img,job);choices.set(view,key);
-  refreshBackgrounds();
+  if(view===currentView())refreshBackgrounds();
   let timeout,delay;
   const deadline=new Promise((_,reject)=>{
     job.cancel=()=>{controller.abort();reject(new Error("cancelled"))};
@@ -445,14 +398,13 @@ async function loadImage(img, src, fallback = PLACEHOLDER_IMG) {
   }finally{if(jobs.get(img)===job)jobs.delete(img)}
 }
 
-/** Cache-busts the static images (needed since the page itself is cached by the PWA). */
+/** Cache-busts the static logo (shared backgrounds load from Firebase Storage). */
 function loadStaticImages() {
   const t = Date.now();
-  const bust = src => `${src}?v=${APP_VERSION}&t=${t}`;
-  loadImage($("toolbar-logo"), bust("waltoncast.svg"), LOGO_PLACEHOLDER_IMG);
-  Object.entries(VIEWS).forEach(([key, v]) => {
-    const imgPath = key === "title" ? state.title.bg : (key === "shoutouts" ? state.shoutoutsBg : v.img);
-    loadImage($(v.bg), bust(imgPath), PLACEHOLDER_IMG);
+  loadImage($("toolbar-logo"), `waltoncast.svg?v=${APP_VERSION}&t=${t}`, LOGO_PLACEHOLDER_IMG);
+  Object.values(VIEWS).forEach(v => {
+    const img = $(v.bg);
+    if (img && !img.getAttribute("src")) img.src = PLACEHOLDER_IMG;
   });
 }
 

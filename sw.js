@@ -1,4 +1,4 @@
-const CACHE_NAME = "slide-metrics-v1.2.94";
+const CACHE_NAME = "slide-metrics-v1.2.95";
 const scope = self.registration.scope;
 
 const sdk = ["app","auth","storage","functions","firestore"].map(name =>
@@ -67,7 +67,7 @@ self.addEventListener("fetch", event => {
   const url = new URL(request.url);
   const path = url.pathname.slice(new URL(scope).pathname.length);
   const display = path === "display.html";
-  const asset = /^((shared|operations)\.(js|css)|(studio|display)\.js|figtree\.woff2|updates\.js|favicon\.svg|waltoncast\.svg|555\.jpg|facts\.json|images\/[\w/-]+\.jpg)$/.test(path);
+  const asset = /^((shared|operations)\.(js|css)|(studio|display)\.js|figtree\.woff2|updates\.js|favicon\.svg|waltoncast\.svg|facts\.json)$/.test(path);
   // Always revalidate Control Center without saving it for offline use.
   if (path === "admin.html" && request.mode === "navigate") {
     event.respondWith(fetch(request,{cache:"no-cache"}).catch(offlinePage));
