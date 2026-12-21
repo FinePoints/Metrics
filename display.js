@@ -1770,7 +1770,7 @@ async function signIntoRoom(room,password,remember){
         if(!tv || Date.now()-tv.seen.toMillis()>=100000)
           return showToast("Select one online TV to test.","err");
         const name=$("target").selectedOptions[0].textContent;
-        if(!confirm("Show a 10-second test alert and play the NOAA Weather Radio tone on "+name+"?"))return;
+        if(!confirm("Show a 10-second test alert and play the kiosk alert tone on "+name+"?"))return;
       }
       sendSignal("command",{target,action,token:crypto.randomUUID(),issued:Date.now()});
     };

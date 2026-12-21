@@ -281,7 +281,7 @@ const Cast = (()=>{
     return { temp, short, wind, icon: weatherIcon(short), alert, updatedAt: Date.now() };
   }
 
-  // Synthesizes the continuous 1050 Hz NOAA Weather Radio warning alarm tone.
+  // Synthesizes the kiosk’s two rising three-note chimes.
   let audioCtx = null;
   function unlockWeatherAudio() {
     try {
@@ -297,19 +297,29 @@ const Cast = (()=>{
       const ctx = unlockWeatherAudio();
       if (!ctx) return false;
       const start = ctx.currentTime + 0.05;
-      const end = start + 8;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(1050, start);
-      gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(0.28, start + 0.03);
-      gain.gain.setValueAtTime(0.28, end - 0.05);
-      gain.gain.exponentialRampToValueAtTime(0.0001, end);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(end);
+      const notes = [
+        { offset: 0, frequency: 523.25, duration: 0.2 },
+        { offset: 0.3, frequency: 659.25, duration: 0.2 },
+        { offset: 0.6, frequency: 783.99, duration: 0.45 }
+      ];
+      for (const repeat of [0, 1.35]) {
+        for (const { offset, frequency, duration } of notes) {
+          const noteStart = start + repeat + offset;
+          const noteEnd = noteStart + duration;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(frequency, noteStart);
+          gain.gain.setValueAtTime(0.0001, noteStart);
+          gain.gain.exponentialRampToValueAtTime(0.24, noteStart + 0.025);
+          gain.gain.setValueAtTime(0.24, noteEnd - 0.06);
+          gain.gain.exponentialRampToValueAtTime(0.0001, noteEnd);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(noteStart);
+          osc.stop(noteEnd);
+        }
+      }
       return true;
     } catch { return false; }
   }
