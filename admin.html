@@ -567,201 +567,13 @@
     .recover-actions{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
     .recover-actions button{font-size:13px;padding:8px;min-height:40px}
     @media(min-width:760px){.recover-row{grid-template-columns:84px minmax(0,1fr) auto}.recover-actions{grid-column:3}}
-  @font-face{font-family:Figtree;src:url("figtree.woff2") format("woff2");font-weight:300 900;font-display:swap}
-:root{--ink:#001e60;--royal:#0053e2;--gold:#ffc220;--line:#d4e0ef;--cast-font:Figtree,Arial,sans-serif}
-body:not(.kiosk-mode){--wm-blue:var(--royal);--wm-navy:var(--ink);--wm-yellow:var(--gold);--text:var(--ink);--border:var(--line);background:#f2f7fe}
-body:not(.kiosk-mode) :is(.controls-container,.workspace,.topbar,.modal,.room-content,.drawer,.cast-nav,.metrics-bar,.toolbar,#ncAbout){font-family:var(--cast-font);color:var(--ink)}
-body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.drawer,.modal,.topbar) :is(input,button,select,textarea,a){font-family:var(--cast-font)}
-body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.drawer,.modal,.topbar) :is(button,.btn-link,.btn-yellow){font-weight:750;box-shadow:none;border-radius:9px}
-body:not(.kiosk-mode) :is(.btn-primary,.send-btn){background:var(--royal);color:white}
-body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.modal) :is(.btn-yellow,.export-btn,#masterSubmitBtn,#gateSubmitBtn){background:var(--gold);color:#001844;border:0;border-radius:32px}
-body:not(.kiosk-mode) button:enabled:hover{filter:brightness(.96)}
-body:not(.kiosk-mode) :is(.toolbar,.metrics-bar){background:var(--royal);height:74px;flex:none;display:flex;align-items:center;justify-content:start;padding-inline:max(18px,calc((100% - 1160px)/2));box-shadow:none;box-sizing:border-box}
-body:not(.kiosk-mode) .toolbar-logo{height:49px;width:auto;max-width:62vw}
-.nc-section{display:none}
-.cast-nav{flex:none;display:flex;gap:30px;background:white;padding-inline:max(18px,calc((100% - 1160px)/2));border-bottom:1px solid var(--line);box-shadow:0 3px 8px #001e600a;z-index:3}
-.cast-nav a{display:flex;gap:10px;align-items:center;text-decoration:none;color:var(--ink);font-weight:750;font-size:17px;height:54px;position:relative}
-.cast-nav a:hover,.cast-nav a[aria-current]{color:var(--royal)}
-.cast-nav a[aria-current]::after{content:"";position:absolute;height:5px;background:currentColor;border-radius:5px;bottom:0;width:100%}
-.cast-nav svg{width:23px;height:23px;stroke:currentColor;stroke-width:1.85;fill:none;stroke-linecap:round;stroke-linejoin:round}
-.mobile-admin,body.kiosk-mode .cast-nav,body.room-locked .cast-nav,body:has(#masterGateModal:not([hidden])) .cast-nav{display:none}
-body .nc-info.btn-primary{right:max(12px,calc((100% - 1160px)/2))!important}
-body :is(.controls-container>.panel,.controls-container details,.room-card,.room-section,.workspace .card,.modal){border-radius:14px;border:1px solid var(--line);box-shadow:0 4px 12px #003c8310;background:white}
-.controls-container{--walmart-blue:var(--royal);--walmart-navy:var(--ink);--walmart-yellow:var(--gold)}
-.controls-container summary,.controls-container .slideshow-details summary,.room-content .room-section>summary,.room-content .room-section.live-section>summary,.workspace .card>.card-head,.workspace #bgLibrary>summary,.workspace .main-stack>.card:nth-child(n+3)>.card-head{color:var(--ink);background:white;font-weight:850;font-size:19px;letter-spacing:-.35px;border-radius:14px}
-.controls-container summary::after,.room-section>summary::after{color:var(--ink)}
-.controls-container .panel,.controls-container .controls-grid{padding:20px}
-.controls-container .panel-row label,.field label{font-weight:700}
-.controls-container :is(select,input,textarea),.workspace .field input{border:1px solid #bfcee4;border-radius:8px;color:var(--ink)}
-.controls-container .action-row button{min-height:48px}
-.controls-container .slideshow-summary-title{color:var(--ink)}
-.workspace .card-head h2{font-size:19px;font-weight:850}
-.workspace #controlDeck>.tools:first-child{background:#eaf2ff}
-.workspace #controlDeck>.tools:first-child :is(h3,small){color:var(--ink)}
-.workspace .room-item.selected{background:#eaf3ff;box-shadow:inset 4px 0 var(--royal);border-color:#8fb8ff}
-.topbar .brand-title{font-size:26px;font-weight:850}
-.workspace .card{--pad:17px}
-.room-panel .room-content{max-width:1192px;margin:auto;padding:22px 16px 64px}
-.room-content .dash-heading,.dash-left,.dash-actions,.player-foot,.gallery-title{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.dash-heading{margin:0 0 20px}
-.dash-heading h1,.room-content h2{letter-spacing:-.65px;margin:0;font-size:23px;font-weight:850}
-.dash-heading h1{font-size:clamp(23px,3vw,34px);overflow-wrap:anywhere}
-.dash-left{justify-content:flex-start}
-.dash-heading .live{background:#d6f8dd;color:#08702c;border:none}
-#kioskBtn{padding:13px 24px;font-size:17px;gap:10px}
-#kioskBtn::before{content:"▶";font-size:15px}
-.dash-grid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);gap:18px;align-items:start;margin-bottom:18px}
-.dash-grid .room-card,.dash-grid .room-section{margin:0;min-width:0}
-.dash-side{display:grid;gap:14px;min-width:0}
-.dash-grid .panel-body{padding-top:0}
-.room-content .room-section>summary{font-size:20px;cursor:pointer}
-.dash-grid .device{font-weight:600;line-height:1.5}
-.room-content #remote{grid-template-columns:minmax(0,1fr) 80px;margin-top:8px}
-.room-content #remote>*{grid-area:auto}
-.room-content .ctrl-group{display:flex;flex-direction:column;align-items:stretch;gap:7px}
-.room-content .ctrl-group label.toggle-chip,.duration-row{background:white;color:var(--ink);border:0;padding:0;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:space-between}
-.room-content .duration-row select{width:105px}
-.room-content .toggle-chip input{order:2;appearance:none;width:46px;height:26px;border-radius:30px;background:#76859c;cursor:pointer;padding:3px}
-.room-content .toggle-chip input:checked{background:var(--royal)}
-.toggle-chip input:before{content:"";display:block;border-radius:50%;height:20px;width:20px;background:white}
-.toggle-chip input:checked:before{transform:translateX(20px)}
-.cast-preview{border-radius:11px;overflow:hidden;background:#eaf2ff;aspect-ratio:16/9;display:grid;place-items:center;margin:14px 0;color:#435978;font-weight:650;text-align:center}
-.cast-preview>*{grid-area:1/1;width:100%;height:100%;min-height:0;object-fit:contain}
-.cast-preview span{height:auto}
-.player-foot{font-weight:750;flex-wrap:nowrap}
-#transport{display:flex;gap:8px}
-#transport button{width:49px;height:42px;font-size:19px;line-height:1;background:var(--royal);color:white;padding:0;border:0}
-#screenNote{font-size:13px;color:#465c78;margin:12px 0 0;overflow-wrap:anywhere}
-.gallery-title{margin-bottom:8px}
-.inline-gallery #drawerList{padding:0;background:white;max-height:56vh;overflow:auto;overscroll-behavior:auto}
-.inline-gallery .gallery-item{background:white;border:0;border-bottom:1px solid var(--line);border-radius:0}
-.inline-gallery .gallery-item .gallery-caption{font-size:15px;color:var(--ink);font-weight:750}
-.inline-gallery .gallery-info{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.inline-gallery .gallery-status{flex:none}
-@media(max-width:850px){
- .dash-grid{grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:12px}
- .dash-side{gap:12px}
- .dash-heading h1{font-size:25px}
- .room-panel .room-content{padding:16px 12px 100px}
- .room-card{padding:13px}
- .room-content .room-section>summary,.room-content h2{font-size:19px}
- .dash-heading{gap:9px;margin-bottom:12px}
- .dash-actions{width:100%}
- #kioskBtn{flex:1;padding:12px;font-size:16px}
- .inline-gallery .gallery-info{display:block}
- .gallery-title{gap:6px}
- .gallery-title button{padding:9px 7px}
- .workspace .card{--pad:12px}
-}
-@media(max-width:680px){
- .cast-nav{position:fixed;bottom:0;left:0;right:0;padding:4px 0 max(5px,env(safe-area-inset-bottom));justify-content:space-evenly;gap:0;border-top:1px solid var(--line);z-index:28;box-shadow:0 -3px 12px #0022440c}
- .cast-nav a{width:33%;flex-direction:column;justify-content:center;gap:3px;font-size:13px;height:53px}
- .cast-nav a[aria-current]::after{top:-4px;width:56px;height:3px}
- .mobile-admin{display:inline}.long-admin{display:none}
- body:not(.kiosk-mode) :is(.toolbar,.metrics-bar){height:65px;justify-content:center;padding:0 48px}
- body .nc-info.btn-primary{right:5px!important}
- .controls-container,.workspace{padding:0 11px 98px}
- .controls-container .panel,.controls-container .controls-grid{padding:13px}
- .controls-container .panel-row{gap:6px;flex-wrap:wrap}
- .controls-container .panel-row label{font-size:14px}
- .controls-container .panel-row select{min-width:0;max-width:100%;padding:10px 5px}
- .player-foot{font-size:13px;gap:5px}
- #transport button{width:42px;height:38px}
- .room-section{margin-bottom:12px}
- #ncNotice{bottom:82px!important}
- .inline-gallery .gallery-item .gallery-caption{font-size:13px}
-}
-#kioskBtn::before{content:"";width:0;height:0;border-top:7px solid transparent;border-bottom:7px solid transparent;border-left:11px solid currentColor}
-#transport button{font-size:0;display:inline-flex;align-items:center;justify-content:center;gap:2px}
-#transport button[hidden]{display:none}
-#transport button::before{content:"";border-top:8px solid transparent;border-bottom:8px solid transparent;border-left:13px solid white}
-#transport button[data-action=pause]::before{border:0;border-inline:5px solid white;width:5px;height:16px}
-#transport :is([data-action=next],[data-action=previous])::after{content:"";height:16px;width:3px;background:white}
-#transport [data-action=previous]{rotate:180deg}
-#transport button:disabled{opacity:.42}
-.room-content .row-actions{display:flex;gap:7px}
-.cast-preview img{max-height:100%;min-width:0}
-body .cast-nav a[aria-current]{cursor:default}
-@media(max-width:850px){.dash-heading .dash-actions{justify-content:flex-end}.dash-grid #kioskBtn{width:100%;margin-top:12px}.dash-heading #roomSettings{font-size:13px;min-height:34px}.dash-heading .dash-actions{width:auto}.room-content #remote select{grid-column:auto}}
-@media(max-width:680px){body:has(.controls-container){padding-bottom:80px}.controls-container{padding-bottom:0}.controls-container summary{font-size:17px}.controls-container .panel-row select{max-width:59%}}
-html.session-pending,html.session-pending body{background:#f3f7fd}
-html.session-pending body > :not(#sessionWait){display:none!important}
-html.session-pending body #sessionWait:not([hidden]){
-  display:flex!important;position:fixed;inset:0;flex-direction:column;align-items:center;
-  justify-content:center;gap:22px;background:#0053e2;color:white;text-align:center;
-  padding:24px;font:600 16px Figtree,Arial,sans-serif;z-index:2147483647
-}
-#sessionWait img{max-width:85%}
-#sessionWait span:before{content:"";display:block;width:28px;height:28px;margin:0 auto 16px;
- border:4px solid #ffffff55;border-top-color:#ffc220;border-radius:50%;animation:wcTurn .85s linear infinite}
-#sessionWait button:not([hidden]){background:#ffc220;color:#001e60;border:none;border-radius:30px;padding:12px 24px;font:inherit;cursor:pointer}
-@keyframes wcTurn{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){#sessionWait span:before{animation:none}}
-
-/* WaltonCast interface palette */
-body:not(.kiosk-mode){background-color:#f5f6f8}
-body:not(.kiosk-mode) :is(.toolbar,.metrics-bar){background-color:#0053e2}
-body:not(.kiosk-mode) :is(.room-content,.workspace,.topbar,#studioEditor .controls-container,.controls-container .panel-row label,.room-content .room-section>summary,.room-content .room-section.live-section>summary,.room-content h2,.controls-container summary,.workspace .card-head h2,.workspace #bgLibrary>summary,.topbar .brand-title){color:#252731}
-body:not(.kiosk-mode) :is(#kioskBtn,#uploadOpenBtn,#sendSlideBtn,#exportBtn,#roomKioskLink,#createRoomForm .btn-primary){background-color:#001e60;color:#fff;border-color:#001e60}
-body:not(.kiosk-mode) :is(#displayAccount #lockAdminBtn,#studioAccount #disconnectSlideshowBtn,#lockMasterBtn){background-color:#003ba3;color:white;border-color:#003ba3}
-body:not(.kiosk-mode) :is(.workspace .room-item.selected,.room-content .cast-preview,.workspace #controlDeck>.tools:first-child){background-color:#eff3ff}
-body:not(.kiosk-mode) :is(.workspace .card,.room-content .room-card,.room-content .room-section,#studioEditor .panel){border-color:#e1e4e9}
-@media(min-width:681px){
- body:not(.kiosk-mode) .cast-nav{background-color:#0053e2;border-color:#ffffff35}
- body:not(.kiosk-mode) .cast-nav a{color:#deecff}
- body:not(.kiosk-mode) .cast-nav a:is(:hover,[aria-current]){color:white}
- body:not(.kiosk-mode) .cast-nav a[aria-current]::after{background-color:white}
-}
-@media(max-width:680px){
- body:not(.kiosk-mode) .cast-nav a:not([aria-current]){color:#555965}
- body:not(.kiosk-mode) .cast-nav a[aria-current]{color:#0053e2}
-}
-/* Interface type only. Keep the slide canvas and kiosk typography independent. */
-:root{
-  --cast-font:"Everyday Sans","Bogle",Figtree,Arial,sans-serif;
-  --cast-heading:#252627;
-  --cast-body:#343536;
-  --cast-secondary:#55585c;
-}
-body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.drawer,.modal,.topbar){
-  font-family:var(--cast-font);font-weight:450;color:var(--cast-body)
-}
-body:not(.kiosk-mode) :is(#studioEditor .controls-container,.room-content,.workspace,.topbar,.modal,.drawer,.controls-container) :is(input:not([type=checkbox]),select,textarea){
-  font-family:var(--cast-font);font-weight:500;color:var(--cast-body)
-}
-body:not(.kiosk-mode) :is(#studioEditor .controls-container,.workspace,.room-content,.modal,.controls-container) :is(.field label,.panel-row label,.control-group label,.remember-label,.toggle-chip,.duration-row){
-  font-weight:650;color:var(--cast-heading)
-}
-body:not(.kiosk-mode) :is(#studioLogin h1,.controls-container summary,.room-content .room-section>summary,.room-content h2,.workspace .card-head h2,.workspace #bgLibrary>summary,.topbar .brand-title,.modal h2,.drawer h2){
-  font-family:var(--cast-font);font-weight:800;color:var(--cast-heading);letter-spacing:-.025em;line-height:1.2
-}
-body:not(.kiosk-mode) :is(#studioEditor summary,.room-content .room-section>summary,.room-content h2,.workspace .card-head h2,.workspace #bgLibrary>summary){
-  font-size:clamp(19px,5.5vw,22px)
-}
-body:not(.kiosk-mode) :is(#studioAccount .identity,#displayAccount h1,.workspace .room-item-title,.room-content .gallery-caption,.drawer .gallery-caption,.workspace h3,.player-foot,.room-content .device){
-  color:var(--cast-heading);font-family:var(--cast-font);font-weight:700
-}
-body:not(.kiosk-mode) :is(#studioAccount small,#displayAccount small,#screenNote,#settingsStatus,#slideshowLastPush,.workspace .room-item-sub,.workspace .helper-text,.room-content .helper-text,.modal .helper-text,.gallery-dates){
-  font-family:var(--cast-font);font-size:14px;font-weight:450;color:var(--cast-secondary);line-height:1.4
-}
-body:not(.kiosk-mode) :is(#studioAccount small,#displayAccount small,.workspace .room-item-sub){font-size:13px;font-weight:500}
-body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.drawer,.modal,.topbar) :is(button,a.btn-link,a.btn-yellow){
-  font-family:var(--cast-font);font-weight:750
-}
-body:not(.kiosk-mode) .cast-nav a{font-family:var(--cast-font);font-weight:500}
-body:not(.kiosk-mode) .cast-nav a[aria-current]{font-weight:800}
-@media(max-width:680px){
-  body:not(.kiosk-mode) .cast-nav a{font-size:14px}
-  body:not(.kiosk-mode) #studioEditor .panel-row label{font-size:15px}
-  body:not(.kiosk-mode) .cast-nav a:not([aria-current]){color:#606268}
-}
-body:not(.kiosk-mode) #galleryDrawer .drawer-head h2{color:white}
-body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child h3{color:var(--cast-heading)}
-body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var(--cast-secondary);font-weight:450}
+  
 </style>
-  <script defer src="updates.js?v=1.2.78" data-version="1.2.78"></script>
-  <link rel="stylesheet" href="operations.css?v=1.2.78">
-  <script src="operations.js?v=1.2.78"></script>
+  <script defer src="updates.js?v=1.2.79" data-version="1.2.79"></script>
+  <link rel="stylesheet" href="shared.css?v=1.2.79">
+  <link rel="stylesheet" href="operations.css?v=1.2.79">
+  <script src="shared.js?v=1.2.79"></script>
+  <script src="operations.js?v=1.2.79"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -769,38 +581,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
     <span role="status">Checking your session…</span>
     <button type="button" hidden>Try again</button>
   </div>
-  <script>
-  window.sessionStart = (() => {
-    const panel = document.getElementById("sessionWait");
-    const message = panel.querySelector("span"), retry = panel.querySelector("button");
-    let pending = true, slow;
-    function problem() {
-      if (!pending) return;
-      panel.hidden = false;
-      message.textContent = navigator.onLine
-        ? "Session check delayed. Check your connection."
-        : "You’re offline. We’ll retry when you reconnect.";
-      retry.hidden = !navigator.onLine;
-    }
-    const delay = setTimeout(() => { if (pending) panel.hidden = false; }, 300);
-    slow = setTimeout(problem, 15000);
-    retry.onclick = () => location.reload();
-    window.addEventListener("offline", problem);
-    window.addEventListener("online", () => { setTimeout(() => { if (pending && navigator.onLine) location.reload(); }, 500); });
-    if (!navigator.onLine) problem();
-    return {
-      problem,
-      finish() {
-        if (!pending || !navigator.onLine) return;
-        pending = false;
-        clearTimeout(delay);
-        clearTimeout(slow);
-        panel.hidden = true;
-        document.documentElement.classList.remove("session-pending");
-      }
-    };
-  })();
-  </script>
+  <script>window.sessionStart = WaltonCast.initSessionStart();</script>
 
   <div id="toast" role="alert"></div>
 
@@ -1160,8 +941,8 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.78";
-    const APP_ID = "opdslide";
+    const APP_VERSION = "1.2.79";
+    const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
     const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -1172,15 +953,7 @@ body:not(.kiosk-mode) .workspace #controlDeck>.tools:first-child small{color:var
       sessionStorage.removeItem("opdslide_master_admin_hash");
     } catch {}
 
-    const FIREBASE_CONFIG = {
-      apiKey: "AIzaSyBe-EAaMUmlruFWCiHQLQ3vND_NPOVwwdc",
-      authDomain: "opdslide.firebaseapp.com",
-      projectId: "opdslide",
-      storageBucket: "opdslide.firebasestorage.app",
-      messagingSenderId: "967593619687",
-      appId: "1:967593619687:web:6f336b6f1112d5d0cd7242",
-      measurementId: "G-QN0GH19BD1"
-    };
+    const FIREBASE_CONFIG = WaltonCast.FIREBASE_CONFIG;
 
     const $ = id => document.getElementById(id);
 
@@ -2288,141 +2061,16 @@ const SHOUTOUT_THEMES = {
         showToast("Slide updated","ok");
       }).catch(e=>showToast(e.message,"err"));
     }
-    const recoveryRoom = () => state.selectedRoom;
-    const revisionsOf = item => Array.isArray(item.history) ? item.history : [];
-    const slideLabel = item => item.caption || item.fileName || "Untitled slide";
-
-    async function cleanSlideFiles(room, removed) {
-      // A renamed room may reference its former path. Never follow it across rooms.
-      const prefix = "artifacts/"+APP_ID+"/public/rooms/"+room+"/";
-      const paths = new Set();
-      let retained = false;
-      for (const item of [removed,removed.replacement,...revisionsOf(removed)].filter(Boolean)) {
-        const path = item.storagePath;
-        if (typeof path !== "string" || !path.startsWith(prefix) ||
-            !/^[^/\\]+$/.test(path.slice(prefix.length)) || /(^|\/)\.{1,2}$/.test(path)) {
-          retained = true;
-          continue;
-        }
-        paths.add(path);
-      }
-      if (!paths.size) return retained;
-      const remaining = await getDocsFromServer(collection(db,...roomPath(room),"photos"));
-      remaining.forEach(snap=>{
-        const slide = snap.data();
-        for (const item of [slide,slide.replacement,...revisionsOf(slide)].filter(Boolean)) {
-          paths.delete(item.storagePath);
-          let url = item.url || "";
-          try { url = decodeURIComponent(url); } catch {}
-          for (const path of paths) if (url.includes(path)) paths.delete(path);
-        }
-      });
-      const results = await Promise.allSettled([...paths].map(path=>deleteObject(storageRef(storage,path))));
-      return retained || results.some(r=>r.status==="rejected" && r.reason?.code!=="storage/object-not-found");
-    }
-
-    async function recoveryAction(room, slide, index, purge, button) {
-      if (room !== recoveryRoom() || button.disabled) return;
-      const name = slideLabel(slide);
-      const message = purge
-        ? "Permanently delete “"+name+"” from room "+room+"? This removes the slide, all its saved versions and unused room image files. This cannot be undone."
-        : "Restore “"+name+"” and its saved schedule in room "+room+"?";
-      if (!confirm(message)) return;
-      button.disabled = true;
-      const ref = doc(db,...roomPath(room),"photos",slide.id);
-      try {
-        const removed = await runTransaction(db,async tx=>{
-          const snap = await tx.get(ref);
-          const data = Cast.effective(snap.data());
-          if (!snap.exists() || room !== recoveryRoom() || (data.trashed||0)!==(slide.trashed||0) ||
-              data.url!==slide.url || data.timestamp!==slide.timestamp || (purge && !data.trashed)) {
-            throw Error("Slide changed. Review the latest list and try again.");
-          }
-          if (purge) {
-            tx.delete(ref);
-            return snap.data();
-          }
-          const patch = {trashed:0,uid:state.uid,timestamp:Date.now(),updatedAt:serverTimestamp()};
-          if (index !== null) {
-            if(data.replacement)throw Error("Cancel the queued replacement before restoring a version.");
-            patch.replacement=null;patch.replacedAt=0;
-            const history = revisionsOf(data);
-            const selected = history[index];
-            const expected = revisionsOf(slide)[index];
-            if (!selected || selected.saved!==expected.saved || selected.url!==expected.url)
-              throw Error("Version history changed. Select the version again.");
-            const {history:ignored,updatedAt,...current} = data;
-            const {history:nested,id,saved,order,...fields} = selected;
-            patch.history = [{...current,trashed:0,saved:Date.now()},...history].slice(0,10);
-            tx.update(ref,{days:[],from:"",to:"",seconds:0,countdown:0,starts:0,ends:0,description:"",caption:"",...fields,...patch});
-          } else tx.update(ref,patch);
-        });
-        if (!purge) return showToast("Slide restored with its saved schedule.","ok");
-        const incomplete = await cleanSlideFiles(room,removed).catch(()=>true);
-        showToast(incomplete ? "Slide deleted. Some image files could not be removed." : "Slide permanently deleted.",incomplete?"warn":"ok");
-      } catch(e) { showToast(e.message || "Could not update slide.","err"); }
-      finally { button.disabled=false; }
-    }
-
-    function drawHistory(items) {
-      const room = recoveryRoom();
-      const history = $("versionList"), bin = $("recovery");
-      const expanded = new Set([...history.querySelectorAll("details[open]")].map(el=>el.dataset.slide));
-      history.replaceChildren();
-      bin.replaceChildren();
-      let saved=0, deleted=0;
-      function row(parent,slide,item,index) {
-        const inBin = index===null;
-        const line = document.createElement("div");
-        line.className="recover-row";
-        const image = document.createElement("img");
-        image.alt="";
-        image.loading="lazy";
-        image.src=item.url;
-        const info=document.createElement("div");
-        const title=document.createElement("strong");
-        title.textContent=slideLabel(item);
-        const time=document.createElement("small");
-        time.textContent=(inBin?"Deleted ":"Saved ")+new Date((inBin?item.trashed:item.saved)||item.timestamp).toLocaleString();
-        info.append(title,time);
-        if(item.description){
-          const desc=document.createElement("small");
-          desc.textContent=item.description;
-          info.append(desc);
-        }
-        const actions=document.createElement("div");
-        actions.className="recover-actions";
-        function action(purge){
-          const button=document.createElement("button");
-          button.type="button";
-          button.textContent=purge?"Permanently Delete":"Restore";
-          if(purge)button.className="btn-danger";
-          button.onclick=()=>recoveryAction(room,slide,index,purge,button);
-          actions.append(button);
-        }
-        action(false);
-        if(inBin)action(true);
-        line.append(image,info,actions);
-        parent.append(line);
-      }
-      for(const slide of items){
-        if(slide.trashed){ deleted++; row(bin,slide,slide,null); }
-        const versions=revisionsOf(slide);
-        if(!versions.length)continue;
-        saved+=versions.length;
-        const group=document.createElement("details"), label=document.createElement("summary");
-        group.dataset.slide=slide.id;
-        group.open=expanded.has(slide.id);
-        label.textContent=slideLabel(slide)+" ("+versions.length+")"+(slide.trashed?" · In Recycle Bin":"");
-        group.append(label);
-        versions.forEach((version,index)=>row(group,slide,version,index));
-        history.append(group);
-      }
-      $("versionCount").textContent=saved;
-      $("recoveryCount").textContent=deleted;
-      if(!saved)history.textContent="No previous versions yet.";
-      if(!deleted)bin.textContent="Recycle Bin is empty.";
-    }
+    const { revisionsOf, slideLabel, cleanSlideFiles, recoveryAction, drawHistory } = WaltonCast.createRecoveryTools({
+      getRoom: () => state.selectedRoom,
+      getUid: () => state.uid,
+      getDb: () => db,
+      getStorage: () => storage,
+      roomPath,
+      fs: { doc, collection, getDocsFromServer, runTransaction, serverTimestamp },
+      st: { storageRef, deleteObject },
+      showToast
+    });
     function subscribeToRoomSlides(roomCode) {
       if (slidesUnsub) {
         slidesUnsub();
