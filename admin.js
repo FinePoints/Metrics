@@ -648,10 +648,9 @@ const SHOUTOUT_THEMES = {
         $("review").checked=!!snap.data()?.review;
         $("review").disabled=false;
       },()=>showToast("Review settings unavailable.","err")));
-      const link=new URL("display.html",location.href);
-      link.searchParams.set("room",code);
-      link.searchParams.set("trusted","1");
-      $("tvLink").textContent=$("tvLink").href=link.href;
+      const link=new URL("tv/",location.href);
+      $("tvLink").href=link.href;
+      $("tvLink").textContent=link.href.replace(/\/$/,"");
       monitors.push(onSnapshot(collection(db,...roomPath(code),"trustedKiosks"),snap=>{
         const list=$("pairedTVs");
         list.replaceChildren();
