@@ -5,8 +5,9 @@ body:not(.kiosk-mode){--wm-blue:var(--royal);--wm-navy:var(--ink);--wm-yellow:va
 body:not(.kiosk-mode) :is(.controls-container,.workspace,.topbar,.modal,.room-content,.drawer,.cast-nav,.metrics-bar,.toolbar,#ncAbout){font-family:var(--cast-font);color:var(--ink)}
 body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.drawer,.modal,.topbar) :is(input,button,select,textarea,a){font-family:var(--cast-font)}
 body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.drawer,.modal,.topbar) :is(button,.btn-link,.btn-yellow){font-weight:750;box-shadow:none;border-radius:9px}
-body:not(.kiosk-mode) :is(.btn-primary,.send-btn){background:var(--royal);color:white}
-body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.modal) :is(.btn-yellow,.export-btn,#masterSubmitBtn,#gateSubmitBtn){background:var(--gold);color:#001844;border:0;border-radius:32px}
+body:not(.kiosk-mode) :is(.btn-primary,.export-btn){background:var(--royal);color:white}
+body:not(.kiosk-mode) :is(.controls-container,.workspace,.room-content,.modal) :is(.btn-yellow,.send-btn,#masterSubmitBtn,#gateSubmitBtn){background:var(--gold);color:#001844;border:0;border-radius:32px}
+body:not(.kiosk-mode) .workspace .export-btn{border-radius:32px}
 body:not(.kiosk-mode) button:enabled:hover{filter:brightness(.96)}
 body:not(.kiosk-mode) :is(.toolbar,.metrics-bar){background:var(--royal);height:74px;flex:none;display:flex;align-items:center;justify-content:start;padding-inline:max(18px,calc((100% - 1160px)/2));box-shadow:none;box-sizing:border-box}
 body:not(.kiosk-mode) .toolbar-logo{height:49px;width:auto;max-width:62vw}
@@ -134,7 +135,7 @@ html.session-pending body #sessionWait:not([hidden]){
 body:not(.kiosk-mode){background-color:#f5f6f8}
 body:not(.kiosk-mode) :is(.toolbar,.metrics-bar){background-color:#0053e2}
 body:not(.kiosk-mode) :is(.room-content,.workspace,.topbar,#studioEditor .controls-container,.controls-container .panel-row label,.room-content .room-section>summary,.room-content .room-section.live-section>summary,.room-content h2,.controls-container summary,.workspace .card-head h2,.workspace #bgLibrary>summary,.topbar .brand-title){color:#252731}
-body:not(.kiosk-mode) :is(#kioskBtn,#uploadOpenBtn,#sendSlideBtn,#exportBtn,#roomKioskLink,#createRoomForm .btn-primary){background-color:#001e60;color:#fff;border-color:#001e60}
+body:not(.kiosk-mode) :is(#kioskBtn,#uploadOpenBtn,#exportBtn,#roomKioskLink,#createRoomForm .btn-primary){background-color:#001e60;color:#fff;border-color:#001e60}
 body:not(.kiosk-mode) :is(#displayAccount #lockAdminBtn,#studioAccount #disconnectSlideshowBtn,#lockMasterBtn){background-color:#003ba3;color:white;border-color:#003ba3}
 body:not(.kiosk-mode) :is(.workspace .room-item.selected,.room-content .cast-preview,.workspace #controlDeck>.tools:first-child){background-color:#eff3ff}
 body:not(.kiosk-mode) :is(.workspace .card,.room-content .room-card,.room-content .room-section,#studioEditor .panel){border-color:#e1e4e9}
