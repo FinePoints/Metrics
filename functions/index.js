@@ -582,34 +582,80 @@ exports.renameRoom = onCall(async request => {
       tx.delete(photo.ref);
     }
     tx.delete(roomMeta(oldCode));
+    audit(tx, "Room renamed", uid, newCode, oldCode + " → " + newCode);
     return { ok: true, roomCode: newCode };
   });
 });
 
 exports.deleteRoom = onCall(async request => {
-  if (!request.auth) throw new HttpsError("unauthenticated", "Sign-in required.");
-  await requireActiveMasterSession(request.auth.uid);
+  const uid = identity(request);
+  await requireActiveMasterSession(uid);
 
-  const roomCode = normalizeRoomCode(request.data && request.data.roomCode);
-  if (!roomCode) throw new HttpsError("invalid-argument", "Room code required.");
+  const roomCode = roomName(request.data?.roomCode);
+  const base = roomPath(roomCode);
+  const [metaSnap, photosSnap, sessionsSnap, kiosksSnap, screensSnap] = await Promise.all([
+    roomMeta(roomCode).get(),
+    db.collection(base + "/photos").get(),
+    db.collection(base + "/adminSessions").get(),
+    db.collection(base + "/trustedKiosks").get(),
+    db.collection(base + "/screens").get()
+  ]);
 
-  const photosSnap = await db.collection(`artifacts/${APP_ID}/public/data/rooms/${roomCode}/photos`).get();
-  const sessionsSnap = await db.collection(`artifacts/${APP_ID}/public/data/rooms/${roomCode}/adminSessions`).get();
+  const accountKey = metaSnap.data()?.accountKey || "";
+  const accountsSnap = accountKey
+    ? await db.collection(accountCollection).where("keys", "array-contains", accountKey).get()
+    : { docs: [] };
 
-  const bucket = admin.storage().bucket();
+  const prefix = `artifacts/${APP_ID}/public/rooms/${roomCode}/`;
+  const paths = new Set();
   for (const d of photosSnap.docs) {
-    const sp = d.data() && d.data().storagePath;
-    if (sp) {
+    const data = d.data() || {};
+    const candidates = [
+      data.storagePath,
+      data.replacement?.storagePath,
+      ...(Array.isArray(data.history) ? data.history.map(h => h?.storagePath) : [])
+    ];
+    for (const sp of candidates) {
+      if (typeof sp === "string" && sp.startsWith(prefix)) paths.add(sp);
+    }
+  }
+
+  if (paths.size) {
+    const bucket = admin.storage().bucket();
+    for (const sp of paths) {
       await bucket.file(sp).delete().catch(() => {});
     }
   }
 
-  const batch = db.batch();
-  photosSnap.docs.forEach(d => batch.delete(d.ref));
-  sessionsSnap.docs.forEach(d => batch.delete(d.ref));
-  for (const kind of ["policy","playback"]) batch.delete(db.doc(roomPath(roomCode)+"/broadcast/"+kind));
-  batch.delete(db.doc(`artifacts/${APP_ID}/public/data/roomMeta/${roomCode}`));
-  await batch.commit();
+  const ops = [];
+  for (const d of photosSnap.docs) ops.push(b => b.delete(d.ref));
+  for (const d of sessionsSnap.docs) ops.push(b => b.delete(d.ref));
+  for (const d of kiosksSnap.docs) ops.push(b => b.delete(d.ref));
+  for (const d of screensSnap.docs) ops.push(b => b.delete(d.ref));
+  for (const kind of ["policy", "playback", "notice", "command"]) {
+    ops.push(b => b.delete(db.doc(base + "/broadcast/" + kind)));
+  }
+  for (const d of accountsSnap.docs) {
+    const data = d.data() || {};
+    const overrides = { ...(data.overrides || {}) };
+    delete overrides[accountKey];
+    ops.push(b => b.update(d.ref, {
+      keys: (data.keys || []).filter(k => k !== accountKey),
+      overrides,
+      revision: randomHex(),
+      updatedAt: timestamp()
+    }));
+  }
+  ops.push(b => b.delete(limitRef("target", roomCode)));
+  ops.push(b => b.delete(limitRef("pair", roomCode)));
+  ops.push(b => b.delete(roomMeta(roomCode)));
+  ops.push(b => audit(b, "Room deleted", uid, roomCode));
+
+  for (let i = 0; i < ops.length; i += 450) {
+    const batch = db.batch();
+    for (const op of ops.slice(i, i + 450)) op(batch);
+    await batch.commit();
+  }
 
   return { ok: true };
 });
@@ -630,7 +676,7 @@ exports.checkRoomStatus = onCall(async request => {
   const session = await db.doc(roomPath(room) + "/adminSessions/" + uid).get();
   const unlocked = active(session) && Boolean((await roomMeta(room).get()).data()?.passwordHash);
   const review = unlocked && !!(await db.doc(roomPath(room)+"/broadcast/policy").get()).data()?.review;
-  return { exists: unlocked, unlocked, review, canGenerate:unlocked && (!session.data().username || session.data().rights.includes("generate")) };
+  return { exists: unlocked, unlocked, review, canGenerate:unlocked && (!session.data().username || (Array.isArray(session.data().rights) && session.data().rights.includes("generate"))) };
 });
 
 // Replace the previously deployed callable so old clients cannot bypass Control Center.
@@ -689,6 +735,10 @@ exports.purgeOfflineDisplays = onSchedule({
 // A TV has its own Firebase identity. Device grants never mint admin sessions.
 const TV_DAY = 86400000;
 const tvDigest = (room, code) => crypto.createHash("sha256").update(room + ":" + code).digest("hex");
+function hexEquals(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length || !/^[0-9a-f]+$/i.test(a) || !/^[0-9a-f]+$/i.test(b)) return false;
+  return crypto.timingSafeEqual(Buffer.from(a, "hex"), Buffer.from(b, "hex"));
+}
 
 exports.manageTrustedKiosk = onCall(async request => {
   const uid = request.auth?.uid;
@@ -721,20 +771,39 @@ exports.manageTrustedKiosk = onCall(async request => {
   }
   if (!["pair","renew"].includes(action)) throw new HttpsError("invalid-argument","Invalid action.");
   const ref = devices.doc(uid);
-  return db.runTransaction(async tx => {
-    const [meta, device] = await Promise.all([tx.get(metaRef),tx.get(ref)]);
+  const invalid = () => new HttpsError("permission-denied","Pairing unavailable. Request a new code from Master Admin.");
+  const result = await db.runTransaction(async tx => {
+    const personalRef = limitRef("user", "pair", uid);
+    const sharedRef = limitRef("pair", roomCode);
+    const [meta, device, personal, shared] = await Promise.all([
+      tx.get(metaRef), tx.get(ref),
+      action === "pair" ? tx.get(personalRef) : Promise.resolve(null),
+      action === "pair" ? tx.get(sharedRef) : Promise.resolve(null)
+    ]);
     const settings = meta.data() || {}, grant = device.data() || {}, now = Date.now();
-    const invalid = () => new HttpsError("permission-denied","Pairing unavailable. Request a new code from Master Admin.");
-    if (!settings.kioskEpoch) throw invalid();
     if (action === "pair") {
-      if (typeof code !== "string" || !/^[0-9A-F]{16}$/.test(code) ||
-          !(settings.pairingUntil > now) || settings.pairingHash !== tvDigest(roomCode,code)) throw invalid();
+      const until = Math.max(personal.data()?.lockedUntil || 0, shared.data()?.lockedUntil || 0);
+      if (until > now) {
+        throw new HttpsError("resource-exhausted", "Too many attempts. Try again in " +
+          Math.ceil((until - now) / 60000) + " minute(s).");
+      }
+      if (!settings.kioskEpoch || typeof code !== "string" || !/^[0-9A-F]{16}$/.test(code) ||
+          !(settings.pairingUntil > now) || !hexEquals(settings.pairingHash, tvDigest(roomCode,code))) {
+        noteFailure(tx, personal, now, MAX_ATTEMPTS);
+        if (meta.exists) noteFailure(tx, shared, now, 32);
+        audit(tx, "TV pairing failed", uid, roomCode);
+        return null;
+      }
       tx.update(metaRef,{pairingHash:admin.firestore.FieldValue.delete(),pairingUntil:admin.firestore.FieldValue.delete()});
+      if (personal.exists) tx.delete(personal.ref);
+      audit(tx, "TV paired", uid, roomCode);
     } else {
-      if (grant.epoch !== settings.kioskEpoch || !(grant.expiresAt > now)) throw invalid();
+      if (!settings.kioskEpoch || grant.epoch !== settings.kioskEpoch || !(grant.expiresAt > now)) throw invalid();
       if (now < grant.renewAt) return {ok:true};
     }
     tx.set(ref,{epoch:settings.kioskEpoch,renewAt:now+TV_DAY,expiresAt:now+7*TV_DAY});
     return {ok:true};
   });
+  if (!result) throw invalid();
+  return result;
 });
