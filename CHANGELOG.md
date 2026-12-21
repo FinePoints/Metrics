@@ -1,6 +1,25 @@
-# NovixOps Slide Metrics, OPD Live Slideshow & Administration
+# WaltonCast (formerly Slide Metrics, OPD Live Slideshow & Administration)
 
-## Complete available changelog
+## Recent Releases
+
+### v1.2.80 (Dec 20, 2026) — Externalized Scripts, Tightened CSP & CI
+- Extracted page scripts into `studio.js`, `display.js`, and `admin.js`, removed all inline `<script>` / `onclick` / `onsubmit` attributes, and dropped `'unsafe-inline'` from `script-src` in the CSP.
+- Updated `updates.js` to read `data-version` (with backwards-compatible fallback for v1.2.79 clients) and updated `sw.js` to precache `display.js` and allow `studio.js`/`display.js` offline.
+- Added GitHub Actions CI (`.github/workflows/test.yml`) running JS/JSON syntax checks and `tests/auth.test.cjs` + `tests/playback.test.cjs`.
+
+### v1.2.79 (Dec 20, 2026) — Shared Assets & Cloud Functions Hardening
+- Extracted shared WaltonCast UI theme CSS into `shared.css` and shared Firebase config, `sessionStart`, and Version History / Recycle Bin tools into `shared.js`.
+- Hardened Cloud Functions (`deleteRoom` full subcollection/Storage cleanup, chunked batches, `accountKey` pruning, and audit log; `manageTrustedKiosk` pairing rate limits and constant-time digest checks; `renameRoom` audit log; `checkRoomStatus` `rights` guard) and added unit tests in `tests/auth.test.cjs`.
+
+### v1.2.78 (Dec 19, 2026) — Pause New Scheduled Replacements
+- Paused new scheduled replacements in Studio via `SCHEDULED_REPLACEMENTS_ENABLED = false` while keeping existing queued replacements cancelable and immediate publishing available.
+
+### v1.2.77 (Dec 19, 2026) — Kiosk Recovery, Security Rules & Studio/Admin Fixes
+- Fixed kiosk watchdog listener churn, unblocked offline kiosk startup, fixed duplicate-URL offline readiness, and tightened Firestore `photos` schema and Storage raster upload rules.
+
+---
+
+## Historical Changelog (Pre-WaltonCast)
 
 **Compiled:** December 13, 2026  
 **Latest recorded versions:** `index.html` 1.3.3 | `display.html` 1.2.15 | `admin.html` version unknown
