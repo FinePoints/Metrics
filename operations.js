@@ -223,6 +223,7 @@ const Cast = (()=>{
           theme: weatherTheme(p.event),
           event: String(p.event),
           severity: String(p.severity || "Severe"),
+          urgency: String(p.urgency || "").trim(),
           area: String(p.areaDesc || "").trim().slice(0, 140),
           sender: String(p.senderName || "National Weather Service").trim(),
           headline: String(p.headline || p.event),
