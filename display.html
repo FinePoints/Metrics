@@ -789,12 +789,12 @@
 #roomAccounts #raRemove{color:#a10d22;background:#fff0f2}
 #raStatus:not(:empty){font-weight:600;margin:10px 0}
 </style>
-  <!-- const APP_VERSION = "1.2.86"; -->
-  <script defer src="updates.js?v=1.2.86" data-version="1.2.86"></script>
-  <link rel="stylesheet" href="shared.css?v=1.2.86">
-  <link rel="stylesheet" href="operations.css?v=1.2.86">
-  <script defer src="shared.js?v=1.2.86"></script>
-  <script defer src="operations.js?v=1.2.86"></script>
+  <!-- const APP_VERSION = "1.2.87"; -->
+  <script defer src="updates.js?v=1.2.87" data-version="1.2.87"></script>
+  <link rel="stylesheet" href="shared.css?v=1.2.87">
+  <link rel="stylesheet" href="operations.css?v=1.2.87">
+  <script defer src="shared.js?v=1.2.87"></script>
+  <script defer src="operations.js?v=1.2.87"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -836,149 +836,200 @@
 
   <div id="roomTools" class="room-panel" hidden>
     <section class="room-content" aria-labelledby="toolsTitle">
-      <header id="displayAccount">
+      <header id="displayAccount" class="disp-room-bar">
         <span id="connPill" class="pill warn" role="status"><span class="pill-dot"></span><span id="connText">Connecting…</span></span>
         <h1 id="toolsTitle"><span id="toolsRoom"></span><small>Room Admin</small></h1>
         <span id="tvLabel" hidden></span>
         <button id="lockAdminBtn" type="button" hidden>Log Out</button>
       </header>
-      <div class="dash-grid">
-        <section class="room-card">
-          <h2 id="previewHeading">Slide preview</h2>
-          <div class="cast-preview"><span id="previewEmpty">No active slides</span><img hidden alt="" id="roomPreview"></div>
-          <div class="player-foot">
-            <span id="previewIndex">0 of 0</span>
-            <div id="transport" aria-label="Remote playback">
-              <button type="button" data-action="previous" title="Previous slide" aria-label="Previous slide">❚◀</button>
-              <button type="button" data-action="pause" title="Pause" aria-label="Pause">❚❚</button>
-              <button type="button" data-action="play" title="Resume" aria-label="Resume">▶</button>
-              <button type="button" data-action="next" title="Next slide" aria-label="Next slide">▶❚</button>
+
+      <div class="disp-tabs" role="tablist" aria-label="Display sections">
+        <button type="button" class="disp-tab" role="tab" id="dispTabLive" data-disp-tab="live" aria-selected="true">Live &amp; Slides</button>
+        <button type="button" class="disp-tab" role="tab" id="dispTabSettings" data-disp-tab="settings" aria-selected="false">Settings &amp; Alerts</button>
+        <button type="button" class="disp-tab" role="tab" id="dispTabHistory" data-disp-tab="history" aria-selected="false">History &amp; Bin</button>
+        <button type="button" class="disp-tab" role="tab" id="dispTabAccounts" data-disp-tab="accounts" aria-selected="false" hidden>Room Accounts</button>
+      </div>
+
+      <!-- TAB 1: LIVE & SLIDES -->
+      <div class="disp-pane" data-disp-pane="live" role="tabpanel" aria-labelledby="dispTabLive">
+        <div class="dash-grid">
+          <section class="room-card">
+            <h2 id="previewHeading">Slide preview</h2>
+            <div class="cast-preview"><span id="previewEmpty">No active slides</span><img hidden alt="" id="roomPreview"></div>
+            <div class="player-foot">
+              <span id="previewIndex">0 of 0</span>
+              <div id="transport" aria-label="Remote playback">
+                <button type="button" data-action="previous" title="Previous slide" aria-label="Previous slide">❚◀</button>
+                <button type="button" data-action="pause" title="Pause" aria-label="Pause">❚❚</button>
+                <button type="button" data-action="play" title="Resume" aria-label="Resume">▶</button>
+                <button type="button" data-action="next" title="Next slide" aria-label="Next slide">▶❚</button>
+              </div>
+              <span id="previewTime">30 sec</span>
             </div>
-            <span id="previewTime">30 sec</span>
+            <p id="screenNote"></p>
+            <button id="kioskBtn" type="button" class="btn-yellow">Launch kiosk</button>
+          </section>
+
+          <div class="dash-side">
+            <section class="room-section live-section disp-card">
+              <div class="disp-card-head">
+                <h3>Live Displays</h3>
+                <button type="button" id="castNotify" title="While this dashboard is open">Enable browser alerts</button>
+              </div>
+              <div class="panel-body">
+                <div class="review-flag" id="reviewNotice" hidden>New and edited slides require Master Admin approval.</div>
+                <div id="castAlerts" role="status" hidden></div>
+                <div id="snapshotStatus" role="status"></div><img id="castSnapshot" hidden alt="Requested kiosk preview">
+                <div id="devices" class="helper-text"></div>
+                <div class="tools" id="remote">
+                  <select id="target" aria-label="Target display"><option value="*">All TVs in this room</option></select>
+                  <button data-action="reload">Reload</button>
+                </div>
+                <small class="helper-text">Offline and 24-hour expiration alerts while this room is open.</small>
+              </div>
+            </section>
           </div>
-          <p id="screenNote"></p>
-          <button id="kioskBtn" type="button" class="btn-yellow">Launch kiosk</button>
+        </div>
+
+        <section class="room-card inline-gallery">
+          <div class="gallery-title"><h2>Slide Gallery</h2>
+            <div class="row-actions"><button id="galleryBtn" type="button">Expand (<span id="galleryCount">0</span>)</button>
+            <button id="uploadOpenBtn" type="button" class="btn-primary" hidden>+ Upload</button></div>
+          </div>
+          <div id="inlineList"></div>
         </section>
-        <div class="dash-side">
-      <details class="room-section live-section" open>
-        <summary>Live Displays</summary>
-        <div class="panel-body">
-          <div class="review-flag" id="reviewNotice" hidden>New and edited slides require Master Admin approval.</div>
-          <div id="castAlerts" role="status" hidden></div>
-          <button type="button" id="castNotify" title="While this dashboard is open">Enable browser alerts</button>
-          <small>Offline and 24-hour expiration alerts while this room is open.</small>
-          <div id="snapshotStatus" role="status"></div><img id="castSnapshot" hidden alt="Requested kiosk preview">
-          <div id="devices" class="helper-text"></div>
-          <div class="tools" id="remote">
-            <select id="target" aria-label="Target display"><option value="*">All TVs in this room</option></select>
-            <button data-action="reload">Reload</button>
+      </div>
+
+      <!-- TAB 2: KIOSK SETTINGS & ALERTS -->
+      <div class="disp-pane" data-disp-pane="settings" role="tabpanel" aria-labelledby="dispTabSettings" hidden>
+        <div class="disp-grid-2">
+          <section class="room-section disp-card">
+            <div class="disp-card-head">
+              <h3>Kiosk Settings</h3>
+            </div>
+            <div class="panel-body">
+              <footer class="controlbar">
+                <div class="ctrl-group" hidden>
+                  <button id="prevBtn" type="button">◀ Prev</button>
+                  <button id="playPauseBtn" type="button" class="btn-primary">Pause</button>
+                  <button id="nextBtn" type="button">Next ▶</button>
+                  <span id="slideCounter" class="slide-counter">0 / 0</span>
+                </div>
+
+                <div class="ctrl-group">
+                  <label class="duration-row">Slide duration<select id="durationSelect" class="ctrl-select" aria-label="Slide duration">
+                    <option value="5000">5 sec</option>
+                    <option value="8000">8 sec</option>
+                    <option value="12000">12 sec</option>
+                    <option value="20000">20 sec</option>
+                    <option value="30000" selected>30 sec</option>
+                  </select></label>
+
+                  <label class="toggle-chip">
+                    <input type="checkbox" id="autoJumpToggle" checked>
+                    Auto-Jump
+                  </label>
+
+                  <label class="toggle-chip">
+                    <input type="checkbox" id="captionToggle">
+                    Captions
+                  </label>
+                </div>
+              </footer>
+              <div class="cast-panel">
+                <div class="cast-grid"><label>Transition<select id="transition"><option value="cut">Cut</option><option value="fade">Fade</option><option value="slide">Slide</option></select></label>
+                <label>Sleep<input id="sleepAt" type="time"></label><label>Wake<input id="wakeAt" type="time"></label>
+                <label>Store ZIP (NWS Weather)<input id="weatherZip" type="text" inputmode="numeric" maxlength="5" placeholder="e.g. 72716"></label></div>
+                <small id="weatherLocNote">Quiet hours pause slides in TV local time. Enter a 5-digit U.S. ZIP for NWS advisory banners and automatic full-screen Severe/Tornado warnings (leave blank to disable).</small>
+                <div class="tools"><button type="button" id="savePlayback" class="btn-primary">Apply to room</button><button type="button" id="testTornadoTone">Test tornado tone</button></div>
+              </div>
+              <small id="settingsStatus" role="status">Saved automatically for this room on this device.</small>
+            </div>
+          </section>
+
+          <section class="room-section disp-card">
+            <div class="disp-card-head">
+              <h3>Emergency Announcement</h3>
+            </div>
+            <div class="panel-body">
+              <p id="noticeState" class="helper-text" aria-live="polite" style="margin:0 0 8px;"></p>
+              <div class="tools" style="margin:0 0 8px;">
+                <input type="text" id="noticeText" maxlength="240" placeholder="Message for every screen in this room" aria-label="Announcement">
+                <select id="minutes" aria-label="Announcement duration"><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select>
+              </div>
+              <div class="tools" style="margin:0 0 8px;">
+                <button id="announce" class="btn-danger">Broadcast</button><button id="clearNotice">End now</button>
+              </div>
+              <small class="helper-text">Online displays only. Use established safety channels for urgent alerts.</small>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- TAB 3: HISTORY & RECYCLE BIN -->
+      <div class="disp-pane" data-disp-pane="history" role="tabpanel" aria-labelledby="dispTabHistory" hidden>
+        <section class="room-section disp-card">
+          <div class="disp-card-head">
+            <h3>Version History (<span id="versionCount">0</span>)</h3>
           </div>
-        </div>
-      </details>
-      <details class="room-section" open>
-        <summary>Kiosk Settings</summary>
-        <div class="panel-body">
-    <footer class="controlbar">
-      <div class="ctrl-group" hidden>
-        <button id="prevBtn" type="button">◀ Prev</button>
-        <button id="playPauseBtn" type="button" class="btn-primary">Pause</button>
-        <button id="nextBtn" type="button">Next ▶</button>
-        <span id="slideCounter" class="slide-counter">0 / 0</span>
-      </div>
-
-      <div class="ctrl-group">
-        <label class="duration-row">Slide duration<select id="durationSelect" class="ctrl-select" aria-label="Slide duration">
-          <option value="5000">5 sec</option>
-          <option value="8000">8 sec</option>
-          <option value="12000">12 sec</option>
-          <option value="20000">20 sec</option>
-          <option value="30000" selected>30 sec</option>
-        </select></label>
-
-        <label class="toggle-chip">
-          <input type="checkbox" id="autoJumpToggle" checked>
-          Auto-Jump
-        </label>
-
-        <label class="toggle-chip">
-          <input type="checkbox" id="captionToggle">
-          Captions
-        </label>
-
-      </div>
-    </footer>
-        <div class="cast-panel">
-          <div class="cast-grid"><label>Transition<select id="transition"><option value="cut">Cut</option><option value="fade">Fade</option><option value="slide">Slide</option></select></label>
-          <label>Sleep<input id="sleepAt" type="time"></label><label>Wake<input id="wakeAt" type="time"></label>
-          <label>Store ZIP (NWS Weather)<input id="weatherZip" type="text" inputmode="numeric" maxlength="5" placeholder="e.g. 72716"></label></div>
-          <small id="weatherLocNote">Quiet hours pause slides in TV local time. Enter a 5-digit U.S. ZIP for NWS advisory banners and automatic full-screen Severe/Tornado warnings (leave blank to disable).</small>
-          <div class="tools"><button type="button" id="savePlayback">Apply to room</button><button type="button" id="testTornadoTone">Test tornado tone</button></div>
-        </div>
-        <small id="settingsStatus" role="status">Saved automatically for this room on this device.</small>
-        </div>
-      </details>
-        </div>
-      </div>
-      <section class="room-card inline-gallery">
-        <div class="gallery-title"><h2>Slide Gallery</h2>
-          <div class="row-actions"><button id="galleryBtn" type="button">Expand (<span id="galleryCount">0</span>)</button>
-          <button id="uploadOpenBtn" type="button" class="btn-primary" hidden>+ Upload</button></div>
-        </div>
-        <div id="inlineList"></div>
-      </section>
-      <details class="room-section" id="roomAccounts" hidden>
-        <summary>Room Accounts</summary>
-        <div class="panel-body cast-panel">
-          <p id="raScope"></p>
-          <div role="status" id="raStatus"></div>
-          <div id="raDirectory">
-            <div class="cast-row">
-              <button type="button" class="btn-primary" id="raAdd">Create account</button>
-              <button type="button" id="raReload">Refresh</button>
-            </div>
-            <input type="search" id="raSearch" placeholder="Find a username" aria-label="Find a username">
-            <div class="cast-log" id="raList"></div>
+          <div class="panel-body" id="versionList"></div>
+        </section>
+        <section class="room-section disp-card">
+          <div class="disp-card-head">
+            <h3>Recycle Bin (<span id="recoveryCount">0</span>)</h3>
           </div>
-          <form id="raForm" hidden autocomplete="off">
-            <div class="cast-grid">
-              <label>Username<input id="raName" required minlength="3" maxlength="40" autocapitalize="none" spellcheck="false"></label>
-              <label>Role<select id="raRole"><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="custom">Custom</option></select></label>
+          <div class="panel-body" id="recovery"></div>
+        </section>
+      </div>
+
+      <!-- TAB 4: ROOM ACCOUNTS -->
+      <div class="disp-pane" data-disp-pane="accounts" role="tabpanel" aria-labelledby="dispTabAccounts" hidden>
+        <details class="room-section disp-flat" id="roomAccounts" hidden>
+          <summary>Room Accounts</summary>
+          <div class="disp-card-head">
+            <h3>Room Accounts</h3>
+          </div>
+          <div class="panel-body cast-panel">
+            <p id="raScope"></p>
+            <div role="status" id="raStatus"></div>
+            <div id="raDirectory">
+              <div class="cast-row">
+                <button type="button" class="btn-primary" id="raAdd">Create account</button>
+                <button type="button" id="raReload">Refresh</button>
+              </div>
+              <input type="search" id="raSearch" placeholder="Find a username" aria-label="Find a username">
+              <div class="cast-log" id="raList"></div>
             </div>
-            <p id="raHint"></p>
-            <div id="raRights" class="cast-checks" hidden>
-              <label><input type="checkbox" value="generate">Generate slides</label>
-              <label><input type="checkbox" value="edit">Edit slides</label>
-              <label><input type="checkbox" value="delete">Delete slides</label>
-              <label><input type="checkbox" value="approve">Approve slides</label>
-              <label><input type="checkbox" value="displays">Manage displays</label>
-            </div>
-            <div class="cast-grid"><label>Access ends in local time<input type="datetime-local" id="raUntil" step="1"></label></div>
-            <label><input type="checkbox" id="raDisable"> Disable access in this room</label>
-            <p id="raNote"></p>
-            <div id="raPasswords" class="cast-grid">
-              <label>Temporary password<input type="password" id="raPass" autocomplete="new-password" minlength="6"></label>
-              <label>Confirm password<input type="password" id="raRepeat" autocomplete="new-password" minlength="6"></label>
-            </div>
-            <div class="cast-row">
-              <button class="btn-primary" id="raSave">Save changes</button>
-              <button type="button" id="raCancel">Cancel</button>
-              <button type="button" id="raLogout">Sign out here</button>
-              <button type="button" id="raRemove" class="btn-danger">Remove access</button>
-            </div>
-          </form>
-        </div>
-      </details>
-          <details class="room-section"><summary>Announcement</summary><div class="panel-body">
-            <p id="noticeState" aria-live="polite"></p>
-            <div class="tools">
-              <input type="text" id="noticeText" maxlength="240" placeholder="Message for every screen in this room" aria-label="Announcement">
-              <select id="minutes" aria-label="Announcement duration"><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select>
-              <button id="announce" class="btn-danger">Broadcast</button><button id="clearNotice">End now</button>
-            </div>
-            <small>Online displays only. Use established safety channels for urgent alerts.</small>
-          </div></details>
-          <details class="room-section"><summary><span>Version History (<span id="versionCount">0</span>)</span></summary><div class="panel-body" id="versionList"></div></details>
-          <details class="room-section"><summary><span>Recycle Bin (<span id="recoveryCount">0</span>)</span></summary><div class="panel-body" id="recovery"></div></details>
+            <form id="raForm" hidden autocomplete="off">
+              <div class="cast-grid">
+                <label>Username<input id="raName" required minlength="3" maxlength="40" autocapitalize="none" spellcheck="false"></label>
+                <label>Role<select id="raRole"><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="custom">Custom</option></select></label>
+              </div>
+              <p id="raHint"></p>
+              <div id="raRights" class="cast-checks" hidden>
+                <label><input type="checkbox" value="generate">Generate slides</label>
+                <label><input type="checkbox" value="edit">Edit slides</label>
+                <label><input type="checkbox" value="delete">Delete slides</label>
+                <label><input type="checkbox" value="approve">Approve slides</label>
+                <label><input type="checkbox" value="displays">Manage displays</label>
+              </div>
+              <div class="cast-grid"><label>Access ends in local time<input type="datetime-local" id="raUntil" step="1"></label></div>
+              <label><input type="checkbox" id="raDisable"> Disable access in this room</label>
+              <p id="raNote"></p>
+              <div id="raPasswords" class="cast-grid">
+                <label>Temporary password<input type="password" id="raPass" autocomplete="new-password" minlength="6"></label>
+                <label>Confirm password<input type="password" id="raRepeat" autocomplete="new-password" minlength="6"></label>
+              </div>
+              <div class="cast-row">
+                <button class="btn-primary" id="raSave">Save changes</button>
+                <button type="button" id="raCancel">Cancel</button>
+                <button type="button" id="raLogout">Sign out here</button>
+                <button type="button" id="raRemove" class="btn-danger">Remove access</button>
+              </div>
+            </form>
+          </div>
+        </details>
+      </div>
     </section>
   </div>
   </div>
@@ -1105,6 +1156,6 @@
     </div>
   </aside>
   <aside id="alertScreen" hidden role="alert"><strong>IMPORTANT ANNOUNCEMENT</strong><div id="alertBody"></div><button id="alertStop" hidden>End announcement</button></aside>
-  <script type="module" src="display.js?v=1.2.86"></script>
+  <script type="module" src="display.js?v=1.2.87"></script>
 </body>
 </html>
