@@ -1495,10 +1495,15 @@ async function signIntoRoom(room,password,remember){
       weatherTakeover=Boolean(state.kiosk && !alertActive && wAlert?.level==="takeover");
       $("weatherScreen").hidden=!weatherTakeover;
       if(weatherTakeover){
+        $("weatherScreen").dataset.theme=wAlert.theme||"extreme";
+        $("weatherSender").textContent=(wAlert.sender||"National Weather Service")+" · weather.gov";
+        $("weatherExpires").textContent=wAlert.expires?"Until "+new Date(wAlert.expires).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"Active Warning";
+        $("weatherLoc").textContent=prefs68.weatherLabel||prefs68.weatherZip||"";
+        $("weatherSeverity").textContent=wAlert.severity||"Severe";
+        $("weatherArea").textContent=wAlert.area||prefs68.weatherLabel||"";
         $("weatherEvent").textContent=wAlert.event;
         $("weatherHeadline").textContent=wAlert.headline;
-        const exp=wAlert.expires?"Until "+new Date(wAlert.expires).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"";
-        $("weatherDetail").textContent=[exp,wAlert.instruction,"Follow store safety protocols."].filter(Boolean).join(" · ");
+        $("weatherDetail").textContent=wAlert.instruction||"Move indoors immediately and follow store severe weather protocols.";
         stopPlaybackTimers();
       }
       const wasSleeping=sleeping;

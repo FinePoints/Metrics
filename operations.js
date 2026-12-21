@@ -195,6 +195,15 @@ const Cast = (()=>{
     return "\u2601\ufe0f";
   }
 
+  function weatherTheme(event = "") {
+    const e = String(event).toLowerCase();
+    if (/tornado/.test(e)) return "tornado";
+    if (/severe thunderstorm/.test(e)) return "tstorm";
+    if (/flash flood|flood/.test(e)) return "flood";
+    if (/blizzard|ice storm|winter/.test(e)) return "winter";
+    return "extreme";
+  }
+
   function pickWeatherAlert(features = [], now = Date.now()) {
     const rank = { Extreme: 4, Severe: 3, Moderate: 2, Minor: 1 };
     let best = null;
@@ -211,7 +220,11 @@ const Cast = (()=>{
         best = {
           score,
           level: takeover ? "takeover" : "banner",
+          theme: weatherTheme(p.event),
           event: String(p.event),
+          severity: String(p.severity || "Severe"),
+          area: String(p.areaDesc || "").trim().slice(0, 140),
+          sender: String(p.senderName || "National Weather Service").trim(),
           headline: String(p.headline || p.event),
           instruction: String(p.instruction || "").trim().slice(0, 320),
           expires
