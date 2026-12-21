@@ -176,6 +176,13 @@
       will-change: transform, opacity;
       transition: opacity 0.35s ease;
     }
+    /* Keep the usual slide size while the stage clips the bottom below the banner. */
+    #weatherBanner:not([hidden]) + .stage .slide-img {
+      bottom: auto;
+      height: 100vh;
+      height: 100dvh;
+      max-height: none;
+    }
     .slide-img.slide-outgoing { z-index: 1; pointer-events: none; }
     .slide-img.slide-shadow { box-shadow: -18px 0 44px rgba(0, 0, 0, 0.58), 18px 0 44px rgba(0, 0, 0, 0.58); }
     .slide-img.fading { opacity: 0; }
@@ -789,12 +796,12 @@
 #roomAccounts #raRemove{color:#a10d22;background:#fff0f2}
 #raStatus:not(:empty){font-weight:600;margin:10px 0}
 </style>
-  <!-- const APP_VERSION = "1.2.95"; -->
-  <script defer src="updates.js?v=1.2.95" data-version="1.2.95"></script>
-  <link rel="stylesheet" href="shared.css?v=1.2.95">
-  <link rel="stylesheet" href="operations.css?v=1.2.95">
-  <script defer src="shared.js?v=1.2.95"></script>
-  <script defer src="operations.js?v=1.2.95"></script>
+  <!-- const APP_VERSION = "1.2.96"; -->
+  <script defer src="updates.js?v=1.2.96" data-version="1.2.96"></script>
+  <link rel="stylesheet" href="shared.css?v=1.2.96">
+  <link rel="stylesheet" href="operations.css?v=1.2.96">
+  <script defer src="shared.js?v=1.2.96"></script>
+  <script defer src="operations.js?v=1.2.96"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -811,6 +818,7 @@
   <div class="app-shell">
     <header class="metrics-bar"><a href="index.html" aria-label="Back to WaltonCast Studio"><img class="toolbar-logo" src="waltoncast.svg" alt="WaltonCast"><span class="nc-section">Display</span></a></header>
 <nav class="cast-nav" aria-label="WaltonCast"><a href="index.html" ><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h18v11H3zM3 9l-1-4 18-3 1 4L3 9m4-5 3 4m3-5 3 4"/></svg>Studio</a><a href="display.html" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/></svg>Display</a><a href="admin.html" ><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6h4m4 0h12M2 12h12m4 0h4M2 18h6m4 0h10"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg><span class="long-admin">Control Center</span><span class="mobile-admin">Admin</span></a></nav>
+    <div id="weatherBanner" hidden role="status"></div>
     <!-- Main Stage -->
     <main class="stage" id="stage">
       <img id="slideImg" class="slide-img" alt="Slideshow display" hidden>
@@ -941,7 +949,7 @@
                 <div class="cast-grid"><label>Transition<select id="transition"><option value="cut">Cut</option><option value="fade">Fade</option><option value="slide">Slide</option></select></label>
                 <label>Sleep<input id="sleepAt" type="time"></label><label>Wake<input id="wakeAt" type="time"></label>
                 <label>Store ZIP (NWS Weather)<input id="weatherZip" type="text" inputmode="numeric" maxlength="5" placeholder="e.g. 72716"></label></div>
-                <small id="weatherLocNote">Quiet hours pause slides in TV local time. Enter a 5-digit U.S. ZIP for NWS advisory banners and automatic full-screen Severe/Tornado warnings (leave blank to disable).</small>
+                <small id="weatherLocNote">Quiet hours pause slides in TV local time. Enter a 5-digit U.S. ZIP for NWS alert banners and full-screen Tornado and Severe Thunderstorm warnings (leave blank to disable).</small>
                 <div class="tools"><button type="button" id="savePlayback" class="btn-primary">Apply to room</button><button type="button" id="testTornadoTone">Test tornado tone</button></div>
               </div>
               <small id="settingsStatus" role="status">Saved automatically for this room on this device.</small>
@@ -1167,7 +1175,6 @@
   </div>
 
   <div id="castSleep" hidden></div><div id="castCountdown" hidden></div>
-  <div id="weatherBanner" hidden role="status"></div>
   <aside id="weatherScreen" hidden role="alert" data-theme="extreme">
     <div class="nws-stripe" aria-hidden="true"></div>
     <div class="nws-head">
@@ -1204,6 +1211,6 @@
     </div>
   </aside>
   <aside id="alertScreen" hidden role="alert"><strong>IMPORTANT ANNOUNCEMENT</strong><div id="alertBody"></div><button id="alertStop" hidden>End announcement</button></aside>
-  <script type="module" src="display.js?v=1.2.95"></script>
+  <script type="module" src="display.js?v=1.2.96"></script>
 </body>
 </html>

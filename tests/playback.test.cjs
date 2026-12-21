@@ -61,7 +61,7 @@ test("cancel and approve require the same queued image",async()=>{
   assert.equal(slide.url,"old");
 });
 
-test("NWS weather alert classification prioritizes Severe/Tornado takeovers and ignores expired/canceled alerts",()=>{
+test("NWS weather alert classification prioritizes Severe Thunderstorm and Tornado takeovers and ignores expired/canceled alerts",()=>{
   const now=Date.UTC(2026,6,15,20,0);
   const future=new Date(now+3600000).toISOString();
   const past=new Date(now-60000).toISOString();
@@ -81,4 +81,23 @@ test("NWS weather alert classification prioritizes Severe/Tornado takeovers and 
   assert.equal(Cast.pickWeatherAlert([alerts[0],alerts[1]],now),null);
   assert.equal(Cast.weatherIcon("Chance Showers And Thunderstorms"),"\u26c8\ufe0f");
   assert.equal(Cast.weatherIcon("Mostly Sunny"),"\u26c5");
+});
+
+test("only Tornado and Severe Thunderstorm warnings take over the kiosk",()=>{
+  const now=Date.UTC(2026,6,15,20,0);
+  const expires=new Date(now+3600000).toISOString();
+  const warning=(event,severity)=>({properties:{event,severity,status:"Actual",expires}});
+  const bannerEvents=[
+    "Flash Flood Warning","Extreme Wind Warning","Blizzard Warning","Ice Storm Warning",
+    "Hurricane Warning","Tropical Storm Warning","Dust Storm Warning","Tornado Watch",
+    "Severe Thunderstorm Watch","Snow Squall Warning"
+  ];
+  for(const event of bannerEvents){
+    assert.equal(Cast.pickWeatherAlert([warning(event,"Extreme")],now).level,"banner",event);
+  }
+  for(const event of ["Tornado Warning","Severe Thunderstorm Warning"]){
+    const selected=Cast.pickWeatherAlert([warning("Hurricane Warning","Extreme"),warning(event,"Severe")],now);
+    assert.equal(selected.level,"takeover");
+    assert.equal(selected.event,event);
+  }
 });

@@ -181,7 +181,7 @@ const Cast = (()=>{
     }
   }
   const weatherGridCache = new Map();
-  const TAKEOVER_EVENTS = /\b(tornado|severe thunderstorm|flash flood|extreme wind|blizzard|ice storm|hurricane|tropical storm|dust storm)\s+warning\b/i;
+  const TAKEOVER_EVENTS = /^(?:Tornado|Severe Thunderstorm) Warning$/i;
 
   function weatherIcon(short = "") {
     const s = String(short).toLowerCase();
@@ -214,7 +214,7 @@ const Cast = (()=>{
       if (p.messageType === "Cancel") continue;
       const expires = p.expires ? Date.parse(p.expires) : 0;
       if (expires && expires <= now) continue;
-      const takeover = TAKEOVER_EVENTS.test(p.event) || p.severity === "Extreme";
+      const takeover = TAKEOVER_EVENTS.test(p.event);
       const score = (takeover ? 10 : 0) + (rank[p.severity] || 0);
       if (!best || score > best.score) {
         best = {
