@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.89";
+    const APP_VERSION = "1.2.90";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -478,7 +478,7 @@ const SHOUTOUT_THEMES = {
         await httpsCallable(functions, "resetRoomPassword")({ roomCode, currentPassword, newPassword });
         if (roomCode === state.selectedRoom) {
           clearResetFields();
-          $("pairOutput").textContent = "";
+          $("tvLink").textContent = "";
         }
         showToast(`Password reset for ${roomCode}. Pair its TVs again.`, "ok");
       } catch (err) {
@@ -597,9 +597,6 @@ const SHOUTOUT_THEMES = {
       monitors.splice(0).forEach(fn=>fn());
       clearInterval(screenTimer);
       screens=[];
-      $("pairOutput").textContent="";
-      $("pairBox").hidden=true;
-      $("pairQr").replaceChildren();
       $("tvLink").textContent="";
       $("pairedTVs").replaceChildren();
       $("devices").replaceChildren();
@@ -607,31 +604,6 @@ const SHOUTOUT_THEMES = {
       $("noticeText").value="";
       $("target").replaceChildren(new Option("All displays","*"));
     }
-    let codeTimer, currentPairUrl="";
-    $("copyPairLink").onclick=async()=>{
-      if(!currentPairUrl)return;
-      try{await navigator.clipboard.writeText(currentPairUrl);showToast("Auto-pair link copied.","ok");}
-      catch{showToast("Copy failed. Share the QR code or 6-character code instead.","err");}
-    };
-    $("issueTV").onclick=async()=>{
-      const roomCode=state.selectedRoom;
-      $("issueTV").disabled=true;
-      try {
-        const {data}=await httpsCallable(functions,"manageTrustedKiosk")({action:"issue",roomCode});
-        if(state.selectedRoom!==roomCode || !$("tvLink").textContent)return;
-        clearTimeout(codeTimer);
-        $("pairOutput").textContent=WaltonCast.formatPairCode(data.code);
-        const pairLink=new URL("display.html",location.href);
-        pairLink.searchParams.set("room",roomCode);
-        pairLink.searchParams.set("trusted","1");
-        pairLink.searchParams.set("pair",data.code);
-        currentPairUrl=pairLink.href;
-        try{$("pairQr").innerHTML=WaltonCast.qrSvg(currentPairUrl);}catch{$("pairQr").replaceChildren();}
-        $("pairBox").hidden=false;
-        codeTimer=setTimeout(()=>{$("pairOutput").textContent="";$("pairBox").hidden=true;currentPairUrl="";},600000);
-      }catch(e){showToast(e.message,"err")}
-      finally{$("issueTV").disabled=false}
-    };
     $("review").onchange=async()=>{
       const room=state.selectedRoom,review=$("review").checked;
       try{await setDoc(doc(db,...roomPath(room),"broadcast","policy"),{review})}
@@ -649,7 +621,7 @@ const SHOUTOUT_THEMES = {
         for(const tv of visible){
           const age=Math.max(0,Math.floor((now-tv.seen.toMillis())/1000));
           const online=age<100;
-          const name="TV "+tv.id.slice(-6);
+          const name=(tv.label||"").trim()||("TV "+tv.id.slice(-6));
           const line=document.createElement("div");
           line.className="device";
           const status=document.createElement("strong");
@@ -684,9 +656,17 @@ const SHOUTOUT_THEMES = {
         const list=$("pairedTVs");
         list.replaceChildren();
         for(const tv of snap.docs){
-          const line=document.createElement("div"),btn=document.createElement("button");
-          const label="TV "+tv.id.slice(-6);
+          const line=document.createElement("div"),renameBtn=document.createElement("button"),btn=document.createElement("button");
+          const curLabel=(tv.data().label||"").trim();
+          const label=curLabel||("TV "+tv.id.slice(-6));
           line.className="tools";
+          renameBtn.type="button";renameBtn.textContent="Rename";
+          renameBtn.onclick=async()=>{
+            const next=prompt("Enter a name for this TV:",curLabel);
+            if(next===null)return;
+            try{await httpsCallable(functions,"manageTrustedKiosk")({action:"rename",roomCode:code,deviceId:tv.id,label:next.trim()});showToast("TV renamed.","ok");}
+            catch(e){showToast(e.message,"err")}
+          };
           btn.type="button";btn.className="btn-danger";btn.textContent="Revoke";
           btn.onclick=async()=>{
             if(!confirm("Revoke "+label+" in "+code+"? This TV will need a new code."))return;
@@ -694,7 +674,7 @@ const SHOUTOUT_THEMES = {
             catch(e){showToast(e.message,"err")}
           };
           const end=tv.data().expiresAt;
-          line.append(label+" · "+(end>Date.now()?"Valid until "+new Date(end).toLocaleString():"Expired"),btn);
+          line.append(label+" · "+(end>Date.now()?"Valid until "+new Date(end).toLocaleString():"Expired"),renameBtn,btn);
           list.append(line);
         }
         if(!snap.docs.length)list.textContent="No paired TVs.";

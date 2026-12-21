@@ -364,6 +364,11 @@ test("TV pairing is rate-limited, supports 6-char Room Admin codes, and checkRoo
   assert.match(fresh.code,/^[A-HJ-NP-Z2-9]{6}$/);
   await pair("tv1",fresh.code.slice(0,3)+"-"+fresh.code.slice(3));
   assert(get("rooms/AA/trustedKiosks/tv1"));
+  await call("manageTrustedKiosk","room-admin",{action:"rename",roomCode:"AA",deviceId:"tv1",label:"Dispense Wall"});
+  assert.equal(get("rooms/AA/trustedKiosks/tv1").label,"Dispense Wall");
+  await call("manageTrustedKiosk","room-admin",{action:"approve",roomCode:"AA",deviceId:"tv2",label:"Backroom TV"});
+  assert.equal(get("rooms/AA/trustedKiosks/tv2").label,"Backroom TV");
+  assert.equal(get("trustedAssignments/tv2").roomCode,"AA");
   await call("manageTrustedKiosk","room-admin",{action:"revoke",roomCode:"AA",deviceId:"tv1"});
   assert(!get("rooms/AA/trustedKiosks/tv1"));
   const status=await call("checkRoomStatus","no-rights",{roomCode:"AA"});

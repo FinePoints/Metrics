@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.89";
+    const APP_VERSION = "1.2.90";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -428,7 +428,7 @@ async function signIntoRoom(room,password,remember){
       $("toolsRoom").nextElementSibling.textContent=signedAccount?.username?
         signedAccount.username+" · "+({viewer:"Viewer",admin:"Room Admin",editor:"Editor",custom:"Custom"}[signedAccount.role]):"Room Admin";
       for(const id of ["transport","kioskBtn","remote"])$(id).hidden=!controls;
-      for(const id of ["announce","durationSelect","issueTV"])$(id).closest(".room-section").hidden=!controls;
+      for(const id of ["announce","durationSelect","dispTrustedSection"])$(id).closest(".room-section").hidden=!controls;
       if($("dispTabSettings"))$("dispTabSettings").hidden=!controls;
       if($("dispTabAccounts"))$("dispTabAccounts").hidden=accountPanel.hidden;
       if((activeDisplayTab==="settings"&&!controls)||(activeDisplayTab==="accounts"&&accountPanel.hidden))setDisplayTab("live");
@@ -1520,7 +1520,7 @@ async function signIntoRoom(room,password,remember){
       const path=["artifacts",APP_ID,"public","data","rooms",ROOM_CODE];
       screenId=state.uid;
       $("tvLabel").hidden=false;
-      $("tvLabel").textContent="TV "+screenId.slice(-6);
+      $("tvLabel").textContent=(signedAccount?.label||"").trim()||("TV "+screenId.slice(-6));
       const marker="sm-command:"+ROOM_CODE+":"+screenId;
       lastCommand=readLocal(marker);
       function report(extra={}){
@@ -1528,7 +1528,7 @@ async function signIntoRoom(room,password,remember){
         const photo=state.photos[state.currentIndex];
         pending=true;
         setDoc(doc(db,...path,"screens",screenId),{
-          seen:serverTimestamp(),version:APP_VERSION,...playStats(),...extra,
+          seen:serverTimestamp(),version:APP_VERSION,label:String(signedAccount?.label||"").trim().slice(0,40),...playStats(),...extra,
           status:(!$("alertScreen").hidden?"Announcement":weatherTakeover?"Weather warning":sleeping?"Quiet hours":state.playing?"Playing":"Paused")+" · "+readyText,
           slide:String(photo?.caption||photo?.fileName||"No active slides").slice(0,100)
         }).catch(e=>console.warn("TV check-in failed",e.code)).finally(()=>pending=false);
@@ -1620,38 +1620,9 @@ async function signIntoRoom(room,password,remember){
       $("devices").replaceChildren();
       $("noticeState").textContent="";
       $("noticeText").value="";
-      if($("pairOutput"))$("pairOutput").textContent="";
-      if($("pairBox"))$("pairBox").hidden=true;
-      if($("pairQr"))$("pairQr").replaceChildren();
       if($("pairedTVs"))$("pairedTVs").replaceChildren();
       $("target").replaceChildren(new Option("All TVs in this room","*"));
     }
-    let codeTimer, currentPairUrl="";
-    if($("copyPairLink"))$("copyPairLink").onclick=async()=>{
-      if(!currentPairUrl)return;
-      try{await navigator.clipboard.writeText(currentPairUrl);showToast("Auto-pair link copied.","ok");}
-      catch{showToast("Copy failed. Share the QR code or 6-character code instead.","err");}
-    };
-    if($("issueTV"))$("issueTV").onclick=async()=>{
-      const roomCode=ROOM_CODE;
-      if(!roomCode||!allowed("displays"))return;
-      $("issueTV").disabled=true;
-      try{
-        const {data}=await httpsCallable(functions,"manageTrustedKiosk")({action:"issue",roomCode});
-        if(ROOM_CODE!==roomCode)return;
-        clearTimeout(codeTimer);
-        $("pairOutput").textContent=WaltonCast.formatPairCode(data.code);
-        const pairLink=new URL("display.html",location.href);
-        pairLink.searchParams.set("room",roomCode);
-        pairLink.searchParams.set("trusted","1");
-        pairLink.searchParams.set("pair",data.code);
-        currentPairUrl=pairLink.href;
-        try{$("pairQr").innerHTML=WaltonCast.qrSvg(currentPairUrl);}catch{$("pairQr").replaceChildren();}
-        $("pairBox").hidden=false;
-        codeTimer=setTimeout(()=>{$("pairOutput").textContent="";$("pairBox").hidden=true;currentPairUrl="";},600000);
-      }catch(e){showToast(e.message||"Could not generate pairing code.","err")}
-      finally{$("issueTV").disabled=false}
-    };
     let reviewRequired=false;
     function monitor(){
       stopMonitoring();
@@ -1666,7 +1637,7 @@ async function signIntoRoom(room,password,remember){
         for(const tv of visible){
           const age=Math.max(0,Math.floor((now-tv.seen.toMillis())/1000));
           const online=age<100;
-          const name="TV "+tv.id.slice(-6);
+          const name=(tv.label||"").trim()||("TV "+tv.id.slice(-6));
           const line=document.createElement("div");
           line.className="device";
           const status=document.createElement("strong");
@@ -1713,9 +1684,17 @@ async function signIntoRoom(room,password,remember){
           const list=$("pairedTVs");
           list.replaceChildren();
           for(const tv of snap.docs){
-            const line=document.createElement("div"),btn=document.createElement("button");
-            const label="TV "+tv.id.slice(-6);
+            const line=document.createElement("div"),renameBtn=document.createElement("button"),btn=document.createElement("button");
+            const curLabel=(tv.data().label||"").trim();
+            const label=curLabel||("TV "+tv.id.slice(-6));
             line.className="tools";
+            renameBtn.type="button";renameBtn.textContent="Rename";
+            renameBtn.onclick=async()=>{
+              const next=prompt("Enter a name for this TV:",curLabel);
+              if(next===null)return;
+              try{await httpsCallable(functions,"manageTrustedKiosk")({action:"rename",roomCode:ROOM_CODE,deviceId:tv.id,label:next.trim()});showToast("TV renamed.","ok");}
+              catch(e){showToast(e.message,"err")}
+            };
             btn.type="button";btn.className="btn-danger";btn.textContent="Revoke";
             btn.onclick=async()=>{
               if(!confirm("Revoke "+label+" in "+ROOM_CODE+"? This TV will need a new code."))return;
@@ -1723,7 +1702,7 @@ async function signIntoRoom(room,password,remember){
               catch(e){showToast(e.message,"err")}
             };
             const end=tv.data().expiresAt;
-            line.append(label+" · "+(end>Date.now()?"Valid until "+new Date(end).toLocaleString():"Expired"),btn);
+            line.append(label+" · "+(end>Date.now()?"Valid until "+new Date(end).toLocaleString():"Expired"),renameBtn,btn);
             list.append(line);
           }
           if(!snap.docs.length)list.textContent="No paired TVs.";
@@ -1935,16 +1914,7 @@ async function signIntoRoom(room,password,remember){
         if(closing || generation!==listenerGeneration || snap.metadata.fromCache || snap.metadata.hasPendingWrites)return;
         const end=snap.exists()?snap.data().expiresAt:0;
         if(!Number.isFinite(end)||end<=Date.now()||auth.currentUser?.uid!==state.uid){
-          if(trusted){
-            if(pendingAutoPair){
-              const autoCode=pendingAutoPair;
-              pendingAutoPair="";
-              sessionStart.finish();
-              pairTrustedTV(autoCode);
-              return;
-            }
-            $("tvMessage").textContent="Enter the 6-character code to authorize this display.";
-          }
+          if(trusted)$("tvMessage").textContent="Scan this QR code with a Room Admin phone to name and activate this TV.";
           sessionStart.finish();
           lockDisplay();return;
         }
@@ -1952,12 +1922,16 @@ async function signIntoRoom(room,password,remember){
         validUntil=end;
         checkExpiry();
         signedAccount=snap.data();
+        if(trusted && $("tvLabel") && state.uid){
+          $("tvLabel").textContent=(signedAccount?.label||"").trim()||("TV "+state.uid.slice(-6));
+        }
         state.roomExists=true;state.adminUnlocked=!trusted;
         const first=!displayAuthorized;
         displayAuthorized=true;
         closeModal("adminGateModal");
         $("gatePassInput").value="";
         updateAdminUI();
+        if(!trusted && pendingApproveTv && allowed("displays")) openApproveTvModal();
         document.body.classList.remove("room-locked");
         sessionStart.finish();
         if(first){
@@ -2087,8 +2061,9 @@ async function signIntoRoom(room,password,remember){
         }
 
         if(trusted){
-          $("pairTVBtn").disabled=false;
-          $("tvMessage").textContent=ROOM_CODE?"Checking device access…":"Enter your room code and 6-character pairing code.";
+          renderTvSetupQr();
+          watchTvAssignment();
+          $("tvMessage").textContent="Scan this QR code with a Room Admin phone to name and activate this TV.";
         }
         if (!ROOM_CODE) { setConn("Enter Room Code", "warn"); return; }
         attachRoomListeners();
@@ -2117,70 +2092,80 @@ async function signIntoRoom(room,password,remember){
       location.href = `${location.pathname}?${params.toString()}`;
     }
 
-    let pendingAutoPair="";
-    async function pairTrustedTV(rawCode, rawRoom){
-      if(!state.uid || $("pairTVBtn").disabled)return;
-      const targetRoom=normalizeRoomCode(rawRoom || $("tvRoomInput")?.value || ROOM_CODE);
-      if(!targetRoom || targetRoom.length < 2){
-        $("tvMessage").textContent="Enter a valid room code (at least 2 characters).";
-        $("tvRoomInput")?.focus();
-        return;
-      }
-      const code=String(rawCode||"").toUpperCase().replace(/[-\s]/g,"");
-      if(!/^[A-HJ-NP-Z2-9]{6}$/.test(code)){
-        $("tvMessage").textContent="Enter all 6 characters (example: K7M-4NP).";return;
-      }
-      $("pairTVBtn").disabled=true;
-      $("tvMessage").textContent="Pairing to "+targetRoom+"…";
-      try{
-        await httpsCallable(functions,"manageTrustedKiosk")({action:"pair",roomCode:targetRoom,code});
-        try{localStorage.setItem(TRUSTED_ROOM_KEY,targetRoom);}catch{}
-        $("tvCode").value="";
-        if(targetRoom!==ROOM_CODE){
+    let pendingApproveTv="", tvAssignUnsub=null;
+    function renderTvSetupQr(){
+      if(!trusted || !state.uid || !$("tvSetupQr"))return;
+      const url=new URL("display.html",location.href);
+      url.searchParams.set("approveTv",state.uid);
+      if(ROOM_CODE)url.searchParams.set("room",ROOM_CODE);
+      try{$("tvSetupQr").innerHTML=WaltonCast.qrSvg(url.href);}catch{}
+      if($("tvDeviceTag"))$("tvDeviceTag").textContent="Device ID: TV "+state.uid.slice(-6)+(ROOM_CODE?" · Room "+ROOM_CODE:"");
+    }
+    function watchTvAssignment(){
+      if(!trusted || !state.uid || !db)return;
+      tvAssignUnsub?.();
+      tvAssignUnsub=onSnapshot(doc(db,"artifacts",APP_ID,"public","data","trustedAssignments",state.uid),snap=>{
+        if(!snap.exists())return;
+        const d=snap.data()||{};
+        if(!d.roomCode || !(d.expiresAt>Date.now()))return;
+        const assigned=normalizeRoomCode(d.roomCode);
+        if(!assigned)return;
+        try{localStorage.setItem(TRUSTED_ROOM_KEY,assigned);}catch{}
+        if(assigned!==ROOM_CODE){
           const next=new URL(location.pathname,location.origin);
           next.searchParams.set("trusted","1");
           location.href=next.href;
-          return;
+        }else if(!displayAuthorized){
+          attachRoomListeners();
         }
-        if(!displayAuthorized)attachRoomListeners();
-      }catch(e){
-        $("tvMessage").textContent=e.code==="functions/permission-denied"?"Invalid or expired code. Request another code.":
-          e.code==="functions/resource-exhausted"?(e.message||"Too many attempts. Try again later."):
-          e.code==="functions/not-found"?"Room not found. Check the room code and try again.":
-          "Could not pair. Check the connection and try again.";
-      }finally{$("pairTVBtn").disabled=false}
+      },()=>{});
     }
-
+    function openApproveTvModal(){
+      if(!pendingApproveTv || !$("approveTvModal"))return;
+      $("approveTvDesc").textContent=`Approving TV ${pendingApproveTv.slice(-6)} for room ${ROOM_CODE}. Give it a friendly name so you can recognize it in Live Displays.`;
+      $("approveTvName").value="";
+      $("approveTvErr").hidden=true;
+      openModal("approveTvModal");
+      setTimeout(()=>$("approveTvName")?.focus(),50);
+    }
     function initUI() {
       if(trusted){
         $("pairTV").hidden=false;
-        if($("tvRoomInput")){
-          $("tvRoomInput").value=ROOM_CODE;
-          $("tvRoomInput").addEventListener("input",e=>{e.target.value=normalizeRoomCode(e.target.value);});
-        }
-        const urlPair=new URLSearchParams(location.search).get("pair");
-        if(urlPair){
-          const clean=urlPair.toUpperCase().replace(/[-\s]/g,"");
-          if(/^[A-HJ-NP-Z2-9]{6}$/.test(clean)){
-            pendingAutoPair=clean;
-            $("tvCode").value=WaltonCast.formatPairCode(clean);
-            $("tvMessage").textContent="QR code detected. Pairing automatically…";
-          }
-          const cleanUrl=new URL(location.href);
-          cleanUrl.searchParams.delete("pair");
-          try{history.replaceState(history.state,"",cleanUrl.href);}catch{}
-        }
-        $("pairTV").onsubmit=e=>{
-          e.preventDefault();
-          pairTrustedTV($("tvCode").value,$("tvRoomInput")?.value);
-        };
+        $("pairTV").onsubmit=e=>e.preventDefault();
         if($("changeRoomBtn")){
           $("changeRoomBtn").addEventListener("click",()=>{
-            if(!confirm("Switch this TV to a different room? You will need a 6-character pairing code for the new room."))return;
+            if(!confirm("Switch this TV to a different room? You will need an Admin to approve it for the new room."))return;
             try{localStorage.removeItem(TRUSTED_ROOM_KEY);}catch{}
             const next=new URL(location.pathname,location.origin);
             next.searchParams.set("trusted","1");
             location.href=next.href;
+          });
+        }
+      } else {
+        const approveTv=_initParams.get("approveTv");
+        if(approveTv && /^[A-Za-z0-9_-]{4,128}$/.test(approveTv)){
+          pendingApproveTv=approveTv;
+          const cleanUrl=new URL(location.href);
+          cleanUrl.searchParams.delete("approveTv");
+          try{history.replaceState(history.state,"",cleanUrl.href);}catch{}
+        }
+        if($("approveTvForm")){
+          $("approveTvForm").addEventListener("submit",async e=>{
+            e.preventDefault();
+            if(!pendingApproveTv || !ROOM_CODE)return;
+            const label=$("approveTvName").value.trim();
+            if(!label){$("approveTvName").focus();return;}
+            $("approveTvSubmit").disabled=true;
+            $("approveTvErr").hidden=true;
+            try{
+              await httpsCallable(functions,"manageTrustedKiosk")({action:"approve",roomCode:ROOM_CODE,deviceId:pendingApproveTv,label});
+              pendingApproveTv="";
+              closeModal("approveTvModal");
+              showToast(`Approved "${label}" for ${ROOM_CODE}!`,"ok");
+            }catch(err){
+              $("approveTvErr").textContent=err.message||"Could not approve this TV.";
+              $("approveTvErr").hidden=false;
+            }finally{$("approveTvSubmit").disabled=false}
           });
         }
       }

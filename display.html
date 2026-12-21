@@ -789,12 +789,12 @@
 #roomAccounts #raRemove{color:#a10d22;background:#fff0f2}
 #raStatus:not(:empty){font-weight:600;margin:10px 0}
 </style>
-  <!-- const APP_VERSION = "1.2.89"; -->
-  <script defer src="updates.js?v=1.2.89" data-version="1.2.89"></script>
-  <link rel="stylesheet" href="shared.css?v=1.2.89">
-  <link rel="stylesheet" href="operations.css?v=1.2.89">
-  <script defer src="shared.js?v=1.2.89"></script>
-  <script defer src="operations.js?v=1.2.89"></script>
+  <!-- const APP_VERSION = "1.2.90"; -->
+  <script defer src="updates.js?v=1.2.90" data-version="1.2.90"></script>
+  <link rel="stylesheet" href="shared.css?v=1.2.90">
+  <link rel="stylesheet" href="operations.css?v=1.2.90">
+  <script defer src="shared.js?v=1.2.90"></script>
+  <script defer src="operations.js?v=1.2.90"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -971,21 +971,9 @@
             <h3>Trusted Kiosks · Display Only</h3>
           </div>
           <div class="panel-body">
-            <p class="helper-text" style="margin:0 0 6px;">On the TV, open this link in a dedicated browser profile and set it as the startup page:</p>
+            <p class="helper-text" style="margin:0 0 6px;">Open this link on the TV (and set it as the startup page), then scan the TV’s QR code with a Room Admin phone to name and activate it:</p>
             <a id="tvLink" class="helper-text" style="display:block;margin-bottom:10px;overflow-wrap:anywhere;color:#005fae;font-weight:600;" target="_blank" rel="noopener"></a>
-            <div class="tools" style="margin:0 0 10px;">
-              <button id="issueTV" class="btn-primary" type="button">Generate pairing code</button>
-            </div>
-            <div id="pairBox" class="pair-box" hidden>
-              <div id="pairQr" class="pair-qr" aria-label="Scan to pair trusted kiosk"></div>
-              <div class="pair-info">
-                <div class="pair-label">One-time pairing code (10 min)</div>
-                <output id="pairOutput" class="pair-code"></output>
-                <small class="helper-text">Scan the QR code on the TV/tablet to pair automatically, or type the 6-character code.</small>
-                <div class="tools" style="margin:6px 0 0;"><button type="button" id="copyPairLink">Copy auto-pair link</button></div>
-              </div>
-            </div>
-            <small class="helper-text">One use within 10 minutes. A new code replaces the previous unused code. Each online TV renews daily.</small>
+            <small class="helper-text">Each online TV renews automatically every day. You can rename or revoke paired TVs below.</small>
             <div id="pairedTVs" style="margin-top:8px;"></div>
           </div>
         </section>
@@ -1081,16 +1069,13 @@
         Use your room code and admin password to manage slides and displays.
       </div>
       <form id="pairTV" hidden autocomplete="off">
-        <h2>Trusted kiosk</h2>
-        <p>Display only · Saved permanently on this device</p>
-        <div class="field"><label for="tvRoomInput">Room code</label>
-          <input id="tvRoomInput" required maxlength="24" placeholder="e.g. 1241OPD" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;font-weight:700;">
+        <h2>Trusted Kiosk Setup</h2>
+        <p style="margin:0 0 10px;">Scan this QR code with a Room Admin phone to name and activate this TV.</p>
+        <div id="tvSetupQrWrap" class="tv-qr-wrap">
+          <div id="tvSetupQr" class="tv-qr-box" aria-label="Scan with Room Admin phone to approve this TV"></div>
+          <small id="tvDeviceTag" class="helper-text"></small>
         </div>
-        <div class="field"><label for="tvCode">One-time 6-character code</label>
-          <input id="tvCode" required maxlength="10" placeholder="XXX-XXX" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;letter-spacing:2px;font-weight:800;">
-        </div>
-        <p id="tvMessage" role="status">Checking device access…</p>
-        <button type="submit" class="btn-primary" id="pairTVBtn" disabled>Pair this TV</button>
+        <p id="tvMessage" role="status" style="margin:10px 0 0;">Preparing TV…</p>
       </form>
       <form id="adminGateForm" method="post" autocomplete="on" style="display:flex; flex-direction:column; gap:12px;">
         <div class="field">
@@ -1110,6 +1095,27 @@
           <button type="submit" id="gateSubmitBtn" class="btn-primary">Sign in</button>
         </div>
         <a class="cast-access" id="personalLogin" href="access.html?to=display">Sign in with a username</a>
+      </form>
+    </div>
+  </div>
+
+  <!-- Approve Scanned TV Modal -->
+  <div id="approveTvModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Approve trusted kiosk" hidden>
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Approve Trusted Kiosk</h2>
+        <button type="button" data-close-modal="approveTvModal">Cancel</button>
+      </div>
+      <p class="helper-text" id="approveTvDesc" style="margin:0;">Give this TV a friendly name so you can recognize it in Live Displays.</p>
+      <form id="approveTvForm" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="field">
+          <label for="approveTvName">Kiosk Name</label>
+          <input type="text" id="approveTvName" maxlength="40" placeholder="e.g. Backroom TV, Dispense Wall, Breakroom" required>
+        </div>
+        <div id="approveTvErr" class="helper-text" style="color:#b42329;" hidden></div>
+        <div class="modal-row">
+          <button type="submit" id="approveTvSubmit" class="btn-primary">Approve &amp; Activate TV</button>
+        </div>
       </form>
     </div>
   </div>
@@ -1184,6 +1190,6 @@
     </div>
   </aside>
   <aside id="alertScreen" hidden role="alert"><strong>IMPORTANT ANNOUNCEMENT</strong><div id="alertBody"></div><button id="alertStop" hidden>End announcement</button></aside>
-  <script type="module" src="display.js?v=1.2.89"></script>
+  <script type="module" src="display.js?v=1.2.90"></script>
 </body>
 </html>

@@ -155,3 +155,7 @@ body #remote[hidden],body #transport[hidden],body #kioskBtn[hidden],body .room-s
 .pair-info{flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:4px}
 .pair-label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#475569}
 .pair-code{display:inline-block;font:900 28px/1.15 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.14em;color:#001e60;margin:2px 0}
+.tv-qr-wrap{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px;background:#f4f8ff;border:1px solid #c7d9fb;border-radius:14px;margin:6px 0}
+.tv-qr-box{width:210px;height:210px;padding:8px;background:#fff;border:1px solid #d4e0ef;border-radius:12px;box-sizing:border-box}
+.tv-manual-pair{margin-top:8px;padding-top:8px;border-top:1px solid #d4e0ef}
+.tv-manual-pair summary{cursor:pointer;font-weight:700;color:#0053e2;font-size:14px}
