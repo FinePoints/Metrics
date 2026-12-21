@@ -1361,10 +1361,8 @@ async function signIntoRoom(room,password,remember){
         $("weatherEvent").textContent=wAlert.event;
         $("weatherHeadline").textContent=wAlert.headline;
         $("weatherDetail").textContent=wAlert.instruction||"Move indoors immediately and follow store severe weather protocols.";
-        if(wAlert.theme==="tornado" && wAlert.id && wAlert.id!==lastTornadoAlertId){
-          lastTornadoAlertId=wAlert.id;
-          Cast.playTornadoTone();
-        }
+        if(wAlert.actualTornadoWarning && wAlert.id && wAlert.id!==lastTornadoAlertId &&
+          Cast.playLiveTornadoTone(wAlert,now))lastTornadoAlertId=wAlert.id;
         stopPlaybackTimers();
       }
       const wasSleeping=sleeping;

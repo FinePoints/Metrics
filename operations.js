@@ -223,6 +223,8 @@ const Cast = (()=>{
           level: takeover ? "takeover" : "banner",
           theme: weatherTheme(p.event),
           event: String(p.event),
+          actualTornadoWarning: /^Tornado Warning$/i.test(p.event) && p.status === "Actual" &&
+            (p.messageType === "Alert" || p.messageType === "Update") && expires > now,
           severity: String(p.severity || "Severe"),
           urgency: String(p.urgency || "").trim(),
           area: String(p.areaDesc || "").trim().slice(0, 140),
@@ -324,6 +326,35 @@ const Cast = (()=>{
     } catch { return false; }
   }
 
-  return {due,archive,promotion,effective,queueError,replacementPanel,changeQueue,watchDue,status,options,duration,between,time,countdown,alerts,health,notifications,weatherIcon,pickWeatherAlert,lookupZip,fetchWeather,unlockWeatherAudio,playTornadoTone};
+  function playLiveTornadoTone(alert, now = Date.now()) {
+    if (!alert?.actualTornadoWarning || !(alert.expires > now) || audioCtx?.state !== "running") return false;
+    const start = audioCtx.currentTime + 0.05;
+    // 47 CFR 10.520. Only the live NWS path can request this signal.
+    const pulses = [[0, 2], [2.5, 1], [4, 1]];
+    try {
+      for (const repeat of [0, 5.5]) {
+        for (const [offset, duration] of pulses) {
+          const on = start + repeat + offset;
+          const off = on + duration;
+          const gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(0, on);
+          gain.gain.linearRampToValueAtTime(0.13, on + 0.01);
+          gain.gain.setValueAtTime(0.13, off - 0.01);
+          gain.gain.linearRampToValueAtTime(0, off);
+          gain.connect(audioCtx.destination);
+          for (const frequency of [853, 960]) {
+            const oscillator = audioCtx.createOscillator();
+            oscillator.frequency.setValueAtTime(frequency, on);
+            oscillator.connect(gain);
+            oscillator.start(on);
+            oscillator.stop(off);
+          }
+        }
+      }
+      return true;
+    } catch { return false; }
+  }
+
+  return {due,archive,promotion,effective,queueError,replacementPanel,changeQueue,watchDue,status,options,duration,between,time,countdown,alerts,health,notifications,weatherIcon,pickWeatherAlert,lookupZip,fetchWeather,unlockWeatherAudio,playTornadoTone,playLiveTornadoTone};
 })();
 if(typeof module!=="undefined")module.exports=Cast;
