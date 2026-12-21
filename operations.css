@@ -13,11 +13,9 @@
 .cast-panel button.btn-primary{background:#0053e2;color:white}
 .cast-panel .cast-log{max-height:320px;overflow:auto}
 #castAlerts,.review-flag{background:#fff3cf;color:#643e00;padding:10px;border-radius:8px;overflow-wrap:anywhere}
-#castAlerts[hidden],#castSnapshot[hidden],#castSleep[hidden],#castCountdown[hidden],#castWeather[hidden],#weatherBanner[hidden],#weatherScreen[hidden]{display:none!important}
+#castAlerts[hidden],#castSnapshot[hidden],#castSleep[hidden],#castCountdown[hidden],#weatherBanner[hidden],#weatherScreen[hidden]{display:none!important}
 #castSnapshot{width:100%;max-width:480px;display:block;margin:10px auto}
 #castSleep{position:fixed;inset:0;background:#000;z-index:9980;pointer-events:none}
-#castWeather{position:fixed;top:2.2vmin;right:2.4vmin;z-index:9975;display:flex;align-items:center;gap:.5em;padding:.45em 1em;border-radius:999px;background:linear-gradient(135deg,rgba(0,30,96,.9),rgba(7,16,38,.88));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.26);box-shadow:0 8px 28px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.18);color:#fff;font:700 2.35vmin/1.2 Figtree,Arial,sans-serif;pointer-events:none;white-space:nowrap;transition:top .2s ease}
-#castWeather:has(+ #weatherBanner:not([hidden])){top:7.6vmin}
 #weatherBanner{position:fixed;top:0;left:0;right:0;z-index:9978;display:flex;align-items:center;justify-content:center;gap:.7em;padding:.6em 1.4em;background:linear-gradient(90deg,#92400e 0%,#d97706 50%,#92400e 100%);border-bottom:2px solid rgba(255,255,255,.28);color:#fff;font:800 2.35vmin/1.25 Figtree,Arial,sans-serif;text-align:center;box-shadow:0 6px 22px rgba(0,0,0,.45);pointer-events:none}
 #weatherScreen{--nws-accent:#dc2626;--nws-glow:rgba(220,38,38,.26);--nws-fg:#fff;position:fixed;inset:0;z-index:9985;display:flex;flex-direction:column;justify-content:space-between;background:radial-gradient(ellipse at 50% 15%,var(--nws-glow) 0%,transparent 60%),linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(180deg,#0b1120 0%,#060a14 100%);background-size:100% 100%,48px 48px,48px 48px,100% 100%;color:#fff;font-family:Figtree,Arial,sans-serif;pointer-events:none;text-align:left}
 #weatherScreen[data-theme=tstorm]{--nws-accent:#f59e0b;--nws-glow:rgba(245,158,11,.24);--nws-fg:#111827}
