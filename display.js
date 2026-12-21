@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.95";
+    const APP_VERSION = "1.2.96";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1273,8 +1273,8 @@ async function signIntoRoom(room,password,remember){
       $("wakeAt").value=prefs68.wakeAt||"";
       $("weatherZip").value=prefs68.weatherZip||"";
       $("weatherLocNote").textContent=prefs68.weatherZip
-        ? `NWS Weather Alerts active for ${prefs68.weatherLabel||prefs68.weatherZip} (${prefs68.weatherZip}). Advisory banners + automatic full-screen Severe/Tornado warnings. Clear ZIP to disable.`
-        : "Quiet hours pause slides in TV local time. Enter a 5-digit U.S. ZIP for NWS advisory banners and automatic full-screen Severe/Tornado warnings (leave blank to disable).";
+        ? `NWS Weather Alerts active for ${prefs68.weatherLabel||prefs68.weatherZip} (${prefs68.weatherZip}). Alert banners and full-screen Tornado and Severe Thunderstorm warnings. Clear ZIP to disable.`
+        : "Quiet hours pause slides in TV local time. Enter a 5-digit U.S. ZIP for NWS alert banners and full-screen Tornado and Severe Thunderstorm warnings (leave blank to disable).";
     }
     function stopWeatherPolling(){
       clearInterval(weatherTimer);weatherTimer=null;weatherGen++;weatherData=null;

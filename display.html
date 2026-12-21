@@ -789,12 +789,12 @@
 #roomAccounts #raRemove{color:#a10d22;background:#fff0f2}
 #raStatus:not(:empty){font-weight:600;margin:10px 0}
 </style>
-  <!-- const APP_VERSION = "1.2.95"; -->
-  <script defer src="updates.js?v=1.2.95" data-version="1.2.95"></script>
-  <link rel="stylesheet" href="shared.css?v=1.2.95">
-  <link rel="stylesheet" href="operations.css?v=1.2.95">
-  <script defer src="shared.js?v=1.2.95"></script>
-  <script defer src="operations.js?v=1.2.95"></script>
+  <!-- const APP_VERSION = "1.2.96"; -->
+  <script defer src="updates.js?v=1.2.96" data-version="1.2.96"></script>
+  <link rel="stylesheet" href="shared.css?v=1.2.96">
+  <link rel="stylesheet" href="operations.css?v=1.2.96">
+  <script defer src="shared.js?v=1.2.96"></script>
+  <script defer src="operations.js?v=1.2.96"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -941,7 +941,7 @@
                 <div class="cast-grid"><label>Transition<select id="transition"><option value="cut">Cut</option><option value="fade">Fade</option><option value="slide">Slide</option></select></label>
                 <label>Sleep<input id="sleepAt" type="time"></label><label>Wake<input id="wakeAt" type="time"></label>
                 <label>Store ZIP (NWS Weather)<input id="weatherZip" type="text" inputmode="numeric" maxlength="5" placeholder="e.g. 72716"></label></div>
-                <small id="weatherLocNote">Quiet hours pause slides in TV local time. Enter a 5-digit U.S. ZIP for NWS advisory banners and automatic full-screen Severe/Tornado warnings (leave blank to disable).</small>
+                <small id="weatherLocNote">Quiet hours pause slides in TV local time. Enter a 5-digit U.S. ZIP for NWS alert banners and full-screen Tornado and Severe Thunderstorm warnings (leave blank to disable).</small>
                 <div class="tools"><button type="button" id="savePlayback" class="btn-primary">Apply to room</button><button type="button" id="testTornadoTone">Test tornado tone</button></div>
               </div>
               <small id="settingsStatus" role="status">Saved automatically for this room on this device.</small>
@@ -1204,6 +1204,6 @@
     </div>
   </aside>
   <aside id="alertScreen" hidden role="alert"><strong>IMPORTANT ANNOUNCEMENT</strong><div id="alertBody"></div><button id="alertStop" hidden>End announcement</button></aside>
-  <script type="module" src="display.js?v=1.2.95"></script>
+  <script type="module" src="display.js?v=1.2.96"></script>
 </body>
 </html>
