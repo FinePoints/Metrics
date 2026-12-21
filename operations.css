@@ -140,5 +140,12 @@ body #remote[hidden],body #transport[hidden],body #kioskBtn[hidden],body .room-s
 @media(max-width:850px){
   .room-content .disp-grid-2{grid-template-columns:minmax(0,1fr)}
 }
+@media(max-width:720px){
+  .room-content .disp-tabs,.workspace .cc-tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;gap:4px;padding:5px 6px}
+  .room-content .disp-tabs::-webkit-scrollbar,.workspace .cc-tabs::-webkit-scrollbar{display:none}
+  .workspace .cc-tab-group{flex-wrap:nowrap;flex:0 0 auto}
+  .workspace .cc-tab-sep{display:block;flex:0 0 auto}
+  .room-content button.disp-tab,.workspace button.cc-tab{flex:0 0 auto;white-space:nowrap;padding:7px 12px;font-size:13px}
+}
 .rev-changes{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
 .rev-tag{display:inline-block;padding:2px 8px;border-radius:999px;background:#eef4ff;border:1px solid #c7d9fb;color:#003b99;font-size:11.5px;font-weight:700;line-height:1.35}
