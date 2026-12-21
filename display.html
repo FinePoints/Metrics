@@ -815,12 +815,12 @@
 #roomAccounts #raRemove{color:#a10d22;background:#fff0f2}
 #raStatus:not(:empty){font-weight:600;margin:10px 0}
 </style>
-  <!-- const APP_VERSION = "1.3.0"; -->
-  <script defer src="updates.js?v=1.3.0" data-version="1.3.0"></script>
-  <link rel="stylesheet" href="shared.css?v=1.3.0">
-  <link rel="stylesheet" href="operations.css?v=1.3.0">
-  <script defer src="shared.js?v=1.3.0"></script>
-  <script defer src="operations.js?v=1.3.0"></script>
+  <!-- const APP_VERSION = "1.3.1"; -->
+  <script defer src="updates.js?v=1.3.1" data-version="1.3.1"></script>
+  <link rel="stylesheet" href="shared.css?v=1.3.1">
+  <link rel="stylesheet" href="operations.css?v=1.3.1">
+  <script defer src="shared.js?v=1.3.1"></script>
+  <script defer src="operations.js?v=1.3.1"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -914,7 +914,7 @@
                   <button data-action="reload">Reload</button>
                   <button type="button" data-action="testAlert">Send test alert &amp; tone</button>
                 </div>
-                <small class="helper-text">Select one online TV running v1.3.0 or later.</small>
+                <small class="helper-text">Select one online TV running v1.3.1 or later.</small>
                 <small class="helper-text">Offline and 24-hour expiration alerts while this room is open.</small>
               </div>
             </section>
@@ -971,7 +971,7 @@
                 <label>Sleep<input id="sleepAt" type="time"></label><label>Wake<input id="wakeAt" type="time"></label>
                 <label>Store ZIP (NWS Weather)<input id="weatherZip" type="text" inputmode="numeric" maxlength="5" placeholder="e.g. 72716"></label></div>
                 <small id="weatherLocNote">Quiet hours pause slides in TV local time. Enter a 5-digit U.S. ZIP for NWS alert banners and full-screen Tornado and Severe Thunderstorm warnings (leave blank to disable).</small>
-                <div class="tools"><button type="button" id="savePlayback" class="btn-primary">Apply to room</button><button type="button" id="testTornadoTone">Play tone on this device</button></div>
+                <div class="tools"><button type="button" id="savePlayback" class="btn-primary">Apply to room</button><button type="button" id="testTornadoTone">Play kiosk alert tone on this device</button></div>
               </div>
               <small id="settingsStatus" role="status">Saved automatically for this room on this device.</small>
             </div>
@@ -1237,6 +1237,6 @@
     <div id="kioskTestAudioHint" hidden>Tap this kiosk to enable sound, then send the test again.</div>
   </aside>
   <aside id="alertScreen" hidden role="alert"><strong>IMPORTANT ANNOUNCEMENT</strong><div id="alertBody"></div><button id="alertStop" hidden>End announcement</button></aside>
-  <script type="module" src="display.js?v=1.3.0"></script>
+  <script type="module" src="display.js?v=1.3.1"></script>
 </body>
 </html>

@@ -101,3 +101,20 @@ test("only Tornado and Severe Thunderstorm warnings take over the kiosk",()=>{
     assert.equal(selected.event,event);
   }
 });
+
+test("only valid, actual tornado warning issuances and updates can play the live alert tone",()=>{
+  const now=Date.UTC(2026,6,15,20,0);
+  const expires=new Date(now+3600000).toISOString();
+  const warning={event:"Tornado Warning",severity:"Extreme",status:"Actual",messageType:"Alert",expires};
+  const pick=(properties)=>Cast.pickWeatherAlert([{properties:{...warning,...properties}}],now);
+  assert.equal(pick({}).actualTornadoWarning,true);
+  assert.equal(pick({messageType:"Update"}).actualTornadoWarning,true);
+  for (const status of ["Test","Exercise","Draft","System"]) assert.equal(pick({status}),null);
+  assert.equal(pick({messageType:"Cancel"}),null);
+  assert.equal(pick({expires:new Date(now).toISOString()}),null);
+  for (const invalid of [{status:undefined},{messageType:undefined},{expires:undefined},{expires:"invalid"},
+    {event:"Tornado Watch"},{event:"Severe Thunderstorm Warning"}]) {
+    assert.equal(pick(invalid).actualTornadoWarning,false);
+  }
+  assert.equal(Cast.playLiveTornadoTone(pick({}),Date.parse(expires)),false);
+});

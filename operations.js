@@ -223,6 +223,8 @@ const Cast = (()=>{
           level: takeover ? "takeover" : "banner",
           theme: weatherTheme(p.event),
           event: String(p.event),
+          actualTornadoWarning: /^Tornado Warning$/i.test(p.event) && p.status === "Actual" &&
+            (p.messageType === "Alert" || p.messageType === "Update") && expires > now,
           severity: String(p.severity || "Severe"),
           urgency: String(p.urgency || "").trim(),
           area: String(p.areaDesc || "").trim().slice(0, 140),
@@ -281,8 +283,8 @@ const Cast = (()=>{
     return { temp, short, wind, icon: weatherIcon(short), alert, updatedAt: Date.now() };
   }
 
-  // Synthesizes a 3-pulse 1050 Hz NOAA Weather Radio attention tone via Web Audio API (no external audio file needed).
   let audioCtx = null;
+  let toneUntil = 0;
   function unlockWeatherAudio() {
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -296,27 +298,41 @@ const Cast = (()=>{
     try {
       const ctx = unlockWeatherAudio();
       if (!ctx) return false;
+      if (ctx.currentTime < toneUntil) return true;
       const start = ctx.currentTime + 0.05;
-      // 3 distinct 1050 Hz pulses (0.85s on, 0.35s pause) — official NOAA Weather Radio alert frequency
-      for (let i = 0; i < 3; i++) {
-        const t0 = start + i * 1.2;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(1050, t0);
-        gain.gain.setValueAtTime(0.0001, t0);
-        gain.gain.exponentialRampToValueAtTime(0.28, t0 + 0.03);
-        gain.gain.setValueAtTime(0.28, t0 + 0.80);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.85);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(t0);
-        osc.stop(t0 + 0.88);
+      const notes = [
+        { offset: 0, frequency: 523.25, duration: 0.2 },
+        { offset: 0.3, frequency: 659.25, duration: 0.2 },
+        { offset: 0.6, frequency: 783.99, duration: 0.45 }
+      ];
+      for (const repeat of [0, 1.25, 2.5]) {
+        for (const { offset, frequency, duration } of notes) {
+          const noteStart = start + repeat + offset;
+          const noteEnd = noteStart + duration;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "square";
+          osc.frequency.setValueAtTime(frequency, noteStart);
+          gain.gain.setValueAtTime(0.0001, noteStart);
+          gain.gain.exponentialRampToValueAtTime(0.58, noteStart + 0.015);
+          gain.gain.setValueAtTime(0.58, noteEnd - 0.06);
+          gain.gain.exponentialRampToValueAtTime(0.0001, noteEnd);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(noteStart);
+          osc.stop(noteEnd);
+          toneUntil = noteEnd;
+        }
       }
       return true;
     } catch { return false; }
   }
 
-  return {due,archive,promotion,effective,queueError,replacementPanel,changeQueue,watchDue,status,options,duration,between,time,countdown,alerts,health,notifications,weatherIcon,pickWeatherAlert,lookupZip,fetchWeather,unlockWeatherAudio,playTornadoTone};
+  function playLiveTornadoTone(alert, now = Date.now()) {
+    if (!alert?.actualTornadoWarning || !(alert.expires > now) || audioCtx?.state !== "running") return false;
+    return playTornadoTone();
+  }
+
+  return {due,archive,promotion,effective,queueError,replacementPanel,changeQueue,watchDue,status,options,duration,between,time,countdown,alerts,health,notifications,weatherIcon,pickWeatherAlert,lookupZip,fetchWeather,unlockWeatherAudio,playTornadoTone,playLiveTornadoTone};
 })();
 if(typeof module!=="undefined")module.exports=Cast;
