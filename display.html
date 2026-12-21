@@ -176,6 +176,13 @@
       will-change: transform, opacity;
       transition: opacity 0.35s ease;
     }
+    /* Keep the usual slide size while the stage clips the bottom below the banner. */
+    #weatherBanner:not([hidden]) + .stage .slide-img {
+      bottom: auto;
+      height: 100vh;
+      height: 100dvh;
+      max-height: none;
+    }
     .slide-img.slide-outgoing { z-index: 1; pointer-events: none; }
     .slide-img.slide-shadow { box-shadow: -18px 0 44px rgba(0, 0, 0, 0.58), 18px 0 44px rgba(0, 0, 0, 0.58); }
     .slide-img.fading { opacity: 0; }
