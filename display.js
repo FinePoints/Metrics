@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.3.0";
+    const APP_VERSION = "1.3.1";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1770,7 +1770,7 @@ async function signIntoRoom(room,password,remember){
         if(!tv || Date.now()-tv.seen.toMillis()>=100000)
           return showToast("Select one online TV to test.","err");
         const name=$("target").selectedOptions[0].textContent;
-        if(!confirm("Show a 10-second test alert and play the tornado tone on "+name+"?"))return;
+        if(!confirm("Show a 10-second test alert and play the NOAA Weather Radio tone on "+name+"?"))return;
       }
       sendSignal("command",{target,action,token:crypto.randomUUID(),issued:Date.now()});
     };

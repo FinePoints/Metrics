@@ -281,7 +281,7 @@ const Cast = (()=>{
     return { temp, short, wind, icon: weatherIcon(short), alert, updatedAt: Date.now() };
   }
 
-  // Synthesizes a 3-pulse 1050 Hz NOAA Weather Radio attention tone via Web Audio API (no external audio file needed).
+  // Synthesizes the continuous 1050 Hz NOAA Weather Radio warning alarm tone.
   let audioCtx = null;
   function unlockWeatherAudio() {
     try {
@@ -297,22 +297,19 @@ const Cast = (()=>{
       const ctx = unlockWeatherAudio();
       if (!ctx) return false;
       const start = ctx.currentTime + 0.05;
-      // 3 distinct 1050 Hz pulses (0.85s on, 0.35s pause) — official NOAA Weather Radio alert frequency
-      for (let i = 0; i < 3; i++) {
-        const t0 = start + i * 1.2;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(1050, t0);
-        gain.gain.setValueAtTime(0.0001, t0);
-        gain.gain.exponentialRampToValueAtTime(0.28, t0 + 0.03);
-        gain.gain.setValueAtTime(0.28, t0 + 0.80);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.85);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(t0);
-        osc.stop(t0 + 0.88);
-      }
+      const end = start + 8;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(1050, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.28, start + 0.03);
+      gain.gain.setValueAtTime(0.28, end - 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.0001, end);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(end);
       return true;
     } catch { return false; }
   }
