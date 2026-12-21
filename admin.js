@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.84";
+    const APP_VERSION = "1.2.85";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -340,6 +340,7 @@ const SHOUTOUT_THEMES = {
       if(slidesUnsub){slidesUnsub();slidesUnsub=null;}
       $("accounts").open=false;closeAccounts();
       $("desk").open=false;clearDesk();
+      setControlTab("tvs");
       $("workspace").hidden = true;
       $("masterGateModal").hidden = false;
 
@@ -432,6 +433,7 @@ const SHOUTOUT_THEMES = {
       $("topKioskLink").href = kioskHref;
 
       renderRoomList();
+      if (["accounts","security","backgrounds"].includes(activeControlTab)) setControlTab(lastRoomTab);
       if (roomCode) { monitor(roomCode); subscribeToRoomSlides(roomCode); }
     }
 
@@ -1853,6 +1855,28 @@ const SHOUTOUT_THEMES = {
       });
 
       $("bumpAllTimestampsBtn").addEventListener("click", forceRefreshDisplays);
+      document.querySelectorAll("[data-cc-tab]").forEach(btn => {
+        btn.addEventListener("click", () => setControlTab(btn.dataset.ccTab));
+      });
+      setControlTab("tvs");
+    }
+
+    let activeControlTab = "tvs";
+    let lastRoomTab = "tvs";
+    function setControlTab(tab) {
+      activeControlTab = tab;
+      if (["tvs","slides","room-settings"].includes(tab)) lastRoomTab = tab;
+      document.querySelectorAll("[data-cc-tab]").forEach(btn => {
+        btn.setAttribute("aria-selected", String(btn.dataset.ccTab === tab));
+      });
+      document.querySelectorAll("[data-cc-pane]").forEach(pane => {
+        pane.hidden = pane.dataset.ccPane !== tab;
+      });
+      const banner = $("roomHeaderBanner");
+      if (banner) banner.hidden = ["accounts","security","backgrounds"].includes(tab);
+      if ($("accounts")) $("accounts").open = tab === "accounts";
+      if ($("desk")) $("desk").open = tab === "security";
+      if ($("bgLibrary")) $("bgLibrary").open = tab === "backgrounds";
     }
 
     function bootAdmin() {
