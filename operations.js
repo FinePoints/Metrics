@@ -283,8 +283,8 @@ const Cast = (()=>{
     return { temp, short, wind, icon: weatherIcon(short), alert, updatedAt: Date.now() };
   }
 
-  // Synthesizes the kiosk’s two rising three-note chimes.
   let audioCtx = null;
+  let toneUntil = 0;
   function unlockWeatherAudio() {
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -298,28 +298,30 @@ const Cast = (()=>{
     try {
       const ctx = unlockWeatherAudio();
       if (!ctx) return false;
+      if (ctx.currentTime < toneUntil) return true;
       const start = ctx.currentTime + 0.05;
       const notes = [
         { offset: 0, frequency: 523.25, duration: 0.2 },
         { offset: 0.3, frequency: 659.25, duration: 0.2 },
         { offset: 0.6, frequency: 783.99, duration: 0.45 }
       ];
-      for (const repeat of [0, 1.35]) {
+      for (const repeat of [0, 1.25, 2.5]) {
         for (const { offset, frequency, duration } of notes) {
           const noteStart = start + repeat + offset;
           const noteEnd = noteStart + duration;
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
-          osc.type = "sine";
+          osc.type = "square";
           osc.frequency.setValueAtTime(frequency, noteStart);
           gain.gain.setValueAtTime(0.0001, noteStart);
-          gain.gain.exponentialRampToValueAtTime(0.24, noteStart + 0.025);
-          gain.gain.setValueAtTime(0.24, noteEnd - 0.06);
+          gain.gain.exponentialRampToValueAtTime(0.58, noteStart + 0.015);
+          gain.gain.setValueAtTime(0.58, noteEnd - 0.06);
           gain.gain.exponentialRampToValueAtTime(0.0001, noteEnd);
           osc.connect(gain);
           gain.connect(ctx.destination);
           osc.start(noteStart);
           osc.stop(noteEnd);
+          toneUntil = noteEnd;
         }
       }
       return true;
@@ -328,31 +330,7 @@ const Cast = (()=>{
 
   function playLiveTornadoTone(alert, now = Date.now()) {
     if (!alert?.actualTornadoWarning || !(alert.expires > now) || audioCtx?.state !== "running") return false;
-    const start = audioCtx.currentTime + 0.05;
-    // 47 CFR 10.520. Only the live NWS path can request this signal.
-    const pulses = [[0, 2], [2.5, 1], [4, 1]];
-    try {
-      for (const repeat of [0, 5.5]) {
-        for (const [offset, duration] of pulses) {
-          const on = start + repeat + offset;
-          const off = on + duration;
-          const gain = audioCtx.createGain();
-          gain.gain.setValueAtTime(0, on);
-          gain.gain.linearRampToValueAtTime(0.13, on + 0.01);
-          gain.gain.setValueAtTime(0.13, off - 0.01);
-          gain.gain.linearRampToValueAtTime(0, off);
-          gain.connect(audioCtx.destination);
-          for (const frequency of [853, 960]) {
-            const oscillator = audioCtx.createOscillator();
-            oscillator.frequency.setValueAtTime(frequency, on);
-            oscillator.connect(gain);
-            oscillator.start(on);
-            oscillator.stop(off);
-          }
-        }
-      }
-      return true;
-    } catch { return false; }
+    return playTornadoTone();
   }
 
   return {due,archive,promotion,effective,queueError,replacementPanel,changeQueue,watchDue,status,options,duration,between,time,countdown,alerts,health,notifications,weatherIcon,pickWeatherAlert,lookupZip,fetchWeather,unlockWeatherAudio,playTornadoTone,playLiveTornadoTone};
