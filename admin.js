@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.93";
+    const APP_VERSION = "1.2.94";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -152,8 +152,11 @@ const SHOUTOUT_THEMES = {
       $("libSave").disabled=working||!theme;
       $("removeTheme").disabled=working||!theme||!!Object.keys(theme.images).length;
       if(!theme){list.textContent="Create a theme to start.";return}
-      const entries=Object.entries(theme.images).sort(([,a],[,b])=>(a.name||"").localeCompare(b.name||"",undefined,{numeric:true,sensitivity:"base"}));
-      if(!entries.length)list.textContent="This theme is empty.";
+      const selectedType=$("libType").value;
+      const allEntries=Object.entries(theme.images);
+      const entries=allEntries.filter(([,item])=>item&&item.type===selectedType).sort(([,a],[,b])=>(a.name||"").localeCompare(b.name||"",undefined,{numeric:true,sensitivity:"base"}));
+      if(!allEntries.length)list.textContent="This theme is empty.";
+      else if(!entries.length)list.textContent=`No ${types[selectedType]||selectedType} backgrounds in this theme yet.`;
       for(const [id,item] of entries){
         const row=document.createElement("div"),name=document.createElement("span"),rename=document.createElement("button"),remove=document.createElement("button");
         row.className="tools revision";
@@ -315,6 +318,7 @@ const SHOUTOUT_THEMES = {
     function updateLegacy(){
       $("libLegacy").replaceChildren(...legacyFiles[$("libType").value].map(([label,path])=>new Option(label,path)));
       previewLibrary();
+      drawLibrary();
     }
     $("libType").onchange=updateLegacy;
     for(const id of ["libFile","libLegacy","libStart","libEnd","libSource"])$(id).onchange=previewLibrary;
