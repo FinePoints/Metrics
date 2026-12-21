@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.2.101";
+    const APP_VERSION = "1.3.0";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -928,6 +928,7 @@ async function signIntoRoom(room,password,remember){
     }
 
     async function goFullscreen(fromGesture = false) {
+      if (fromGesture && state.kiosk) Cast.unlockWeatherAudio();
       updateFullscreenUI();
       if (!state.kiosk || hasFullscreen() || fullscreenPending || document.visibilityState !== "visible") return;
       const req = fullscreenRequest();
@@ -1024,7 +1025,7 @@ async function signIntoRoom(room,password,remember){
       started=false;
       $("tvLabel").hidden=true;
       slideCache.clear();
-      $("alertScreen").hidden=true;
+      $("alertScreen").hidden=$("kioskTestAlert").hidden=true;
       $("slideImg").hidden=true;
       $("slideImg").removeAttribute("src");
       lastGoodUrl="";
@@ -1437,6 +1438,7 @@ async function signIntoRoom(room,password,remember){
     const mediaKey="sm-media:"+ROOM_CODE;
     let pendingPhotos=false;
     let playlist=[], lastList="", notice=null, screenId="", started=false, downloadGeneration=0;
+    let kioskTestUntil=0;
     let lastCommand="", readyText="Preparing offline copy", pending=false;
     function readLocal(key){
       try{return JSON.parse(localStorage.getItem(key))}catch{return null}
@@ -1456,6 +1458,8 @@ async function signIntoRoom(room,password,remember){
         stopPlaybackTimers();
       }
       applyOverlays(now);
+      if(active || weatherTakeover || sleeping)kioskTestUntil=0;
+      $("kioskTestAlert").hidden=!state.kiosk || kioskTestUntil<=now;
       if(bannerChanged && !active && !sleeping) resetPlaybackTimers();
       const items=playlist.filter(x=>Cast.status(x,now)==="Active").map(x=>Cast.effective(x,now));
       const signature=JSON.stringify(items.map(x=>[x.id,x.url]));
@@ -1505,6 +1509,7 @@ async function signIntoRoom(room,password,remember){
     const signalStops=[];
     function startPlayback(){
       if(!ROOM_CODE)return;
+      kioskTestUntil=0;
       notice=readLocal(noticeKey);
       if(!state.initialSnapshotDone)playlist=readLocal(playlistKey)||[];
       else if(saveLocal(playlistKey,playlist))downloadSlides(playlist.filter(x=>!x.pending));
@@ -1560,6 +1565,17 @@ async function signIntoRoom(room,password,remember){
             deliver();
           });
           return;
+        }
+        if(cmd.action==="testAlert" && cmd.target===screenId && state.kiosk){
+          const test=$("kioskTestAlert");
+          const wasVisible=!test.hidden;
+          kioskTestUntil=Date.now()+10000;
+          updatePlayback();
+          const audioHint=$("kioskTestAudioHint");
+          if(!test.hidden && (!wasVisible || !audioHint.hidden)){
+            const audio=Cast.unlockWeatherAudio();
+            audioHint.hidden=audio?.state==="running" && Cast.playTornadoTone();
+          }
         }
         if(cmd.action==="reload"&&remembered)return location.reload();
         if(cmd.action==="next")$("nextBtn").click();
@@ -1749,6 +1765,13 @@ async function signIntoRoom(room,password,remember){
       const action=e.target.dataset.action,target=$("target").value;
       if(!action||!target)return;
       if(action==="reload"&&!confirm("Reload the selected displays?"))return;
+      if(action==="testAlert"){
+        const tv=screens.find(screen=>screen.id===target);
+        if(!tv || Date.now()-tv.seen.toMillis()>=100000)
+          return showToast("Select one online TV to test.","err");
+        const name=$("target").selectedOptions[0].textContent;
+        if(!confirm("Show a 10-second test alert and play the tornado tone on "+name+"?"))return;
+      }
       sendSignal("command",{target,action,token:crypto.randomUUID(),issued:Date.now()});
     };
     $("announce").onclick=()=>{

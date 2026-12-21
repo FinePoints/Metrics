@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.101";
+    const APP_VERSION = "1.3.0";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -770,6 +770,13 @@
       const action=e.target.dataset.action,target=$("target").value;
       if(!action||!target)return;
       if(action==="reload"&&!confirm("Reload the selected displays?"))return;
+      if(action==="testAlert"){
+        const tv=screens.find(screen=>screen.id===target);
+        if(!tv || Date.now()-tv.seen.toMillis()>=100000)
+          return showToast("Select one online TV to test.","err");
+        const name=$("target").selectedOptions[0].textContent;
+        if(!confirm("Show a 10-second test alert and play the tornado tone on "+name+"?"))return;
+      }
       sendSignal("command",{target,action,token:crypto.randomUUID(),issued:Date.now()});
     };
     $("announce").onclick=()=>{
