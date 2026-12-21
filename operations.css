@@ -149,3 +149,9 @@ body #remote[hidden],body #transport[hidden],body #kioskBtn[hidden],body .room-s
 }
 .rev-changes{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
 .rev-tag{display:inline-block;padding:2px 8px;border-radius:999px;background:#eef4ff;border:1px solid #c7d9fb;color:#003b99;font-size:11.5px;font-weight:700;line-height:1.35}
+.pair-box{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:14px;margin:10px 0;background:#f4f8ff;border:1px solid #c7d9fb;border-radius:12px}
+.pair-qr{width:148px;height:148px;flex:none;padding:6px;background:#fff;border:1px solid #d4e0ef;border-radius:10px;box-sizing:border-box}
+.pair-qr:empty{display:none}
+.pair-info{flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:4px}
+.pair-label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#475569}
+.pair-code{display:inline-block;font:900 28px/1.15 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.14em;color:#001e60;margin:2px 0}

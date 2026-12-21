@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.2.88";
+    const APP_VERSION = "1.2.89";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -598,6 +598,8 @@ const SHOUTOUT_THEMES = {
       clearInterval(screenTimer);
       screens=[];
       $("pairOutput").textContent="";
+      $("pairBox").hidden=true;
+      $("pairQr").replaceChildren();
       $("tvLink").textContent="";
       $("pairedTVs").replaceChildren();
       $("devices").replaceChildren();
@@ -605,7 +607,12 @@ const SHOUTOUT_THEMES = {
       $("noticeText").value="";
       $("target").replaceChildren(new Option("All displays","*"));
     }
-    let codeTimer;
+    let codeTimer, currentPairUrl="";
+    $("copyPairLink").onclick=async()=>{
+      if(!currentPairUrl)return;
+      try{await navigator.clipboard.writeText(currentPairUrl);showToast("Auto-pair link copied.","ok");}
+      catch{showToast("Copy failed. Share the QR code or 6-character code instead.","err");}
+    };
     $("issueTV").onclick=async()=>{
       const roomCode=state.selectedRoom;
       $("issueTV").disabled=true;
@@ -613,8 +620,15 @@ const SHOUTOUT_THEMES = {
         const {data}=await httpsCallable(functions,"manageTrustedKiosk")({action:"issue",roomCode});
         if(state.selectedRoom!==roomCode || !$("tvLink").textContent)return;
         clearTimeout(codeTimer);
-        $("pairOutput").textContent=data.code.match(/.{4}/g).join("-");
-        codeTimer=setTimeout(()=>$("pairOutput").textContent="",600000);
+        $("pairOutput").textContent=WaltonCast.formatPairCode(data.code);
+        const pairLink=new URL("display.html",location.href);
+        pairLink.searchParams.set("room",roomCode);
+        pairLink.searchParams.set("trusted","1");
+        pairLink.searchParams.set("pair",data.code);
+        currentPairUrl=pairLink.href;
+        try{$("pairQr").innerHTML=WaltonCast.qrSvg(currentPairUrl);}catch{$("pairQr").replaceChildren();}
+        $("pairBox").hidden=false;
+        codeTimer=setTimeout(()=>{$("pairOutput").textContent="";$("pairBox").hidden=true;currentPairUrl="";},600000);
       }catch(e){showToast(e.message,"err")}
       finally{$("issueTV").disabled=false}
     };

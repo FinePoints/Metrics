@@ -346,19 +346,26 @@ test("deleteRoom cleans up subcollections, room-scoped storage files and stale a
   assert(keys().some(k=>k.startsWith(root+"events/") && get(k.slice(root.length))?.action==="Room deleted"));
 });
 
-test("TV pairing is rate-limited and checkRoomStatus handles missing rights safely",async()=>{
-  const {call,legacy,seed,now,advance}=fixture();
+test("TV pairing is rate-limited, supports 6-char Room Admin codes, and checkRoomStatus handles missing rights safely",async()=>{
+  const {call,legacy,seed,get,now,advance}=fixture();
   legacy(master,"master");
   legacy("roomMeta/AA","roompass");
   await call("unlockMasterAdmin","owner",{password:"master"});
   const issued=await call("manageTrustedKiosk","owner",{action:"issue",roomCode:"AA"});
+  assert.match(issued.code,/^[A-HJ-NP-Z2-9]{6}$/);
   const pair=(uid,code)=>call("manageTrustedKiosk",uid,{action:"pair",roomCode:"AA",code});
-  for(let i=0;i<8;i++) await assert.rejects(pair("tv1","0000000000000000"),denied);
+  for(let i=0;i<8;i++) await assert.rejects(pair("tv1","AAAAAA"),denied);
   await assert.rejects(pair("tv1",issued.code),limited);
   advance(600001);
-  const fresh=await call("manageTrustedKiosk","owner",{action:"issue",roomCode:"AA"});
-  await pair("tv1",fresh.code);
+  seed("rooms/AA/adminSessions/room-admin",{uid:"room-admin",expiresAt:now()+60000});
   seed("rooms/AA/adminSessions/no-rights",{uid:"no-rights",username:"viewer",expiresAt:now()+60000});
+  await assert.rejects(call("manageTrustedKiosk","no-rights",{action:"issue",roomCode:"AA"}),denied);
+  const fresh=await call("manageTrustedKiosk","room-admin",{action:"issue",roomCode:"AA"});
+  assert.match(fresh.code,/^[A-HJ-NP-Z2-9]{6}$/);
+  await pair("tv1",fresh.code.slice(0,3)+"-"+fresh.code.slice(3));
+  assert(get("rooms/AA/trustedKiosks/tv1"));
+  await call("manageTrustedKiosk","room-admin",{action:"revoke",roomCode:"AA",deviceId:"tv1"});
+  assert(!get("rooms/AA/trustedKiosks/tv1"));
   const status=await call("checkRoomStatus","no-rights",{roomCode:"AA"});
   assert.equal(status.unlocked,true);
   assert.equal(status.canGenerate,false);
