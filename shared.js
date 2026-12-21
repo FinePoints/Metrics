@@ -134,7 +134,26 @@ const WaltonCast = (() => {
       history.replaceChildren();
       bin.replaceChildren();
       let saved = 0, deleted = 0;
-      function row(parent, slide, item, index) {
+      function describeChanges(oldVer, newVer) {
+        if (!oldVer || !newVer) return [];
+        const tags = [];
+        if ((oldVer.url || "") !== (newVer.url || "")) tags.push("Image replaced");
+        if ((oldVer.caption || "") !== (newVer.caption || "")) tags.push("Title changed");
+        if ((oldVer.description || "") !== (newVer.description || "")) tags.push("Description edited");
+        const oldDays = JSON.stringify((oldVer.days || []).slice().sort());
+        const newDays = JSON.stringify((newVer.days || []).slice().sort());
+        if ((oldVer.starts || 0) !== (newVer.starts || 0) || (oldVer.ends || 0) !== (newVer.ends || 0) ||
+            (oldVer.from || "") !== (newVer.from || "") || (oldVer.to || "") !== (newVer.to || "") || oldDays !== newDays) {
+          tags.push("Schedule updated");
+        }
+        if ((oldVer.seconds || 0) !== (newVer.seconds || 0)) {
+          const fmt = s => s ? s + "s" : "Default";
+          tags.push("Duration: " + fmt(oldVer.seconds) + " \u2192 " + fmt(newVer.seconds));
+        }
+        if ((oldVer.countdown || 0) !== (newVer.countdown || 0)) tags.push("Countdown updated");
+        return tags.length ? tags : ["Saved snapshot"];
+      }
+      function row(parent, slide, item, index, newer) {
         const inBin = index === null;
         const line = document.createElement("div");
         line.className = "recover-row";
@@ -148,6 +167,17 @@ const WaltonCast = (() => {
         const time = document.createElement("small");
         time.textContent = (inBin ? "Deleted " : "Saved ") + new Date((inBin ? item.trashed : item.saved) || item.timestamp).toLocaleString();
         info.append(title, time);
+        if (!inBin && newer) {
+          const changes = document.createElement("div");
+          changes.className = "rev-changes";
+          for (const text of describeChanges(item, newer)) {
+            const tag = document.createElement("span");
+            tag.className = "rev-tag";
+            tag.textContent = text;
+            changes.append(tag);
+          }
+          info.append(changes);
+        }
         if (item.description) {
           const desc = document.createElement("small");
           desc.textContent = item.description;
@@ -178,7 +208,7 @@ const WaltonCast = (() => {
         group.open = expanded.has(slide.id);
         label.textContent = slideLabel(slide) + " (" + versions.length + ")" + (slide.trashed ? " \u00b7 In Recycle Bin" : "");
         group.append(label);
-        versions.forEach((version, index) => row(group, slide, version, index));
+        versions.forEach((version, index) => row(group, slide, version, index, index === 0 ? slide : versions[index - 1]));
         history.append(group);
       }
       $("versionCount").textContent = saved;
