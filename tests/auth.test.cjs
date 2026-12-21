@@ -7,6 +7,7 @@ const vm = require("node:vm");
 const root = "artifacts/opdslide/public/data/";
 const master = "system/masterAdmin";
 const source = fs.readFileSync(require.resolve("../functions/index.js"), "utf8");
+const { verifyOwner, rotateMasterPassword } = require("../scripts/recover-master-admin.cjs");
 
 function fixture() {
   let now = Date.now(), tail = Promise.resolve();
@@ -80,6 +81,7 @@ function fixture() {
   }
   const mocks = {
     "firebase-admin":{initializeApp(){},firestore,storage,auth:()=>({verifyIdToken:async proof=>proof})},
+    "./password-credentials.cjs":require("../functions/password-credentials.cjs"),
     "otpauth":require("../functions/node_modules/otpauth"),
     "firebase-functions/v2/firestore":{onDocumentWrittenWithAuthContext:(_,fn)=>fn},
     "firebase-functions/v2/https":{onCall:f=>f,HttpsError},
@@ -92,7 +94,7 @@ function fixture() {
     records.set(root+path,{salt:salt.toString("hex"),
       passwordHash:crypto.pbkdf2Sync(password,salt,120000,32,"sha512").toString("hex")});
   }
-  return {call,legacy,deletedFiles,now:()=>now,seed:(key,data)=>records.set(root+key,data),advance:ms=>now+=ms,get:key=>records.get(root+key),keys:()=>[...records.keys()]};
+  return {call,db,legacy,deletedFiles,now:()=>now,seed:(key,data)=>records.set(root+key,data),advance:ms=>now+=ms,get:key=>records.get(root+key),keys:()=>[...records.keys()]};
 }
 
 const denied = {code:"permission-denied"};
@@ -374,4 +376,50 @@ test("TV pairing is rate-limited, supports 6-char Room Admin codes, and checkRoo
   const status=await call("checkRoomStatus","no-rights",{roomCode:"AA"});
   assert.equal(status.unlocked,true);
   assert.equal(status.canGenerate,false);
+});
+
+test("master recovery requires the verified user to be a direct project owner",async()=>{
+  const identity={id:"google-owner-id",email:"owner@example.test",verified_email:true};
+  const credential={getAccessToken:async()=>({access_token:"test-token"})};
+  const getOwner=(user,bindings)=>verifyOwner(credential,async (url, request)=>{
+    assert.equal(request.headers.Authorization,"Bearer test-token");
+    if(url.endsWith("/userinfo"))return {ok:true,json:async()=>user};
+    assert.equal(url,"https://cloudresourcemanager.googleapis.com/v1/projects/opdslide:getIamPolicy");
+    assert.equal(request.method,"POST");
+    assert.deepEqual(JSON.parse(request.body),{options:{requestedPolicyVersion:3}});
+    return {ok:true,json:async()=>({bindings})};
+  });
+  const owner={role:"roles/owner",members:["user:owner@example.test"]};
+  assert.equal(await getOwner(identity,[owner]),identity);
+  await assert.rejects(getOwner({...identity,verified_email:false},[owner]),/verified Google user/);
+  await assert.rejects(getOwner(identity,[{...owner,role:"roles/editor"}]),/directly assigned the Owner role/);
+  await assert.rejects(getOwner(identity,[{...owner,members:["user:other@example.test"]}]),/directly assigned the Owner role/);
+  await assert.rejects(getOwner(identity,[{...owner,condition:{expression:"false"}}]),/directly assigned the Owner role/);
+});
+
+test("master recovery rotates the password and revokes only master sessions while preserving the authenticator",async()=>{
+  const {call,db,legacy,now,seed,get,keys} = fixture();
+  const owner={id:"google-owner-id"};
+  const reset=secret=>rotateMasterPassword(db,secret,owner,now);
+  await assert.rejects(reset("replacement-password"),/has not been initialized/);
+  legacy(master,"original-password");
+  const old=get(master);
+  const otpSecret=require("../functions/node_modules/otpauth").Secret.fromUTF8("synthetic seed for recovery tests").base32;
+  seed(master,{...old,otpSecret,otpStep:0});
+  seed(master+"/sessions/control-center",{expiresAt:now()+10000});
+  seed("rooms/AA/adminSessions/room-admin",{expiresAt:now()+10000});
+  await assert.rejects(reset("tiny"),/6 to 256 characters/);
+  assert(get(master+"/sessions/control-center"));
+  await reset("replacement-password");
+  assert.notEqual(get(master).salt,old.salt);
+  assert.equal(get(master).otpSecret,otpSecret);
+  assert.equal(get(master).otpStep,0);
+  assert(!get(master+"/sessions/control-center"));
+  assert(get("rooms/AA/adminSessions/room-admin"));
+  assert(keys().filter(key=>key.startsWith(root+"events/")).some(key=>
+    get(key.slice(root.length)).action==="Master password recovered by project owner"));
+  await assert.rejects(call("unlockMasterAdmin","owner",{password:"replacement-password"}),denied);
+  const code=new (require("../functions/node_modules/otpauth").TOTP)({secret:otpSecret}).generate({timestamp:now()});
+  await assert.rejects(call("unlockMasterAdmin","owner",{password:"original-password",code}),denied);
+  await call("unlockMasterAdmin","owner",{password:"replacement-password",code});
 });

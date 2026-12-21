@@ -57,6 +57,18 @@ The panel lists active master sessions and selected-room sessions. Refresh manua
 
 Authenticator setup uses a private time-based setup key and six-digit codes. Save a secure backup of your authenticator before enabling it. Enter the current master password, generate a setup key, add it to an authenticator app and verify the code. Security changes sign out master sessions. Wait for a new code after setup. Losing both the key and authenticator requires project-owner assistance.
 
+### Recover a forgotten Master Admin password
+
+Use Google Cloud Shell with Node.js 22 and a Google user directly assigned **Owner** on Firebase project `opdslide`. Open a checkout of this repository and run:
+
+```sh
+gcloud auth application-default login --scopes=https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/userinfo.email
+npm ci --prefix functions
+node scripts/recover-master-admin.cjs
+```
+
+The command verifies your Google Cloud identity and project role before asking you to confirm the project and enter the new password twice. The password prompts are hidden. The command changes the Master Admin password and signs out its Control Center sessions in one transaction. Your existing authenticator remains required if enabled. Any existing sign-in cooldown still applies. No Firebase deployment is needed.
+
 ## Publishing and playback
 
 - Control Center can require review for room uploads and edits, hold individual slides, and approve them. Submitting a replacement pauses that slide until approved. Reordering alone keeps the approval state. Disabling review leaves already held slides pending. Holding a slide controls playback. Authorized room clients can still read it.

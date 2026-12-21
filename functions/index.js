@@ -15,8 +15,7 @@ function normalizeRoomCode(raw) {
   return String(raw || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
 }
 
-const { promisify } = require("node:util");
-const derive = promisify(crypto.pbkdf2);
+const { credentials: passwordCredentials, matches } = require("./password-credentials.cjs");
 const ROOT = "artifacts/" + APP_ID + "/public/data";
 const masterPath = ROOT + "/system/masterAdmin";
 const masterSession = uid => db.doc(masterPath + "/sessions/" + uid);
@@ -25,7 +24,6 @@ const roomPath = room => ROOT + "/rooms/" + room;
 const timestamp = () => admin.firestore.FieldValue.serverTimestamp();
 const remove = () => admin.firestore.FieldValue.delete();
 const randomHex = () => crypto.randomBytes(16).toString("hex");
-const iterations = 220000;
 
 function identity(request) {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Sign in first.");
@@ -47,18 +45,7 @@ function password(input, fresh = false) {
 }
 
 async function credentials(secret) {
-  const salt = randomHex();
-  const key = await derive(secret, Buffer.from(salt, "hex"), iterations, 32, "sha512");
-  return { salt, passwordHash: key.toString("hex"), iterations, updatedAt: timestamp() };
-}
-
-async function matches(secret, record) {
-  // Preserve the original work factor for passwords saved before 1.2.62.
-  const rounds = record?.iterations ?? 120000;
-  if (![120000, iterations].includes(rounds) || !/^[a-f0-9]{32}$/i.test(record?.salt) ||
-      !/^[a-f0-9]{64}$/i.test(record?.passwordHash)) return false;
-  const key = await derive(secret, Buffer.from(record.salt, "hex"), rounds, 32, "sha512");
-  return crypto.timingSafeEqual(key, Buffer.from(record.passwordHash, "hex"));
+  return { ...await passwordCredentials(secret), updatedAt: timestamp() };
 }
 
 function active(snapshot) {
