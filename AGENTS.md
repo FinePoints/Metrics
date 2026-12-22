@@ -21,3 +21,11 @@ WaltonCast is a static website with a Firebase backend. GitHub repository: FineP
 
 - Open a focused PR and summarize the tests and any rollout steps. Use the next patch version for app releases and keep the page versions, asset references and service worker cache version consistent. Documentation-only changes can keep the app version.
 - Leave production deployment and PR merge to the user unless they explicitly ask you to perform them. For backend releases, give one copy-and-paste Google Cloud Shell command using the exact release commit and deploy only the changed Firebase targets. Follow the release order in `ROLLOUT.md`, then have the user verify one online kiosk before refreshing the rest.
+
+## Write on GitHub
+
+- **PR titles.** Name the change in plain language and use WaltonCast’s UI terms where relevant. For an app release, lead with the version, as in `v1.3.3 shows progress when sending to the slideshow`. For maintenance and documentation, use a short action title, as in `Use Node.js 24 runtimes for checkout and setup-node`.
+- **Commit subjects.** Start with an action verb and describe the specific change, as in `Show upload and publication progress when sending a slide`.
+- **PR descriptions.** Use `Summary` and `Verification`, and add `Rollout` when someone needs to take a step. Explain what changes for the user or operator. Name the checks that ran and their results, and distinguish simulated checks from live verification. State any failed or skipped checks that affect confidence. Include deployment targets or manual verification only when they apply.
+- **PR and issue comments.** Post comments when there is a decision, blocker, new result, or handoff the reader needs. Lead with the outcome, link the relevant commit, code line, or workflow run, and say who needs to act when there is a next step. For a review finding, link the affected code and explain what breaks and when.
+- **Follow-up edits.** Keep the existing PR title and description current as the scope or verification changes. Put the lasting summary there so the next maintainer or agent can understand the PR without reading the whole comment thread.
