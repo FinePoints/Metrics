@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "1.3.2";
+const APP_VERSION = "1.3.3";
 const SCHEDULED_REPLACEMENTS_ENABLED = false;
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
@@ -1718,7 +1718,25 @@ $("viewSelect").addEventListener("change",()=>{
   updateSendMode();
 });
 
+function setSendProgress(percent, message, state = "sending") {
+  const panel = $("sendProgress");
+  const status = $("sendProgressStatus");
+  panel.hidden = false;
+  panel.dataset.state = state;
+  $("sendProgressBar").value = percent;
+  $("sendProgressPercent").textContent = `${percent}%`;
+  $("sendProgressHint").hidden = state !== "sending";
+  if (status.textContent !== message) status.textContent = message;
+}
+
+function warnBeforeLeavingDuringSend(event) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+
 async function sendToSlideshow() {
+  const btn = $("sendSlideBtn");
+  if (btn.disabled) return;
   const scheduling=SCHEDULED_REPLACEMENTS_ENABLED&&$("replaceMode").checked;
   const replaceAt=scheduling?Date.parse($("replaceTime").value):0;
   if(scheduling&&!(replaceAt>Date.now()))return showToast("Choose a future replacement time.");
@@ -1735,13 +1753,14 @@ async function sendToSlideshow() {
     return;
   }
 
-  const btn = $("sendSlideBtn");
   const exportBtn = $("exportBtn");
   $("replaceMode").disabled=$("replaceTime").disabled=$("viewSelect").disabled=true;
   $("disconnectSlideshowBtn").disabled=true;
   btn.disabled = true;
   exportBtn.disabled = true;
   btn.textContent = "Rendering Slide...";
+  window.addEventListener("beforeunload", warnBeforeLeavingDuringSend);
+  setSendProgress(0, "Preparing slide");
   setSlideshowStatus(`Rendering ${buildSlideCaption(view)}...`);
 
   try {
@@ -1749,6 +1768,7 @@ async function sendToSlideshow() {
     const blob = await canvasToJpegBlob(canvas, EXPORT_JPEG_QUALITY);
 
     btn.textContent = "Connecting...";
+    setSendProgress(10, "Checking room access");
     const { auth, db, storage, functions, fsMod, stMod, fnMod } = await getFirebaseClients();
     const uid = auth.currentUser.uid;
     const st = await fnMod.httpsCallable(functions, "checkRoomStatus")({ roomCode: room });
@@ -1757,9 +1777,6 @@ async function sendToSlideshow() {
       if(room===getActiveRoomCode())connectionState("expired");
       throw new Error("Session expired.");
     }
-
-    btn.textContent = "Uploading...";
-    setSlideshowStatus(`Uploading to Room ${room}...`);
 
     const exportMeta = SLIDE_EXPORT_MAP[view] || { docId: `slide_${view}`, fileName: `${VIEWS[view].file}.jpg` };
     const photoDocRef = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "rooms", room, "photos", exportMeta.docId);
@@ -1777,16 +1794,24 @@ async function sendToSlideshow() {
     const publicationRef = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "rooms", room, "studioUploads", fileId);
     const storageRef = stMod.ref(storage, storagePath);
 
-    await stMod.uploadBytes(storageRef, blob, {
-      contentType: "image/jpeg",
-      cacheControl: "no-cache, max-age=0",
-      customMetadata: {
-        uid,
-        source: "slide-metrics",
-        stagedStudio: "1",
-        slideType: view
-      }
+    btn.textContent = "Uploading...";
+    setSendProgress(15, "Uploading slide");
+    setSlideshowStatus(`Uploading to Room ${room}...`);
+    await new Promise((resolve, reject) => {
+      const task = stMod.uploadBytesResumable(storageRef, blob, {
+        contentType: "image/jpeg",
+        cacheControl: "no-cache, max-age=0",
+        customMetadata: { uid, source: "slide-metrics", stagedStudio: "1", slideType: view }
+      });
+      task.on("state_changed", snapshot => {
+        const ratio = snapshot.totalBytes ? snapshot.bytesTransferred / snapshot.totalBytes : 0;
+        const percent = Math.max($("sendProgressBar").value, 15 + Math.round(75 * ratio));
+        setSendProgress(percent, "Uploading slide");
+      }, reject, resolve);
     });
+
+    btn.textContent = "Publishing...";
+    setSendProgress(95, "Publishing to slideshow");
 
     const nowTs = Date.now();
     let awaitingReview=false;
@@ -1819,6 +1844,10 @@ async function sendToSlideshow() {
       });
       throw txErr;
     }
+    const sentMessage = replaceAt
+      ? (awaitingReview ? "Replacement queued for approval" : "Replacement scheduled")
+      : (awaitingReview ? "Sent for approval" : "Published to slideshow");
+    setSendProgress(100, sentMessage, "complete");
     if(replaceAt){
       $("replaceTime").value="";
       $("replaceMode").checked=false;
@@ -1852,9 +1881,11 @@ async function sendToSlideshow() {
     } else if (code) {
       msg = `Firebase error (${code}).`;
     }
+    setSendProgress($("sendProgressBar").value, msg, "failed");
     setSlideshowStatus(msg, "err");
     showToast(msg);
   } finally {
+    window.removeEventListener("beforeunload", warnBeforeLeavingDuringSend);
     $("replaceMode").disabled=$("replaceTime").disabled=$("viewSelect").disabled=false;
     updateSendMode();
     btn.disabled = false;
