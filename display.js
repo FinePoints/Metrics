@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.3.4";
+    const APP_VERSION = "1.3.5";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1266,7 +1266,10 @@ async function signIntoRoom(room,password,remember){
 
     const playbackKey="wc-playback:"+ROOM_CODE;
     let prefs68=readLocal(playbackKey)||{}, sleeping=false, weatherTakeover=false;
-    let weatherData=null, weatherTimer=null, weatherGen=0, lastTornadoAlertId="";
+    // NWS recommends waiting at least 30 seconds between alert requests.
+    const WEATHER_POLL_MS=30000;
+    let weatherAlerts=[], weatherAlert=null, weatherTimer=null, weatherRequest=null, weatherNextAt=0;
+    let lastTornadoAlertId="";
     function showPlaybackControls(){
       $("transition").value=prefs68.transition||"cut";
       $("sleepAt").value=prefs68.sleepAt||"";
@@ -1277,27 +1280,49 @@ async function signIntoRoom(room,password,remember){
         : "Quiet hours pause slides in TV local time. Enter a 5-digit U.S. ZIP for NWS alert banners and full-screen Tornado Warnings (leave blank to disable).";
     }
     function stopWeatherPolling(){
-      clearInterval(weatherTimer);weatherTimer=null;weatherGen++;weatherData=null;
+      clearTimeout(weatherTimer);
+      weatherTimer=null;
+      weatherRequest?.abort();
+      weatherRequest=null;
+      weatherAlerts=[];
+      weatherAlert=null;
     }
     async function refreshWeather(){
-      if(!state.kiosk||!navigator.onLine||!prefs68.weatherZip||!Number.isFinite(prefs68.weatherLat)||!Number.isFinite(prefs68.weatherLon))return;
-      const gen=++weatherGen;
-      try{
-        const next=await Cast.fetchWeather(prefs68.weatherLat,prefs68.weatherLon);
-        if(gen!==weatherGen||!state.kiosk)return;
-        weatherData=next;
-        applyOverlays(Date.now());
-      }catch(e){console.warn("NWS weather refresh failed",e?.message||e)}
-    }
-    function syncWeatherPolling(){
-      clearInterval(weatherTimer);weatherTimer=null;
-      if(!state.kiosk||!prefs68.weatherZip||!Number.isFinite(prefs68.weatherLat)||!Number.isFinite(prefs68.weatherLon)){
-        weatherData=null;
-        applyOverlays(Date.now());
+      clearTimeout(weatherTimer);
+      weatherTimer=null;
+      if(!state.kiosk||!navigator.onLine||!prefs68.weatherZip||weatherRequest||
+        !Number.isFinite(prefs68.weatherLat)||!Number.isFinite(prefs68.weatherLon))return;
+      const delay=weatherNextAt-Date.now();
+      if(delay>0){
+        weatherTimer=setTimeout(refreshWeather,delay);
         return;
       }
+      const request=new AbortController();
+      weatherRequest=request;
+      weatherNextAt=Date.now()+WEATHER_POLL_MS;
+      const timeout=setTimeout(()=>request.abort(),12000);
+      try {
+        const alerts=await Cast.fetchWeatherAlerts(prefs68.weatherLat,prefs68.weatherLon,request.signal);
+        if(weatherRequest!==request)return;
+        weatherAlerts=alerts;
+        weatherAlert=Cast.pickWeatherAlert(alerts);
+        applyOverlays(Date.now());
+      } catch(e) {
+        if(weatherRequest!==request)return;
+        if(e.retryAfterMs)weatherNextAt=Math.max(weatherNextAt,Date.now()+e.retryAfterMs);
+        console.warn("NWS weather refresh failed",e?.message||e);
+      } finally {
+        clearTimeout(timeout);
+        if(weatherRequest===request){
+          weatherRequest=null;
+          refreshWeather();
+        }
+      }
+    }
+    function syncWeatherPolling(){
+      stopWeatherPolling();
+      applyOverlays(Date.now());
       refreshWeather();
-      weatherTimer=setInterval(refreshWeather,300000);
     }
     $("savePlayback").onclick=async()=>{
       const sleepAt=$("sleepAt").value,wakeAt=$("wakeAt").value;
@@ -1325,20 +1350,22 @@ async function signIntoRoom(room,password,remember){
       return onSnapshot(doc(db,...roomPath(),"broadcast","playback"),snap=>{
         if(snap.metadata?.fromCache&&!snap.exists())return;
         const d=snap.data()||{};
-        const prevZip=prefs68.weatherZip||"";
+        const {weatherZip,weatherLat,weatherLon}=prefs68;
         prefs68={
           sleepAt:d.sleepAt||"",wakeAt:d.wakeAt||"",transition:d.transition||"cut",
           weatherZip:d.weatherZip||"",weatherLat:Number(d.weatherLat)||0,weatherLon:Number(d.weatherLon)||0,weatherLabel:d.weatherLabel||""
         };
         saveLocal(playbackKey,prefs68);
         showPlaybackControls();
-        if(state.kiosk && prevZip!==prefs68.weatherZip)syncWeatherPolling();
+        if(state.kiosk && (weatherZip!==prefs68.weatherZip || weatherLat!==prefs68.weatherLat ||
+          weatherLon!==prefs68.weatherLon))syncWeatherPolling();
         updatePlayback();
       },e=>console.warn("Playback settings unavailable",e.code));
     }
     function applyOverlays(now){
       const alertActive=!$("alertScreen").hidden;
-      const wAlert=weatherData?.alert && (!weatherData.alert.expires || weatherData.alert.expires>now) ? weatherData.alert : null;
+      if(weatherAlert?.expires && weatherAlert.expires<=now)weatherAlert=Cast.pickWeatherAlert(weatherAlerts,now);
+      const wAlert=weatherAlert;
       const wasTakeover=weatherTakeover;
       weatherTakeover=Boolean(state.kiosk && !alertActive && wAlert?.level==="takeover");
       $("weatherScreen").hidden=!weatherTakeover;
@@ -1888,6 +1915,7 @@ async function signIntoRoom(room,password,remember){
       state.adminUnlocked=false;
       if(!displayAuthorized && state.kiosk && !closing){
         state.kiosk=false;
+        stopWeatherPolling();
         stopPlaybackTimers();
         clearTimeout(imageRetryTimer);
         clearTimeout(kioskIdleTimer);
@@ -2449,12 +2477,14 @@ async function signIntoRoom(room,password,remember){
       if(trusted)setInterval(renewTV,60000);
       window.addEventListener("offline", () => setConn("Offline (Cached)", "warn"));
       window.addEventListener("online", () => {
+        refreshWeather();
         if (!state.uid) initFirebase();
         else attachRoomListeners();
         preloadSlides();
       });
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") {
+          refreshWeather();
           if (!state.uid) initFirebase();
           else attachRoomListeners();
         }
