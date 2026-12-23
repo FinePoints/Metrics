@@ -181,7 +181,6 @@ const Cast = (()=>{
     }
   }
   const weatherGridCache = new Map();
-  const TAKEOVER_EVENTS = /^(?:Tornado|Severe Thunderstorm) Warning$/i;
 
   function weatherIcon(short = "") {
     const s = String(short).toLowerCase();
@@ -214,16 +213,16 @@ const Cast = (()=>{
       if (p.messageType === "Cancel") continue;
       const expires = p.expires ? Date.parse(p.expires) : 0;
       if (expires && expires <= now) continue;
-      const takeover = TAKEOVER_EVENTS.test(p.event);
-      const score = (takeover ? 10 : 0) + (rank[p.severity] || 0);
+      const tornadoWarning = /^Tornado Warning$/i.test(p.event);
+      const score = (tornadoWarning ? 10 : 0) + (rank[p.severity] || 0);
       if (!best || score > best.score) {
         best = {
           score,
           id: String(f?.id || p.id || `${p.event}|${expires}`),
-          level: takeover ? "takeover" : "banner",
+          level: tornadoWarning ? "takeover" : "banner",
           theme: weatherTheme(p.event),
           event: String(p.event),
-          actualTornadoWarning: /^Tornado Warning$/i.test(p.event) && p.status === "Actual" &&
+          actualTornadoWarning: tornadoWarning && p.status === "Actual" &&
             (p.messageType === "Alert" || p.messageType === "Update") && expires > now,
           severity: String(p.severity || "Severe"),
           urgency: String(p.urgency || "").trim(),
