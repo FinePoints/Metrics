@@ -116,3 +116,20 @@ test("only valid, actual tornado warning issuances and updates can play the live
   }
   assert.equal(Cast.playLiveTornadoTone(pick({}),Date.parse(expires)),false);
 });
+
+test("NWS alert refresh fetches only the active alerts and distinguishes failed and empty responses",async t=>{
+  const signal=new AbortController().signal;
+  const request=t.mock.method(globalThis,"fetch",async (url,options)=>{
+    assert.equal(url,"https://api.weather.gov/alerts/active?point=36.3729,-94.2088");
+    assert.equal(options.signal,signal);
+    return new Response(JSON.stringify({features:[]}));
+  });
+  assert.deepEqual(await Cast.fetchWeatherAlerts(36.3729,-94.2088,signal),[]);
+  assert.equal(request.mock.callCount(),1);
+  request.mock.mockImplementation(async()=>new Response(null,{status:503}));
+  await assert.rejects(Cast.fetchWeatherAlerts(36.3729,-94.2088,signal),/HTTP 503/);
+  request.mock.mockImplementation(async()=>new Response(null,{status:429,headers:{"Retry-After":"90"}}));
+  await assert.rejects(Cast.fetchWeatherAlerts(36.3729,-94.2088,signal),{retryAfterMs:90000});
+  request.mock.mockImplementation(async()=>new Response("{}"));
+  await assert.rejects(Cast.fetchWeatherAlerts(36.3729,-94.2088,signal),/Invalid NWS alert response/);
+});

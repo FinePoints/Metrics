@@ -180,7 +180,6 @@ const Cast = (()=>{
       line.append(btn);
     }
   }
-  const weatherGridCache = new Map();
 
   function weatherIcon(short = "") {
     const s = String(short).toLowerCase();
@@ -252,34 +251,24 @@ const Cast = (()=>{
     return { weatherZip: zip, weatherLat: +lat.toFixed(4), weatherLon: +lon.toFixed(4), weatherLabel: label.slice(0, 80) };
   }
 
-  async function fetchWeather(lat, lon) {
+  async function fetchWeatherAlerts(lat, lon, signal) {
     const key = lat.toFixed(4) + "," + lon.toFixed(4);
-    const headers = { Accept: "application/geo+json" };
-    const alertsPromise = fetch("https://api.weather.gov/alerts/active?point=" + key, {
-      headers, signal: AbortSignal.timeout?.(12000)
-    }).then(r => r.ok ? r.json() : null).catch(() => null);
-
-    let hourlyUrl = weatherGridCache.get(key);
-    if (!hourlyUrl) {
-      const pts = await fetch("https://api.weather.gov/points/" + key, {
-        headers, signal: AbortSignal.timeout?.(12000)
-      }).then(r => r.ok ? r.json() : null).catch(() => null);
-      hourlyUrl = pts?.properties?.forecastHourly || "";
-      if (hourlyUrl) weatherGridCache.set(key, hourlyUrl);
+    const response = await fetch("https://api.weather.gov/alerts/active?point=" + key, {
+      headers: { Accept: "application/geo+json" }, signal
+    });
+    if (!response.ok) {
+      const error = new Error("NWS alerts unavailable (HTTP " + response.status + ").");
+      const retry = response.headers.get("Retry-After");
+      if (retry) {
+        const delay = /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - Date.now();
+        if (Number.isFinite(delay) && delay > 0) error.retryAfterMs = delay;
+      }
+      if (response.status === 429) error.retryAfterMs ??= 60000;
+      throw error;
     }
-
-    const [alertsData, hourlyData] = await Promise.all([
-      alertsPromise,
-      hourlyUrl ? fetch(hourlyUrl, { headers, signal: AbortSignal.timeout?.(12000) }).then(r => r.ok ? r.json() : null).catch(() => null) : null
-    ]);
-
-    const period = hourlyData?.properties?.periods?.[0];
-    const temp = period && Number.isFinite(period.temperature) ? `${period.temperature}\u00b0${period.temperatureUnit || "F"}` : "";
-    const short = period?.shortForecast || "";
-    const wind = period?.windSpeed || "";
-    const alert = alertsData ? pickWeatherAlert(alertsData.features) : null;
-    if (!temp && !alert) throw Error("Weather temporarily unavailable.");
-    return { temp, short, wind, icon: weatherIcon(short), alert, updatedAt: Date.now() };
+    const data = await response.json();
+    if (!Array.isArray(data?.features)) throw new Error("Invalid NWS alert response.");
+    return data.features;
   }
 
   let audioCtx = null;
@@ -332,6 +321,6 @@ const Cast = (()=>{
     return playTornadoTone();
   }
 
-  return {due,archive,promotion,effective,queueError,replacementPanel,changeQueue,watchDue,status,options,duration,between,time,countdown,alerts,health,notifications,weatherIcon,pickWeatherAlert,lookupZip,fetchWeather,unlockWeatherAudio,playTornadoTone,playLiveTornadoTone};
+  return {due,archive,promotion,effective,queueError,replacementPanel,changeQueue,watchDue,status,options,duration,between,time,countdown,alerts,health,notifications,weatherIcon,pickWeatherAlert,lookupZip,fetchWeatherAlerts,unlockWeatherAudio,playTornadoTone,playLiveTornadoTone};
 })();
 if(typeof module!=="undefined")module.exports=Cast;
