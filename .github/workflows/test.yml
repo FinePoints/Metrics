@@ -30,3 +30,16 @@ jobs:
           done
       - name: Run unit tests
         run: node --test tests/auth.test.cjs tests/playback.test.cjs
+
+      - name: Set up Java for Firebase emulators
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Firebase emulator test tools
+        run: npm install --no-save --no-package-lock --ignore-scripts firebase@11.10.0 @firebase/rules-unit-testing@4.0.1 firebase-tools@14.27.0
+      - name: Run Firebase emulator tests
+        env:
+          GCLOUD_PROJECT: demo-waltoncast
+        run: |
+          npx --no-install firebase emulators:exec --config firebase.test.json --project demo-waltoncast --only firestore,storage,auth 'node tests/rules.cjs && node tests/integration.cjs'
