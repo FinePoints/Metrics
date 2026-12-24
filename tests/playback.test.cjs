@@ -1,5 +1,7 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
+const { readFileSync }=require("node:fs");
+const { runInNewContext }=require("node:vm");
 const Cast=require("../operations.js");
 test("recurring schedules include overnight windows on the starting weekday",()=>{
   const weekly={days:[1],from:"22:00",to:"06:00"};
@@ -141,4 +143,52 @@ test("NWS alert selection skips warnings without a valid future expiration",()=>
     assert.equal(Cast.pickWeatherAlert([tornado],now),null);
     assert.equal(Cast.pickWeatherAlert([tornado,advisory],now).event,"Blizzard Warning");
   }
+});
+
+test("kiosk shell uses its cached copy during host failures", async () => {
+  const scope = "https://waltoncast.example/";
+  const handlers = {};
+  const saved = new Map();
+  let serverResponse;
+  let writes = 0;
+  runInNewContext(readFileSync(require.resolve("../sw.js"), "utf8"), {
+    URL, Response,
+    self: { registration: { scope }, addEventListener: (name, fn) => { handlers[name] = fn; } },
+    fetch: async () => {
+      if (serverResponse === null) throw Error("Network disconnected");
+      return serverResponse;
+    },
+    caches: { open: async () => ({
+      match: async key => saved.get(key),
+      put: async (key, response) => { writes++; saved.set(key, response); }
+    }) }
+  });
+
+  async function request(path, status, mode = "navigate") {
+    serverResponse = status === null ? null : { status, type: "basic", headers: new Headers(),
+      clone() { return this; } };
+    let response;
+    const pending = [];
+    handlers.fetch({
+      request: { url: scope + path, method: "GET", mode, headers: new Headers() },
+      respondWith: result => { response = result; },
+      waitUntil: result => { pending.push(result); }
+    });
+    const result = await response;
+    await Promise.all(pending);
+    return result;
+  }
+
+  const kiosk = "display.html?room=TEST&kiosk=1&trusted=1";
+  const shell = await request(kiosk, 200);
+  const script = await request("display.js?v=fixture", 200, "cors");
+  assert.equal(await request(kiosk, 503), shell);
+  assert.equal(await request("display.js?v=fixture", 502, "cors"), script);
+  assert.equal(await request(kiosk, null), shell);
+  assert.equal((await request(kiosk, 403)).status, 403);
+  assert.equal((await request(kiosk, 404)).status, 404);
+  assert.equal((await request("admin.html", 503)).status, 503);
+  assert.equal((await request("index.html", 503)).status, 503);
+  assert.equal(await request("display.html?room=TEST&nocache=1", 503), undefined);
+  assert.equal(writes, 2);
 });
