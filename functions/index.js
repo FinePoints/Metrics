@@ -610,7 +610,12 @@ exports.deleteRoom = onCall(async request => {
   if (paths.size) {
     const bucket = admin.storage().bucket();
     for (const sp of paths) {
-      await bucket.file(sp).delete().catch(() => {});
+      try {
+        await bucket.file(sp).delete({ ignoreNotFound: true });
+      } catch (error) {
+        console.warn("Room image cleanup failed", roomCode, error?.code);
+        throw new HttpsError("unavailable", "Some room images could not be removed. Try deleting the room again.");
+      }
     }
   }
 
