@@ -97,20 +97,22 @@ async function main() {
     throw new Error("Run this command in an interactive Google Cloud Shell without arguments.");
   }
   if (process.env.FIRESTORE_EMULATOR_HOST) throw new Error("Unset FIRESTORE_EMULATOR_HOST before running production recovery.");
-  const admin = require("../functions/node_modules/firebase-admin");
-  const credential = admin.credential.applicationDefault();
+  const requireFunctions = require("node:module").createRequire(require.resolve("../functions/package.json"));
+  const { applicationDefault, deleteApp, initializeApp } = requireFunctions("firebase-admin/app");
+  const { FieldValue, getFirestore } = requireFunctions("firebase-admin/firestore");
+  const credential = applicationDefault();
   const owner = await verifyOwner(credential);
   const password = await promptForReset(owner);
   if (password === null) {
     console.log("Recovery cancelled.");
     return;
   }
-  const app = admin.initializeApp({ projectId: PROJECT, credential });
+  const app = initializeApp({ projectId: PROJECT, credential });
   try {
-    await rotateMasterPassword(admin.firestore(app), password, owner, admin.firestore.FieldValue.serverTimestamp);
+    await rotateMasterPassword(getFirestore(app), password, owner, FieldValue.serverTimestamp);
     console.log("Master Admin password changed. Sign in to Control Center with the new password.");
   } finally {
-    await app.delete();
+    await deleteApp(app);
   }
 }
 

@@ -4,8 +4,9 @@ const id = "demo-waltoncast";
 if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST ||
     process.env.GCLOUD_PROJECT!==id) throw Error("Run against demo-waltoncast only.");
 const api = require("../functions");
-const admin = require("../functions/node_modules/firebase-admin");
-const db = admin.firestore();
+const requireFunctions = require("node:module").createRequire(require.resolve("../functions/package.json"));
+const { getFirestore } = requireFunctions("firebase-admin/firestore");
+const db = getFirestore();
 const {TOTP}=require("../functions/node_modules/otpauth");
 const roomCode="TEST68", password="testpassword";
 const root="artifacts/opdslide/public/data/";
