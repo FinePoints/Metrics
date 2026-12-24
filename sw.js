@@ -1,4 +1,4 @@
-const CACHE_NAME = "slide-metrics-v1.3.6";
+const CACHE_NAME = "slide-metrics-v1.3.7";
 const scope = self.registration.scope;
 
 const sdk = ["app","auth","storage","functions","firestore"].map(name =>
@@ -91,15 +91,18 @@ self.addEventListener("fetch", event => {
     await cache.put(key, copy);
   }).catch(() => {}));
 
-  event.respondWith(network.catch(async () => {
+  event.respondWith((async () => {
+    const response = await network.catch(() => null);
+    if (response && response.status < 500) return response;
     try {
       const cache = await caches.open(CACHE_NAME);
       const saved = await cache.match(key);
       if (saved) return saved;
     } catch {}
+    if (response) return response;
     if (request.mode === "navigate") return offlinePage();
     return new Response("Offline. Reconnect and reload WaltonCast.", {
       status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" }
     });
-  }));
+  })());
 });
