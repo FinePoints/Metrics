@@ -74,13 +74,15 @@ function fixture({removeFile}={}) {
       return operation;
     }
   };
-  const firestore = Object.assign(()=>db,{FieldValue:{serverTimestamp:()=>now, delete:()=>erase}});
+  const FieldValue = {serverTimestamp:()=>now, delete:()=>erase};
   const storage = ()=>({bucket:()=>({file:path=>({delete:async options=>{await removeFile?.(path,options);deletedFiles.push(path);}})})});
   class HttpsError extends Error {
     constructor(code,message) {super(message); this.code=code;}
   }
   const mocks = {
-    "firebase-admin":{initializeApp(){},firestore,storage,auth:()=>({verifyIdToken:async proof=>proof})},
+    "firebase-admin/app":{initializeApp(){}},
+    "firebase-admin/firestore":{getFirestore:()=>db,FieldValue},
+    "firebase-admin/storage":{getStorage:storage},
     "./password-credentials.cjs":require("../functions/password-credentials.cjs"),
     "otpauth":require("../functions/node_modules/otpauth"),
     "firebase-functions/v2/firestore":{onDocumentWrittenWithAuthContext:(_,fn)=>fn},
