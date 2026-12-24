@@ -223,7 +223,7 @@ async function signIntoRoom(room,password,remember){
     let signedAccount=null;
     function allowed(permission){
       if(trusted)return false;
-      if(!signedAccount?.username)return true;
+      if(!signedAccount?.username)return permission!=="approve";
       return signedAccount.rights?.includes(permission)===true;
     }
     function isAdminUnlocked() {
@@ -1269,7 +1269,7 @@ async function signIntoRoom(room,password,remember){
     // NWS recommends waiting at least 30 seconds between alert requests.
     const WEATHER_POLL_MS=30000;
     let weatherAlerts=[], weatherAlert=null, weatherTimer=null, weatherRequest=null, weatherNextAt=0;
-    let lastTornadoAlertId="";
+    let weatherRefreshFailed=false, lastTornadoAlertId="";
     function showPlaybackControls(){
       $("transition").value=prefs68.transition||"cut";
       $("sleepAt").value=prefs68.sleepAt||"";
@@ -1286,6 +1286,7 @@ async function signIntoRoom(room,password,remember){
       weatherRequest=null;
       weatherAlerts=[];
       weatherAlert=null;
+      weatherRefreshFailed=false;
     }
     async function refreshWeather(){
       clearTimeout(weatherTimer);
@@ -1304,12 +1305,15 @@ async function signIntoRoom(room,password,remember){
       try {
         const alerts=await Cast.fetchWeatherAlerts(prefs68.weatherLat,prefs68.weatherLon,request.signal);
         if(weatherRequest!==request)return;
+        weatherRefreshFailed=false;
         weatherAlerts=alerts;
         weatherAlert=Cast.pickWeatherAlert(alerts);
         applyOverlays(Date.now());
       } catch(e) {
         if(weatherRequest!==request)return;
         if(e.retryAfterMs)weatherNextAt=Math.max(weatherNextAt,Date.now()+e.retryAfterMs);
+        weatherRefreshFailed=true;
+        applyOverlays(Date.now());
         console.warn("NWS weather refresh failed",e?.message||e);
       } finally {
         clearTimeout(timeout);
@@ -1321,6 +1325,7 @@ async function signIntoRoom(room,password,remember){
     }
     function syncWeatherPolling(){
       stopWeatherPolling();
+      weatherRefreshFailed=!navigator.onLine;
       applyOverlays(Date.now());
       refreshWeather();
     }
@@ -1403,11 +1408,17 @@ async function signIntoRoom(room,password,remember){
       if(alertActive || weatherTakeover || sleeping)stopPlaybackTimers();
       else if(state.kiosk && (wasSleeping || wasTakeover))renderStage(false);
       else if(state.kiosk && announcementEnded)resetPlaybackTimers();
-      const showBanner=Boolean(state.kiosk && !alertActive && !weatherTakeover && !sleeping && wAlert?.level==="banner");
+      const bannerAlert=wAlert?.level==="banner" ? wAlert : null;
+      const weatherUnavailable=Boolean(prefs68.weatherZip && (weatherRefreshFailed || !navigator.onLine));
+      const showBanner=Boolean(state.kiosk && !alertActive && !weatherTakeover && !sleeping &&
+        (bannerAlert || weatherUnavailable));
       $("weatherBanner").hidden=!showBanner;
       if(showBanner){
-        const exp=" until "+new Date(wAlert.expires).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
-        $("weatherBanner").textContent="\u26a0\ufe0f "+wAlert.event+exp+(prefs68.weatherLabel?" \u00b7 "+prefs68.weatherLabel:"");
+        const alertLabel=bannerAlert
+          ? bannerAlert.event+" until "+new Date(bannerAlert.expires).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})
+          : "";
+        const message=[alertLabel,weatherUnavailable?"Weather updates unavailable":"",prefs68.weatherLabel].filter(Boolean);
+        $("weatherBanner").textContent="⚠️ "+message.join(" · ");
       }
       const text=Cast.countdown(state.photos[state.currentIndex]?.countdown,now);
       $("castCountdown").hidden=!(state.kiosk && text && !sleeping && !alertActive && !weatherTakeover && !$("slideImg").hidden);
@@ -2469,7 +2480,11 @@ async function signIntoRoom(room,password,remember){
       initFirebase();
       setInterval(kioskWatchdog, 30000);
       if(trusted)setInterval(renewTV,60000);
-      window.addEventListener("offline", () => setConn("Offline (Cached)", "warn"));
+      window.addEventListener("offline", () => {
+        setConn("Offline (Cached)", "warn");
+        weatherRefreshFailed=true;
+        if(state.kiosk)applyOverlays(Date.now());
+      });
       window.addEventListener("online", () => {
         refreshWeather();
         if (!state.uid) initFirebase();
