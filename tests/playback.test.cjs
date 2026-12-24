@@ -110,8 +110,7 @@ test("only valid, actual tornado warning issuances and updates can play the live
   for (const status of ["Test","Exercise","Draft","System"]) assert.equal(pick({status}),null);
   assert.equal(pick({messageType:"Cancel"}),null);
   assert.equal(pick({expires:new Date(now).toISOString()}),null);
-  for (const invalid of [{status:undefined},{messageType:undefined},{expires:undefined},{expires:"invalid"},
-    {event:"Tornado Watch"},{event:"Severe Thunderstorm Warning"}]) {
+  for (const invalid of [{status:undefined},{messageType:undefined},{event:"Tornado Watch"},{event:"Severe Thunderstorm Warning"}]) {
     assert.equal(pick(invalid).actualTornadoWarning,false);
   }
   assert.equal(Cast.playLiveTornadoTone(pick({}),Date.parse(expires)),false);
@@ -132,4 +131,14 @@ test("NWS alert refresh fetches only the active alerts and distinguishes failed 
   await assert.rejects(Cast.fetchWeatherAlerts(36.3729,-94.2088,signal),{retryAfterMs:90000});
   request.mock.mockImplementation(async()=>new Response("{}"));
   await assert.rejects(Cast.fetchWeatherAlerts(36.3729,-94.2088,signal),/Invalid NWS alert response/);
+});
+
+test("NWS alert selection skips warnings without a valid future expiration",()=>{
+  const now=Date.UTC(2026,6,15,20,0);
+  const advisory={event:"Blizzard Warning",severity:"Severe",expires:new Date(now+60000).toISOString()};
+  for(const expires of [undefined,null,"invalid",123,new Date(now).toISOString()]){
+    const tornado={event:"Tornado Warning",status:"Actual",messageType:"Alert",severity:"Extreme",expires};
+    assert.equal(Cast.pickWeatherAlert([tornado],now),null);
+    assert.equal(Cast.pickWeatherAlert([tornado,advisory],now).event,"Blizzard Warning");
+  }
 });

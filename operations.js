@@ -210,8 +210,9 @@ const Cast = (()=>{
       if (!p || !p.event) continue;
       if (p.status && p.status !== "Actual") continue;
       if (p.messageType === "Cancel") continue;
-      const expires = p.expires ? Date.parse(p.expires) : 0;
-      if (expires && expires <= now) continue;
+      if (typeof p.expires !== "string") continue;
+      const expires = Date.parse(p.expires);
+      if (!(expires > now)) continue;
       const tornadoWarning = /^Tornado Warning$/i.test(p.event);
       const score = (tornadoWarning ? 10 : 0) + (rank[p.severity] || 0);
       if (!best || score > best.score) {
@@ -222,7 +223,7 @@ const Cast = (()=>{
           theme: weatherTheme(p.event),
           event: String(p.event),
           actualTornadoWarning: tornadoWarning && p.status === "Actual" &&
-            (p.messageType === "Alert" || p.messageType === "Update") && expires > now,
+            (p.messageType === "Alert" || p.messageType === "Update"),
           severity: String(p.severity || "Severe"),
           urgency: String(p.urgency || "").trim(),
           area: String(p.areaDesc || "").trim().slice(0, 140),
