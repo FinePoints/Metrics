@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.3.5";
+    const APP_VERSION = "1.3.6";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -594,7 +594,7 @@ async function signIntoRoom(room,password,remember){
       if(!state.kiosk)return;
       $("playPauseBtn").textContent = state.playing ? "Pause" : "Play";
 
-      if (sleeping || !$("alertScreen").hidden || !state.playing || state.photos.length <= 1) {
+      if (sleeping || weatherTakeover || !$("alertScreen").hidden || !state.playing || state.photos.length <= 1) {
         $("progressFill").style.width = "0%";
         return;
       }
@@ -1363,23 +1363,27 @@ async function signIntoRoom(room,password,remember){
       },e=>console.warn("Playback settings unavailable",e.code));
     }
     function applyOverlays(now){
-      const alertActive=!$("alertScreen").hidden;
-      if(weatherAlert?.expires && weatherAlert.expires<=now)weatherAlert=Cast.pickWeatherAlert(weatherAlerts,now);
+      if(weatherAlert && weatherAlert.expires<=now)weatherAlert=Cast.pickWeatherAlert(weatherAlerts,now);
       const wAlert=weatherAlert;
       const wasTakeover=weatherTakeover;
-      weatherTakeover=Boolean(state.kiosk && !alertActive && wAlert?.level==="takeover");
+      weatherTakeover=Boolean(state.kiosk && wAlert?.level==="takeover");
+      const announcement=$("alertScreen");
+      const alertActive=Boolean(state.kiosk && !weatherTakeover && notice?.message && notice.until>now);
+      const announcementEnded=!announcement.hidden && !alertActive;
+      announcement.hidden=!alertActive;
+      if(alertActive){
+        const body=$("alertBody");
+        body.style.fontSize=notice.message.length>120?"4.2vmin":"6vmin";
+        if(body.textContent!==notice.message)body.textContent=notice.message;
+      }
       $("weatherScreen").hidden=!weatherTakeover;
       if(weatherTakeover){
         $("weatherScreen").dataset.theme=wAlert.theme||"extreme";
         $("weatherSender").textContent=(wAlert.sender||"National Weather Service")+" · weather.gov";
         const nowClock=new Date(now).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
-        if(wAlert.expires){
-          const mins=Math.max(1,Math.ceil((wAlert.expires-now)/60000));
-          const left=mins>=60?`${Math.floor(mins/60)}h ${mins%60}m`:`${mins}m`;
-          $("weatherExpires").textContent=`${nowClock} · Expires in ${left} (${new Date(wAlert.expires).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})})`;
-        }else{
-          $("weatherExpires").textContent=`${nowClock} · Active Warning`;
-        }
+        const mins=Math.max(1,Math.ceil((wAlert.expires-now)/60000));
+        const left=mins>=60?`${Math.floor(mins/60)}h ${mins%60}m`:`${mins}m`;
+        $("weatherExpires").textContent=`${nowClock} · Expires in ${left} (${new Date(wAlert.expires).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})})`;
         $("weatherLoc").textContent=(prefs68.weatherLabel?prefs68.weatherLabel+" · ":"")+"Source: National Weather Service (api.weather.gov)";
         $("weatherSeverity").textContent=wAlert.severity||"Severe";
         $("weatherUrgency").hidden=!wAlert.urgency;
@@ -1390,17 +1394,19 @@ async function signIntoRoom(room,password,remember){
         $("weatherDetail").textContent=wAlert.instruction||"Move indoors immediately and follow store severe weather protocols.";
         if(wAlert.actualTornadoWarning && wAlert.id && wAlert.id!==lastTornadoAlertId &&
           Cast.playLiveTornadoTone(wAlert,now))lastTornadoAlertId=wAlert.id;
-        stopPlaybackTimers();
       }
       const wasSleeping=sleeping;
       sleeping=state.kiosk && !alertActive && !weatherTakeover && Cast.between(Cast.time(new Date(now)),prefs68.sleepAt,prefs68.wakeAt);
       $("castSleep").hidden=!sleeping;
-      if(sleeping)stopPlaybackTimers();
-      else if((wasSleeping || wasTakeover) && !weatherTakeover && !alertActive && state.kiosk)renderStage(false);
+      if(alertActive || weatherTakeover || sleeping)kioskTestUntil=0;
+      $("kioskTestAlert").hidden=!state.kiosk || kioskTestUntil<=now;
+      if(alertActive || weatherTakeover || sleeping)stopPlaybackTimers();
+      else if(state.kiosk && (wasSleeping || wasTakeover))renderStage(false);
+      else if(state.kiosk && announcementEnded)resetPlaybackTimers();
       const showBanner=Boolean(state.kiosk && !alertActive && !weatherTakeover && !sleeping && wAlert?.level==="banner");
       $("weatherBanner").hidden=!showBanner;
       if(showBanner){
-        const exp=wAlert.expires?" until "+new Date(wAlert.expires).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"";
+        const exp=" until "+new Date(wAlert.expires).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
         $("weatherBanner").textContent="\u26a0\ufe0f "+wAlert.event+exp+(prefs68.weatherLabel?" \u00b7 "+prefs68.weatherLabel:"");
       }
       const text=Cast.countdown(state.photos[state.currentIndex]?.countdown,now);
@@ -1473,19 +1479,7 @@ async function signIntoRoom(room,password,remember){
     }
     function updatePlayback(force=false){
       const now=Date.now();
-      const banner=$("alertScreen");
-      const active=Boolean(state.kiosk && notice?.message && notice.until>now);
-      const bannerChanged = banner.hidden===active;
-      if(bannerChanged) banner.hidden=!active;
-      if(active){
-        $("alertBody").style.fontSize=notice.message.length>120?"4.2vmin":"6vmin";
-        if($("alertBody").textContent!==notice.message)$("alertBody").textContent=notice.message;
-        stopPlaybackTimers();
-      }
       applyOverlays(now);
-      if(active || weatherTakeover || sleeping)kioskTestUntil=0;
-      $("kioskTestAlert").hidden=!state.kiosk || kioskTestUntil<=now;
-      if(bannerChanged && !active && !sleeping) resetPlaybackTimers();
       const items=playlist.filter(x=>Cast.status(x,now)==="Active").map(x=>Cast.effective(x,now));
       const signature=JSON.stringify(items.map(x=>[x.id,x.url]));
       if(!force&&signature===lastList)return;
