@@ -63,6 +63,7 @@ const policy=room+"broadcast/policy";
     await assertFails(updateDoc(doc(r,target),{uid:"reader",replacement:queued}));
     await assertFails(updateDoc(doc(c,target),{uid:"creator",replacement:{...queued,pending:false}}));
     await assertSucceeds(updateDoc(doc(c,target),{uid:"creator",replacement:queued}));
+    await assertFails(updateDoc(doc(editor,target),{uid:"user","replacement.pending":false}));
     await assertFails(updateDoc(doc(w,target),{uid:"writer","replacement.pending":false}));
     await assertFails(updateDoc(doc(m,target),{uid:"manager","replacement.pending":false,"replacement.url":"different"}));
     await assertSucceeds(updateDoc(doc(m,target),{uid:"manager","replacement.pending":false}));
