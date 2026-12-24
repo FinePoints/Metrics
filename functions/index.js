@@ -1,9 +1,11 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
-const admin = require("firebase-admin");
+const { initializeApp } = require("firebase-admin/app");
+const { FieldValue, Timestamp, getFirestore } = require("firebase-admin/firestore");
+const { getStorage } = require("firebase-admin/storage");
 const crypto = require("crypto");
 
-admin.initializeApp();
-const db = admin.firestore();
+initializeApp();
+const db = getFirestore();
 
 const APP_ID = "opdslide";
 const MASTER_SESSION_MS = 12 * 60 * 60 * 1000;
@@ -21,8 +23,8 @@ const masterPath = ROOT + "/system/masterAdmin";
 const masterSession = uid => db.doc(masterPath + "/sessions/" + uid);
 const roomMeta = room => db.doc(ROOT + "/roomMeta/" + room);
 const roomPath = room => ROOT + "/rooms/" + room;
-const timestamp = () => admin.firestore.FieldValue.serverTimestamp();
-const remove = () => admin.firestore.FieldValue.delete();
+const timestamp = () => FieldValue.serverTimestamp();
+const remove = () => FieldValue.delete();
 const randomHex = () => crypto.randomBytes(16).toString("hex");
 
 function identity(request) {
@@ -486,7 +488,7 @@ exports.slideActivity = onDocumentWrittenWithAuthContext(ROOT+"/rooms/{room}/pho
   const username = /^[a-zA-Z0-9_-]{1,128}$/.test(uid) ?
     (await sessionsFor(room).doc(uid).get()).data()?.username || "" : "";
   const detail = String(after?.caption || before?.caption || event.params.slide).slice(0,120);
-  await db.doc(ROOT+"/events/"+digest(event.id)).set({at:admin.firestore.Timestamp.fromDate(new Date(event.time)),
+  await db.doc(ROOT+"/events/"+digest(event.id)).set({at:Timestamp.fromDate(new Date(event.time)),
     action,room,detail,uid,username});
 });
 
@@ -608,7 +610,7 @@ exports.deleteRoom = onCall(async request => {
   }
 
   if (paths.size) {
-    const bucket = admin.storage().bucket();
+    const bucket = getStorage().bucket();
     for (const sp of paths) {
       try {
         await bucket.file(sp).delete({ ignoreNotFound: true });
@@ -693,7 +695,7 @@ exports.purgeOfflineDisplays = onSchedule({
   concurrency: 1,
   timeoutSeconds: 120
 }, async () => {
-  const cutoff = admin.firestore.Timestamp.fromMillis(Date.now() - 100000 - 30 * 60000);
+  const cutoff = Timestamp.fromMillis(Date.now() - 100000 - 30 * 60000);
   const rooms = await db.collection(`artifacts/${APP_ID}/public/data/rooms`).listDocuments();
   let removed = 0;
   async function cleanRoom(room) {
@@ -703,7 +705,7 @@ exports.purgeOfflineDisplays = onSchedule({
       const page = await query.get();
       for (let i = 0; i < page.size; i += 10) {
         await Promise.all(page.docs.slice(i, i + 10).map(async screen => {
-          if (!(screen.get("seen") instanceof admin.firestore.Timestamp)) return;
+          if (!(screen.get("seen") instanceof Timestamp)) return;
           try {
             await screen.ref.delete({ lastUpdateTime: screen.updateTime });
             removed++;
@@ -832,7 +834,7 @@ exports.manageTrustedKiosk = onCall(async request => {
         audit(tx, "TV pairing failed", uid, roomCode);
         return null;
       }
-      tx.update(metaRef,{pairingHash:admin.firestore.FieldValue.delete(),pairingUntil:admin.firestore.FieldValue.delete()});
+      tx.update(metaRef,{pairingHash:FieldValue.delete(),pairingUntil:FieldValue.delete()});
       if (personal.exists) tx.delete(personal.ref);
       audit(tx, "TV paired", uid, roomCode);
     } else {
