@@ -9,7 +9,7 @@ const master = "system/masterAdmin";
 const source = fs.readFileSync(require.resolve("../functions/index.js"), "utf8");
 const { verifyOwner, rotateMasterPassword } = require("../scripts/recover-master-admin.cjs");
 
-function fixture() {
+function fixture({removeFile}={}) {
   let now = Date.now(), tail = Promise.resolve();
   const records = new Map(), api = {}, deletedFiles = [];
   const erase = Symbol("delete");
@@ -75,7 +75,7 @@ function fixture() {
     }
   };
   const firestore = Object.assign(()=>db,{FieldValue:{serverTimestamp:()=>now, delete:()=>erase}});
-  const storage = ()=>({bucket:()=>({file:path=>({delete:async()=>{deletedFiles.push(path);}})})});
+  const storage = ()=>({bucket:()=>({file:path=>({delete:async options=>{await removeFile?.(path,options);deletedFiles.push(path);}})})});
   class HttpsError extends Error {
     constructor(code,message) {super(message); this.code=code;}
   }
@@ -308,6 +308,25 @@ test("Shared room access manages local accounts only and respects shared login r
   assert.equal((await local("list")).accounts.length,0);
   await call("manageAccounts","owner",{action:"shared",roomCode:"AA",enabled:false});
   await assert.rejects(local("list"),denied);
+});
+
+test("deleteRoom keeps its records when image cleanup fails so deletion can be retried",async()=>{
+  let fail=true;
+  const {call,legacy,seed,get}=fixture({removeFile:async(path,options)=>{
+    assert.equal(options.ignoreNotFound,true);
+    if(fail && path.endsWith("retry.jpg")) throw Object.assign(Error("Storage unavailable"),{code:503});
+  }});
+  legacy(master,"master");
+  legacy("roomMeta/AA","roompass");
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  seed("rooms/AA/photos/s1",{storagePath:"artifacts/opdslide/public/rooms/AA/retry.jpg"});
+  await assert.rejects(call("deleteRoom","owner",{roomCode:"AA"}),{code:"unavailable"});
+  assert(get("roomMeta/AA"));
+  assert(get("rooms/AA/photos/s1"));
+  fail=false;
+  await call("deleteRoom","owner",{roomCode:"AA"});
+  assert(!get("roomMeta/AA"));
+  assert(!get("rooms/AA/photos/s1"));
 });
 
 test("deleteRoom cleans up subcollections, room-scoped storage files and stale account keys",async()=>{
