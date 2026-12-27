@@ -180,6 +180,7 @@ test("renaming a room preserves the latest password and slides without copying g
   legacy(master,"abcdef");
   legacy("roomMeta/AA","123456");
   seed("rooms/AA/photos/slide",{caption:"Slide"});
+  seed("rooms/AA/studioWeeks/2026-23",{slides:{slide_title:"title.jpg"}});
   await call("unlockMasterAdmin","owner",{password:"abcdef"});
   await call("unlockRoom","user",{roomCode:"AA",password:"123456"});
   await call("renameRoom","owner",{oldCode:"AA",newCode:"BB"});
@@ -187,6 +188,8 @@ test("renaming a room preserves the latest password and slides without copying g
   assert(!get("rooms/BB/adminSessions/owner"));
   assert(!get("roomMeta/AA"));
   assert.equal(get("rooms/BB/photos/slide").caption,"Slide");
+  assert.equal(get("rooms/BB/studioWeeks/2026-23").slides.slide_title,"title.jpg");
+  assert(!get("rooms/AA/studioWeeks/2026-23"));
   await call("unlockRoom","user",{roomCode:"BB",password:"123456"});
 });
 
@@ -343,6 +346,8 @@ test("deleteRoom cleans up subcollections, room-scoped storage files and stale a
   seed("rooms/AA/screens/tv1",{seen:1});
   seed("rooms/AA/broadcast/notice",{message:"Hi"});
   seed("rooms/AA/broadcast/command",{action:"reload"});
+  seed("rooms/AA/studioWeeks/2026-23",{slides:{slide_title:"title.jpg"}});
+  seed("rooms/BB/studioWeeks/2026-23",{slides:{slide_title:"other.jpg"}});
   seed("rooms/AA/photos/s1",{
     storagePath:"artifacts/opdslide/public/rooms/AA/live.jpg",
     replacement:{storagePath:"artifacts/opdslide/public/rooms/AA/next.jpg"},
@@ -359,6 +364,8 @@ test("deleteRoom cleans up subcollections, room-scoped storage files and stale a
   assert(!get("rooms/AA/screens/tv1"));
   assert(!get("rooms/AA/broadcast/notice"));
   assert(!get("rooms/AA/broadcast/command"));
+  assert(!get("rooms/AA/studioWeeks/2026-23"));
+  assert.equal(get("rooms/BB/studioWeeks/2026-23").slides.slide_title,"other.jpg");
   assert.deepEqual(deletedFiles.sort(),[
     "artifacts/opdslide/public/rooms/AA/live.jpg",
     "artifacts/opdslide/public/rooms/AA/next.jpg",

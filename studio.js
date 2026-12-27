@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "1.3.9";
+const APP_VERSION = "1.3.10";
 const SCHEDULED_REPLACEMENTS_ENABLED = false;
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
@@ -994,29 +994,79 @@ function renderWeekDisplay() {
       (state.fyDate ? `<span class="fy-date-sub">${escapeHtml(state.fyDate)}</span>` : "")
     : "";
   document.querySelectorAll(".week-display").forEach(el => { el.innerHTML = html; });
-  renderWeekCompletion();
+  syncWeekCompletion();
 }
 
-function weekCompletionKey() {
-  const room = getActiveRoomCode();
+function selectedStudioWeek() {
   const year = state.fyStartYear ?? currentFYStartYear();
   const week = Number(state.week);
-  if (!room || !Number.isInteger(week) || week < 1 || week > weeksInFY(year)) return "";
-  return `waltoncast:studio-complete:${room}:${year}:${week}`;
+  if (!Number.isInteger(week) || week < 1 || week > weeksInFY(year)) return "";
+  return `${year}-${String(week).padStart(2, "0")}`;
 }
 
-function readWeekCompletion(key) {
-  if (!key) return new Set();
+let weekCompletionWatch = null;
+
+function stopWeekCompletion() {
+  weekCompletionWatch?.unsubscribe?.();
+  weekCompletionWatch = null;
+}
+
+function studioWeekRef(fs, db, room, week) {
+  return fs.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "rooms", room, "studioWeeks", week);
+}
+
+async function syncWeekCompletion() {
+  const room = getActiveRoomCode();
+  const week = selectedStudioWeek();
+  if (weekCompletionWatch?.room === room && weekCompletionWatch.week === week &&
+      verifiedConnection.unlocked && verifiedConnection.room === room) {
+    renderWeekCompletion();
+    return;
+  }
+  stopWeekCompletion();
+  renderWeekCompletion();
+  if (!week || !room || !navigator.onLine || !verifiedConnection.unlocked ||
+      verifiedConnection.room !== room || verifiedConnection.expiresAt <= Date.now()) return;
+
+  const watch = {room, week, completed: new Set()};
+  weekCompletionWatch = watch;
+  function failed(error) {
+    if (weekCompletionWatch !== watch) return;
+    stopWeekCompletion();
+    renderWeekCompletion();
+    console.warn("Studio week completion could not sync.", error);
+  }
   try {
-    const saved = JSON.parse(localStorage.getItem(key));
-    if (Array.isArray(saved)) return new Set(saved);
+    const {db, fsMod} = await getFirebaseClients();
+    if (weekCompletionWatch !== watch) return;
+    watch.unsubscribe = fsMod.onSnapshot(studioWeekRef(fsMod, db, room, week), {includeMetadataChanges:true}, snapshot => {
+      if (weekCompletionWatch !== watch || snapshot.metadata.hasPendingWrites) return;
+      const slides = snapshot.data()?.slides || {};
+      watch.completed = new Set(Object.keys(VIEWS).filter(view => slides[SLIDE_EXPORT_MAP[view].docId]));
+      renderWeekCompletion();
+    }, failed);
+  } catch (error) {
+    failed(error);
+  }
+}
+
+function readLocalWeekCompletion(room, week) {
+  if (!room || !week) return [];
+  const [year, number] = week.split("-");
+  try {
+    const saved = JSON.parse(localStorage.getItem(`waltoncast:studio-complete:${room}:${year}:${Number(number)}`));
+    if (Array.isArray(saved)) return saved;
   } catch {}
-  return new Set();
+  return [];
 }
 
 function renderWeekCompletion() {
-  const key = weekCompletionKey();
-  const completed = readWeekCompletion(key);
+  const room = getActiveRoomCode();
+  const week = selectedStudioWeek();
+  const completed = new Set(readLocalWeekCompletion(room, week));
+  if (weekCompletionWatch?.room === room && weekCompletionWatch.week === week) {
+    for (const view of weekCompletionWatch.completed) completed.add(view);
+  }
   const slideNotice = $("slideCompleteNotice");
   const slideMessage = completed.has(currentView()) ? `Slide complete for Week ${Number(state.week)}.` : "";
   if (slideNotice.textContent !== slideMessage) slideNotice.textContent = slideMessage;
@@ -1027,18 +1077,6 @@ function renderWeekCompletion() {
     ? `Week ${Number(state.week)} (${fyCodeFor(year)}) is complete. All ${slides.length} slide types are complete.`
     : "";
   if (notice.textContent !== message) notice.textContent = message;
-}
-
-function saveSlideCompletion(key, view) {
-  if (!key) return;
-  const completed = readWeekCompletion(key);
-  completed.add(view);
-  try {
-    localStorage.setItem(key, JSON.stringify([...completed]));
-  } catch (error) {
-    console.warn("Could not save Studio completion on this device.", error);
-  }
-  renderWeekCompletion();
 }
 
 /* ---------------- View switching / layout ---------------- */
@@ -1360,10 +1398,10 @@ function updateSlideshowUI() {
     $("togglePassBtn").textContent="Show";
     $("togglePassBtn").setAttribute("aria-label","Show password");
     renderLastPushInfo();
-    renderWeekCompletion();
+    syncWeekCompletion();
     updateContainerFonts();
     browseLibrary();
-  }
+  } else stopWeekCompletion();
 }
 
 let phase="disconnected", watchId=0, expiryTimer,checkTimer;
@@ -1393,6 +1431,7 @@ function connectionState(next,room="",expiresAt=0){
 function stopSessionWatch(){
   watchId++;
   stopLibrary();
+  stopWeekCompletion();
   roomSessionUnsub?.();
   roomSessionUnsub=null;
 }
@@ -1801,7 +1840,7 @@ async function sendToSlideshow() {
   }
 
   const exportBtn = $("exportBtn");
-  const completionKey = weekCompletionKey();
+  const completionWeek = selectedStudioWeek();
   toggleCalendar(false);
   $("weekInput").disabled=$("fyDateInput").disabled=$("calBtn").disabled=true;
   $("replaceMode").disabled=$("replaceTime").disabled=$("viewSelect").disabled=true;
@@ -1885,7 +1924,13 @@ async function sendToSlideshow() {
             timestamp:nowTs,updatedAt:fsMod.serverTimestamp()
           },{merge:true});
         }
-        tx.set(publicationRef,{uid,photoId:exportMeta.docId});
+        const photoId = exportMeta.docId;
+        tx.set(publicationRef, {uid, photoId, ...(completionWeek ? {week:completionWeek} : {})});
+        if (completionWeek) {
+          tx.set(studioWeekRef(fsMod, db, room, completionWeek), {
+            photoId, file:fileId, slides:{[photoId]:fileId}
+          }, {merge:true});
+        }
       });
     } catch (txErr) {
       await stMod.deleteObject(storageRef).catch(cleanupError=>{
@@ -1898,7 +1943,10 @@ async function sendToSlideshow() {
       ? (awaitingReview ? "Replacement queued for approval" : "Replacement scheduled")
       : (awaitingReview ? "Sent for approval" : "Published to slideshow");
     setSendProgress(100, sentMessage, "complete");
-    saveSlideCompletion(completionKey, view);
+    if (weekCompletionWatch?.room === room && weekCompletionWatch.week === completionWeek) {
+      weekCompletionWatch.completed.add(view);
+      renderWeekCompletion();
+    }
     if(replaceAt){
       $("replaceTime").value="";
       $("replaceMode").checked=false;
@@ -2043,9 +2091,6 @@ function init() {
 
   $("viewSelect").addEventListener("change", toggleView);
   $("exportBtn").addEventListener("click", exportGraphic);
-  window.addEventListener("storage", event => {
-    if (event.key === null || event.key === weekCompletionKey()) renderWeekCompletion();
-  });
 
   $("weekInput").addEventListener("input", e => {
     state.week = e.target.value.replace(/[^0-9]/g, "");

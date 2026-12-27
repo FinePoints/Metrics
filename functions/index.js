@@ -547,11 +547,12 @@ exports.renameRoom = onCall(async request => {
   if (oldCode === newCode) throw new HttpsError("invalid-argument", "Choose a different room code.");
   return db.runTransaction(async tx => {
     await requireActiveMasterSession(uid, tx);
-    const [old, target, photos, policy, playback] = await Promise.all([
+    const [old, target, photos, policy, playback, studioWeeks] = await Promise.all([
       tx.get(roomMeta(oldCode)), tx.get(roomMeta(newCode)),
       tx.get(db.collection(roomPath(oldCode) + "/photos")),
       tx.get(db.doc(roomPath(oldCode)+"/broadcast/policy")),
-      tx.get(db.doc(roomPath(oldCode)+"/broadcast/playback"))
+      tx.get(db.doc(roomPath(oldCode)+"/broadcast/playback")),
+      tx.get(db.collection(roomPath(oldCode) + "/studioWeeks"))
     ]);
     if (!old.exists) throw new HttpsError("not-found", "Room unavailable.");
     if (target.exists) throw new HttpsError("already-exists", "Room already exists.");
@@ -570,6 +571,10 @@ exports.renameRoom = onCall(async request => {
       tx.create(db.doc(roomPath(newCode) + "/photos/" + photo.id), photo.data());
       tx.delete(photo.ref);
     }
+    for (const week of studioWeeks.docs) {
+      tx.create(db.doc(roomPath(newCode) + "/studioWeeks/" + week.id), week.data());
+      tx.delete(week.ref);
+    }
     tx.delete(roomMeta(oldCode));
     audit(tx, "Room renamed", uid, newCode, oldCode + " → " + newCode);
     return { ok: true, roomCode: newCode };
@@ -582,12 +587,13 @@ exports.deleteRoom = onCall(async request => {
 
   const roomCode = roomName(request.data?.roomCode);
   const base = roomPath(roomCode);
-  const [metaSnap, photosSnap, sessionsSnap, kiosksSnap, screensSnap] = await Promise.all([
+  const [metaSnap, photosSnap, sessionsSnap, kiosksSnap, screensSnap, studioWeeksSnap] = await Promise.all([
     roomMeta(roomCode).get(),
     db.collection(base + "/photos").get(),
     db.collection(base + "/adminSessions").get(),
     db.collection(base + "/trustedKiosks").get(),
-    db.collection(base + "/screens").get()
+    db.collection(base + "/screens").get(),
+    db.collection(base + "/studioWeeks").get()
   ]);
 
   const accountKey = metaSnap.data()?.accountKey || "";
@@ -626,6 +632,7 @@ exports.deleteRoom = onCall(async request => {
   for (const d of sessionsSnap.docs) ops.push(b => b.delete(d.ref));
   for (const d of kiosksSnap.docs) ops.push(b => b.delete(d.ref));
   for (const d of screensSnap.docs) ops.push(b => b.delete(d.ref));
+  for (const d of studioWeeksSnap.docs) ops.push(b => b.delete(d.ref));
   for (const kind of ["policy", "playback", "notice", "command"]) {
     ops.push(b => b.delete(db.doc(base + "/broadcast/" + kind)));
   }
