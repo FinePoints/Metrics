@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "1.3.8";
+const APP_VERSION = "1.3.9";
 const SCHEDULED_REPLACEMENTS_ENABLED = false;
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
@@ -1017,29 +1017,26 @@ function readWeekCompletion(key) {
 function renderWeekCompletion() {
   const key = weekCompletionKey();
   const completed = readWeekCompletion(key);
-  const checkbox = $("slideComplete");
-  checkbox.disabled = !key;
-  checkbox.checked = completed.has(currentView());
+  const slideNotice = $("slideCompleteNotice");
+  const slideMessage = completed.has(currentView()) ? `Slide complete for Week ${Number(state.week)}.` : "";
+  if (slideNotice.textContent !== slideMessage) slideNotice.textContent = slideMessage;
   const notice = $("weekCompleteNotice");
   const slides = Object.keys(VIEWS);
   const year = state.fyStartYear ?? currentFYStartYear();
   const message = slides.every(view => completed.has(view))
-    ? `Week ${Number(state.week)} (${fyCodeFor(year)}) is complete. All ${slides.length} slide types are marked complete.`
+    ? `Week ${Number(state.week)} (${fyCodeFor(year)}) is complete. All ${slides.length} slide types are complete.`
     : "";
   if (notice.textContent !== message) notice.textContent = message;
 }
 
-function saveSlideCompletion(event) {
-  const key = weekCompletionKey();
+function saveSlideCompletion(key, view) {
   if (!key) return;
   const completed = readWeekCompletion(key);
-  if (event.target.checked) completed.add(currentView());
-  else completed.delete(currentView());
+  completed.add(view);
   try {
-    if (completed.size) localStorage.setItem(key, JSON.stringify([...completed]));
-    else localStorage.removeItem(key);
-  } catch {
-    showToast("Could not save completion on this device.");
+    localStorage.setItem(key, JSON.stringify([...completed]));
+  } catch (error) {
+    console.warn("Could not save Studio completion on this device.", error);
   }
   renderWeekCompletion();
 }
@@ -1804,6 +1801,9 @@ async function sendToSlideshow() {
   }
 
   const exportBtn = $("exportBtn");
+  const completionKey = weekCompletionKey();
+  toggleCalendar(false);
+  $("weekInput").disabled=$("fyDateInput").disabled=$("calBtn").disabled=true;
   $("replaceMode").disabled=$("replaceTime").disabled=$("viewSelect").disabled=true;
   $("disconnectSlideshowBtn").disabled=true;
   btn.disabled = true;
@@ -1898,6 +1898,7 @@ async function sendToSlideshow() {
       ? (awaitingReview ? "Replacement queued for approval" : "Replacement scheduled")
       : (awaitingReview ? "Sent for approval" : "Published to slideshow");
     setSendProgress(100, sentMessage, "complete");
+    saveSlideCompletion(completionKey, view);
     if(replaceAt){
       $("replaceTime").value="";
       $("replaceMode").checked=false;
@@ -1936,6 +1937,7 @@ async function sendToSlideshow() {
     showToast(msg);
   } finally {
     window.removeEventListener("beforeunload", warnBeforeLeavingDuringSend);
+    $("weekInput").disabled=$("fyDateInput").disabled=$("calBtn").disabled=false;
     $("replaceMode").disabled=$("replaceTime").disabled=$("viewSelect").disabled=false;
     updateSendMode();
     btn.disabled = false;
@@ -2041,7 +2043,6 @@ function init() {
 
   $("viewSelect").addEventListener("change", toggleView);
   $("exportBtn").addEventListener("click", exportGraphic);
-  $("slideComplete").addEventListener("change", saveSlideCompletion);
   window.addEventListener("storage", event => {
     if (event.key === null || event.key === weekCompletionKey()) renderWeekCompletion();
   });
