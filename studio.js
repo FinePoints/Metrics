@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "1.3.7";
+const APP_VERSION = "1.3.8";
 const SCHEDULED_REPLACEMENTS_ENABLED = false;
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
@@ -994,6 +994,54 @@ function renderWeekDisplay() {
       (state.fyDate ? `<span class="fy-date-sub">${escapeHtml(state.fyDate)}</span>` : "")
     : "";
   document.querySelectorAll(".week-display").forEach(el => { el.innerHTML = html; });
+  renderWeekCompletion();
+}
+
+function weekCompletionKey() {
+  const room = getActiveRoomCode();
+  const year = state.fyStartYear ?? currentFYStartYear();
+  const week = Number(state.week);
+  if (!room || !Number.isInteger(week) || week < 1 || week > weeksInFY(year)) return "";
+  return `waltoncast:studio-complete:${room}:${year}:${week}`;
+}
+
+function readWeekCompletion(key) {
+  if (!key) return new Set();
+  try {
+    const saved = JSON.parse(localStorage.getItem(key));
+    if (Array.isArray(saved)) return new Set(saved);
+  } catch {}
+  return new Set();
+}
+
+function renderWeekCompletion() {
+  const key = weekCompletionKey();
+  const completed = readWeekCompletion(key);
+  const checkbox = $("slideComplete");
+  checkbox.disabled = !key;
+  checkbox.checked = completed.has(currentView());
+  const notice = $("weekCompleteNotice");
+  const slides = Object.keys(VIEWS);
+  const year = state.fyStartYear ?? currentFYStartYear();
+  const message = slides.every(view => completed.has(view))
+    ? `Week ${Number(state.week)} (${fyCodeFor(year)}) is complete. All ${slides.length} slide types are marked complete.`
+    : "";
+  if (notice.textContent !== message) notice.textContent = message;
+}
+
+function saveSlideCompletion(event) {
+  const key = weekCompletionKey();
+  if (!key) return;
+  const completed = readWeekCompletion(key);
+  if (event.target.checked) completed.add(currentView());
+  else completed.delete(currentView());
+  try {
+    if (completed.size) localStorage.setItem(key, JSON.stringify([...completed]));
+    else localStorage.removeItem(key);
+  } catch {
+    showToast("Could not save completion on this device.");
+  }
+  renderWeekCompletion();
 }
 
 /* ---------------- View switching / layout ---------------- */
@@ -1021,6 +1069,7 @@ function toggleView() {
   
   syncFyDateInput();
   renderLastPushInfo(view);
+  renderWeekCompletion();
   updateContainerFonts();
 }
 
@@ -1314,6 +1363,7 @@ function updateSlideshowUI() {
     $("togglePassBtn").textContent="Show";
     $("togglePassBtn").setAttribute("aria-label","Show password");
     renderLastPushInfo();
+    renderWeekCompletion();
     updateContainerFonts();
     browseLibrary();
   }
@@ -1991,6 +2041,10 @@ function init() {
 
   $("viewSelect").addEventListener("change", toggleView);
   $("exportBtn").addEventListener("click", exportGraphic);
+  $("slideComplete").addEventListener("change", saveSlideCompletion);
+  window.addEventListener("storage", event => {
+    if (event.key === null || event.key === weekCompletionKey()) renderWeekCompletion();
+  });
 
   $("weekInput").addEventListener("input", e => {
     state.week = e.target.value.replace(/[^0-9]/g, "");
