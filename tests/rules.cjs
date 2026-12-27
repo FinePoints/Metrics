@@ -1,5 +1,6 @@
 // Execute only against the local Firebase emulators.
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require("@firebase/rules-unit-testing");
+const assert = require("node:assert/strict");
 const {doc, setDoc, getDoc, updateDoc, serverTimestamp, writeBatch} = require("firebase/firestore");
 const {ref,uploadBytes,getMetadata,deleteObject}=require("firebase/storage");
 const fs=require("fs");
@@ -116,6 +117,28 @@ const policy=room+"broadcast/policy";
     batch.set(doc(c,room+"studioUploads/"+published),{uid:"creator",photoId:"slide_title"});
     await assertSucceeds(batch.commit());
     await assertFails(deleteObject(staged(creator,published)));
+    const week = "2026-23";
+    const weekPath = room+"studioWeeks/"+week;
+    const publishForWeek = (db, uid, photoId, file, extra = {}) => {
+      const shipment = writeBatch(db);
+      shipment.set(doc(db,room+"photos/"+photoId),{uid,pending:true,source:"slide-metrics",
+        url:"https://example.test/slide",storagePath:"artifacts/opdslide/public/rooms/AA/"+file},{merge:true});
+      shipment.set(doc(db,room+"studioUploads/"+file),{uid,photoId,week});
+      shipment.set(doc(db,weekPath),{photoId,file,slides:{[photoId]:file,...extra}},{merge:true});
+      return shipment.commit();
+    };
+    const titleFile = "a2-b2_WaltonCast_Title_Slide.jpg";
+    const metricFile = "a3-b2_WaltonCast_Fulfillment_Metrics.jpg";
+    await assertSucceeds(publishForWeek(c,"creator","slide_title",titleFile));
+    await assertFails(publishForWeek(c,"creator","slide_fulfillment",metricFile,{slide_title:metricFile}));
+    await assertFails(publishForWeek(r,"reader","slide_fulfillment",metricFile));
+    await assertSucceeds(publishForWeek(c,"creator","slide_fulfillment",metricFile));
+    const done = await assertSucceeds(getDoc(doc(r,weekPath)));
+    assert.deepEqual(done.data().slides,{slide_title:titleFile,slide_fulfillment:metricFile});
+    await assertFails(setDoc(doc(c,room+"studioWeeks/2026-24"),{photoId:"slide_title",file:titleFile,slides:{slide_title:titleFile}}));
+    await assertFails(getDoc(doc(tv,weekPath)));
+    await assertFails(getDoc(doc(env.authenticatedContext("outsider").firestore(),weekPath)));
+    console.log("Shared Studio completion passed atomic publication, merged updates and room access checks.");
     console.log("Unpublished Studio cleanup and published image protection passed.");
     console.log("Rules passed for approval, access, kiosk, health and immutable uploads.");
   } finally {await env.cleanup()}

@@ -51,6 +51,9 @@ service cloud.firestore {
         allow list: if master() || (knownRoom(room) && can(room, "displays"));
         allow get: if master() || (knownRoom(room) && can(room, "displays")) || (owner(uid) && (resource == null || sameRoom(room,resource.data.epoch)));
       }
+      function validStudioWeek(week) {
+        return week is string && week.matches("[0-9]{4}-(0[1-9]|[1-4][0-9]|5[0-3])");
+      }
       // Created atomically with the Studio slide. Clients cannot remove a
       // publication marker, even after the image moves into Version History.
       match /rooms/{room}/studioUploads/{file} {
@@ -65,10 +68,32 @@ service cloud.firestore {
              (replacement is map && replacement.storagePath == path));
         }
         allow create: if signed() && knownRoom(room) && can(room,"generate")
-          && request.resource.data.keys().hasOnly(["uid","photoId"])
+          && request.resource.data.keys().hasOnly(["uid","photoId","week"])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.photoId in ["slide_fulfillment","slide_department","slide_associate","slide_shoutouts","slide_title"]
+          && (!("week" in request.resource.data) || validStudioWeek(request.resource.data.week))
           && matchesImage(publishedPhoto());
+      }
+      match /rooms/{room}/studioWeeks/{week} {
+        function matchesNewPublication(data) {
+          let marker = /databases/$(database)/documents/artifacts/$(appId)/public/data/rooms/$(room)/studioUploads/$(data.file);
+          let published = getAfter(marker).data;
+          return !exists(marker) && published.uid == request.auth.uid &&
+            published.photoId == data.photoId && published.week == week;
+        }
+        function validCompletion() {
+          let data = request.resource.data;
+          return knownRoom(room) && can(room,"generate") && validStudioWeek(week) &&
+            data.keys().hasOnly(["slides","photoId","file"]) &&
+            data.photoId in ["slide_fulfillment","slide_department","slide_associate","slide_shoutouts","slide_title"] &&
+            data.file is string && data.file.matches("[a-f0-9-]+_WaltonCast_[A-Za-z_]+[.]jpg") &&
+            data.slides is map && data.slides[data.photoId] == data.file &&
+            matchesNewPublication(data);
+        }
+        allow get: if knownRoom(room) && roomSession(room);
+        allow create: if validCompletion() && request.resource.data.slides.keys().hasOnly([request.resource.data.photoId]);
+        allow update: if validCompletion() &&
+          request.resource.data.slides.diff(resource.data.slides).affectedKeys().hasOnly([request.resource.data.photoId]);
       }
       match /rooms/{room}/photos/{photo} {
         allow read: if signed() && viewer(room);
