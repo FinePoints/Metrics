@@ -712,9 +712,7 @@ details[open] summary::after { transform: rotate(180deg); }
 #sendProgressBar{display:block;width:100%;height:14px;margin:6px 0;accent-color:#0053e2}
 .send-progress small{display:block;color:#3a5271;line-height:1.35}
 .send-progress[data-state="complete"] #sendProgressBar{accent-color:#15803d}
-.week-completion{display:flex;align-items:center;justify-content:center;gap:8px;margin-block:8px}
-.week-completion input{margin:0}
-#weekCompleteNotice:not(:empty){margin-block:8px;padding:10px 12px;border:1px solid #86c398;border-radius:8px;background:#e8f6eb;color:#14532d;font-weight:700}
+.completion-notice:not(:empty){margin-block:8px;padding:10px 12px;border:1px solid #86c398;border-radius:8px;background:#e8f6eb;color:#14532d;font-weight:700}
 .send-progress[data-state="failed"]{border-color:#f5b3b3;background:#fff2f2;color:#971d2a}
 .send-progress[data-state="failed"] #sendProgressBar{accent-color:#b42318}
 #slideshowLastPush{text-align:center;color:#455f82;font-size:14px;font-weight:600;margin-top:8px;line-height:1.4}
@@ -809,7 +807,7 @@ details[open] summary::after { transform: rotate(180deg); }
         <label for="fyDateInput">FY Date:</label>
         <input type="text" id="fyDateInput" placeholder="Auto-calculated" style="width:180px">
       </div>
-      <div id="weekCompleteNotice" role="status"></div>
+      <div id="weekCompleteNotice" class="completion-notice" role="status"></div>
       <div id="replaceOptions" hidden>
         <label><input type="checkbox" id="replaceMode"> Schedule replacement</label>
         <div id="replaceFields" hidden>
@@ -829,7 +827,7 @@ details[open] summary::after { transform: rotate(180deg); }
             <progress id="sendProgressBar" max="100" value="0" aria-label="Send to Slideshow progress"></progress>
             <small id="sendProgressHint">Keep this tab open until the send finishes.</small>
           </div>
-          <label class="week-completion"><input type="checkbox" id="slideComplete" disabled> Mark this slide complete</label>
+          <div id="slideCompleteNotice" class="completion-notice" role="status"></div>
           <div id="slideshowLastPush" role="status"></div>
         </div>
       </div>
