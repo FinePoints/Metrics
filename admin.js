@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.3.10";
+    const APP_VERSION = "1.3.11";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -385,6 +385,8 @@
         return;
       }
 
+      WaltonCast.closeSlidePreview();
+      resetImageCleanup();
       document.querySelectorAll('input[type="password"]').forEach(input => input.value = "");
       state.replacingSlide = null;
       clearUploadDraft();
@@ -464,6 +466,8 @@
         return showToast("Wait for the current upload to finish before switching rooms.", "err");
       }
       if(state.selectedRoom!==roomCode){
+        WaltonCast.closeSlidePreview();
+        resetImageCleanup();
         if(!uploadBusy)clearUploadDraft();
         state.replacingSlide=null;
         state.slides=[];
@@ -575,7 +579,7 @@
     async function deleteSelectedRoom() {
       const roomCode = state.selectedRoom;
       if (!roomCode) return;
-      const confirmed = confirm(`Delete room "${roomCode}" and all ${state.slides.length} slide(s) inside it? This cannot be undone.`);
+      const confirmed = confirm(`Delete room "${roomCode}" and all its slides? This cannot be undone.`);
       if (!confirmed) return;
 
       try {
@@ -613,7 +617,7 @@
             JSON.stringify([reviewed.caption,reviewed.description,reviewed.starts,reviewed.ends,reviewed.countdown,reviewed.seconds,reviewed.days,reviewed.from,reviewed.to])))
           throw Error("Slide changed. Review the latest version first.");
         const onlyPending = Object.keys(patch).length === 1 && "pending" in patch;
-        const versions=old.trashed||patch.trashed||onlyPending?history:[{...old,saved:Date.now()},...history].slice(0,10);
+        const versions=old.trashed||patch.trashed||onlyPending?Cast.retainedHistory(history):Cast.archive({...old,history},Date.now());
         tx.update(ref,{...promoted,...patch,uid,history:versions,updatedAt:serverTimestamp()});
       });
     }
@@ -1221,7 +1225,53 @@
         showToast("Slide updated","ok");
       }).catch(e=>showToast(e.message,"err"));
     }
-    const { revisionsOf, slideLabel, cleanSlideFiles, recoveryAction, drawHistory } = WaltonCast.createRecoveryTools({
+    let imageCleanupPlan=null, imageCleanupRequest=0;
+    function resetImageCleanup(){
+      imageCleanupRequest++;
+      imageCleanupPlan=null;
+      $("scanUnusedImages").disabled=false;
+      $("scanUnusedImages").textContent="Scan unused images";
+      $("deleteUnusedImages").hidden=true;
+      $("deleteUnusedImages").disabled=false;
+      $("unusedImageStatus").textContent="";
+    }
+    async function manageUnusedImages(deleting){
+      const roomCode=state.selectedRoom,scan=$("scanUnusedImages"),remove=$("deleteUnusedImages");
+      const status=$("unusedImageStatus"),plan=imageCleanupPlan;
+      if(!roomCode||!isMasterUnlocked()||scan.disabled)return;
+      if(deleting&&(!plan?.count||!confirm(`Permanently delete up to ${plan.count} unused images from ${roomCode}? This cannot be undone.`)))return;
+      const id=++imageCleanupRequest;
+      scan.disabled=remove.disabled=true;
+      status.textContent=deleting?"Rechecking and deleting unused images…":"Scanning room images…";
+      try{
+        const {data}=await httpsCallable(functions,"cleanUnusedSlideImages")(deleting
+          ? {action:"delete",roomCode,previewId:plan.previewId}
+          : {action:"preview",roomCode,...(plan?.nextPageToken?{pageToken:plan.nextPageToken}:{})});
+        if(id!==imageCleanupRequest)return;
+        if(deleting){
+          imageCleanupPlan=null;
+          scan.textContent="Scan unused images";
+          remove.hidden=true;
+          status.textContent=`Deleted ${data.deleted}. Skipped ${data.skipped}. Failed ${data.failed}.`;
+        }else{
+          imageCleanupPlan=data;
+          scan.textContent=data.nextPageToken?"Scan next batch":"Scan unused images";
+          remove.hidden=!data.count;
+          const size=new Intl.NumberFormat(undefined,{maximumFractionDigits:2}).format(data.bytes/1e6);
+          status.textContent=data.count?`Found ${data.count} unused images (${size} MB) in this batch.`:"No unused images found in this batch.";
+        }
+      }catch(error){
+        if(id!==imageCleanupRequest)return;
+        imageCleanupPlan=null;
+        remove.hidden=true;
+        scan.textContent="Scan unused images";
+        status.textContent=error.message||"Image cleanup could not finish. Scan again.";
+      }finally{
+        if(id===imageCleanupRequest)scan.disabled=remove.disabled=false;
+      }
+    }
+
+    const { archiveButton, drawHistory } = WaltonCast.createRecoveryTools({
       getRoom: () => state.selectedRoom,
       getUid: () => state.uid,
       getDb: () => db,
@@ -1229,7 +1279,19 @@
       roomPath,
       fs: { doc, collection, getDocsFromServer, runTransaction, serverTimestamp },
       st: { storageRef, deleteObject },
-      showToast
+      showToast,
+      changeArchive: (roomCode,slide,restoring) => httpsCallable(functions,"slideArchive")({
+        roomCode, slideId:slide.id, action:restoring?"restore":"archive"
+      }),
+      expiredControls(slide,info,actions){
+        info.append(scheduleEditor(slide));
+        if(slide.replacement)info.append(queuedControls(slide));
+        const button=document.createElement("button");
+        button.type="button";
+        button.textContent="Move to bin";
+        button.onclick=()=>deleteSlide(slide);
+        actions.append(button);
+      }
     });
     function subscribeToRoomSlides(roomCode) {
       if (slidesUnsub) {
@@ -1237,7 +1299,12 @@
         slidesUnsub = null;
       }
       const photosCol = collection(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos");
-      let stopQueue=()=>{};
+      let stopQueue=()=>{}, visible=[], archived=[];
+      const stopArchive=onSnapshot(collection(db,...roomPath(roomCode),"archivedSlides"),snap=>{
+        if(roomCode!==state.selectedRoom)return;
+        archived=snap.docs.map(item=>({...item.data(),id:item.id}));
+        drawHistory(visible,archived);
+      },error=>showToast(error.message||"Could not load archived slides.","err"));
       const stopSlides=onSnapshot(photosCol, snap => {
         if (roomCode !== state.selectedRoom) return;
         const items = [];
@@ -1256,18 +1323,19 @@
         function project(){
           stopQueue();
           if(roomCode!==state.selectedRoom)return;
-          const now=Date.now(),visible=items.map(x=>Cast.effective(x,now));
-          drawHistory(visible);
-          state.slides=visible.filter(x=>!x.trashed);
+          const now=Date.now();
+          visible=items.map(x=>Cast.effective(x,now));
+          drawHistory(visible,archived);
+          state.slides=visible.filter(x=>!x.trashed&&Cast.status(x,now)!=="Expired");
           renderSlideEditor();
-          stopQueue=Cast.watchDue(visible,project);
+          stopQueue=Cast.watchSlideChanges(visible,project,now);
         }
         project();
       }, err => {
         console.error("Slides listener error:", err);
         showToast(`Sync error (${err.code || "error"}).`, "err");
       });
-      slidesUnsub=()=>{stopSlides();stopQueue()};
+      slidesUnsub=()=>{stopSlides();stopArchive();stopQueue()};
     }
 
     async function persistSlideOrder(orderedSlides, prevOrderById) {
@@ -1435,7 +1503,7 @@
         const thumb = document.createElement("img");
         thumb.className = "media-thumb";
         thumb.src = freshUrl;
-        thumb.alt = slide.caption || slide.fileName || "Slide";
+        const preview = WaltonCast.slidePreviewButton(thumb, slide.caption || slide.fileName || "Slide");
 
         // Caption & metadata editor
         const fields = document.createElement("div");
@@ -1517,8 +1585,8 @@
         delBtn.textContent = "Move to bin";
         delBtn.addEventListener("click", () => deleteSlide(slide));
 
-        controls.append(upBtn, downBtn, replaceBtn, delBtn);
-        row.append(handle, thumb, fields, controls);
+        controls.append(upBtn, downBtn, replaceBtn, archiveButton(slide), delBtn);
+        row.append(handle, preview, fields, controls);
         const openIdx = openDetails.get(slide.id);
         if (openIdx) {
           const allDetails = row.querySelectorAll("details");
@@ -1884,6 +1952,8 @@
       $("renameRoomBtn").addEventListener("click", renameSelectedRoom);
       $("resetRoomPassBtn").addEventListener("click", resetSelectedRoomPassword);
       $("deleteRoomBtn").addEventListener("click", deleteSelectedRoom);
+      $("scanUnusedImages").onclick=()=>manageUnusedImages(false);
+      $("deleteUnusedImages").onclick=()=>manageUnusedImages(true);
 
       // Media Dropzone & Replace
       const dz = $("mediaDropzone");

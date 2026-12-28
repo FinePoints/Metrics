@@ -26,6 +26,12 @@ const roomPath = room => ROOT + "/rooms/" + room;
 const timestamp = () => FieldValue.serverTimestamp();
 const remove = () => FieldValue.delete();
 const randomHex = () => crypto.randomBytes(16).toString("hex");
+const imageCleanupLock = db.doc(ROOT + "/system/imageCleanup");
+
+async function requireSlideWritesOpen(tx) {
+  const lock = (await tx.get(imageCleanupLock)).data();
+  if (lock?.until > Date.now()) throw new HttpsError("unavailable", "Image cleanup is running. Try again in a moment.");
+}
 
 function identity(request) {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Sign in first.");
@@ -547,12 +553,14 @@ exports.renameRoom = onCall(async request => {
   if (oldCode === newCode) throw new HttpsError("invalid-argument", "Choose a different room code.");
   return db.runTransaction(async tx => {
     await requireActiveMasterSession(uid, tx);
-    const [old, target, photos, policy, playback, studioWeeks] = await Promise.all([
+    await requireSlideWritesOpen(tx);
+    const [old, target, photos, policy, playback, studioWeeks, archive] = await Promise.all([
       tx.get(roomMeta(oldCode)), tx.get(roomMeta(newCode)),
       tx.get(db.collection(roomPath(oldCode) + "/photos")),
       tx.get(db.doc(roomPath(oldCode)+"/broadcast/policy")),
       tx.get(db.doc(roomPath(oldCode)+"/broadcast/playback")),
-      tx.get(db.collection(roomPath(oldCode) + "/studioWeeks"))
+      tx.get(db.collection(roomPath(oldCode) + "/studioWeeks")),
+      tx.get(db.collection(roomPath(oldCode) + "/archivedSlides"))
     ]);
     if (!old.exists) throw new HttpsError("not-found", "Room unavailable.");
     if (target.exists) throw new HttpsError("already-exists", "Room already exists.");
@@ -575,10 +583,149 @@ exports.renameRoom = onCall(async request => {
       tx.create(db.doc(roomPath(newCode) + "/studioWeeks/" + week.id), week.data());
       tx.delete(week.ref);
     }
+    for (const slide of archive.docs) {
+      tx.create(db.doc(roomPath(newCode) + "/archivedSlides/" + slide.id), slide.data());
+      tx.delete(slide.ref);
+    }
     tx.delete(roomMeta(oldCode));
     audit(tx, "Room renamed", uid, newCode, oldCode + " → " + newCode);
     return { ok: true, roomCode: newCode };
   });
+});
+
+exports.slideArchive = onCall(async request => {
+  const uid = identity(request), room = roomName(request.data?.roomCode);
+  const { action, slideId } = request.data;
+  if (!["archive", "restore"].includes(action) || typeof slideId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(slideId))
+    throw new HttpsError("invalid-argument", "Choose a slide to archive or restore.");
+  const base = roomPath(room);
+  const archive = action === "archive";
+  const from = db.doc(base + (archive ? "/photos/" : "/archivedSlides/") + slideId);
+  const targetCollection = db.collection(base + (archive ? "/archivedSlides" : "/photos"));
+  const target = targetCollection.doc(randomHex());
+  return db.runTransaction(async tx => {
+    await requireSlideWritesOpen(tx);
+    const [meta, master, session, source, policy] = await Promise.all([
+      tx.get(roomMeta(room)), tx.get(masterSession(uid)), tx.get(db.doc(base + "/adminSessions/" + uid)),
+      tx.get(from), tx.get(db.doc(base + "/broadcast/policy"))
+    ]);
+    const rights = session.data();
+    const isMaster = active(master);
+    if (!isMaster && (!active(session) || ("username" in rights &&
+        !["edit", "delete"].every(permission => rights.rights?.includes(permission)))))
+      throw new HttpsError("permission-denied", "Slide editing and deletion access are required.");
+    if (!meta.exists || !source.exists) throw new HttpsError("not-found", "This slide is no longer available.");
+    if (archive) {
+      tx.create(target, { ...source.data(), archivedAt: Date.now() });
+    } else {
+      const { archivedAt, ...slide } = source.data();
+      tx.create(target, {
+        ...slide, uid, starts: 0, ends: 0, trashed: 0, timestamp: Date.now(), updatedAt: timestamp(),
+        pending: Boolean(slide.pending || (!isMaster && policy.data()?.review))
+      });
+    }
+    tx.delete(from);
+    return { ok: true };
+  });
+});
+
+const IMAGE_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
+const CLEANUP_BATCH_SIZE = 25;
+
+// Check every room because room renames and legacy uploads can leave references
+// pointing at an image under an earlier room code.
+async function referencedRoomImages(prefix) {
+  const sets = await Promise.all(["photos", "archivedSlides"].map(kind =>
+    db.collectionGroup(kind).limit(5001).get()));
+  if (sets.some(set => set.size > 5000))
+    throw new HttpsError("resource-exhausted", "There are too many slide records to scan safely in one cleanup.");
+  const paths = new Set();
+  for (const set of sets) for (const snapshot of set.docs) {
+    if (!snapshot.ref.path.startsWith(ROOT + "/rooms/")) continue;
+    const slide = snapshot.data();
+    const history = Array.isArray(slide.history) ? slide.history : [];
+    for (const item of [slide, slide.replacement, ...history].filter(Boolean)) {
+      if (typeof item.storagePath === "string" && item.storagePath.startsWith(prefix)) paths.add(item.storagePath);
+      if (typeof item.url !== "string") continue;
+      try {
+        const path = decodeURIComponent(new URL(item.url).pathname);
+        const index = path.indexOf(prefix);
+        if (index !== -1) paths.add(path.slice(index));
+      } catch {}
+    }
+  }
+  return paths;
+}
+
+exports.cleanUnusedSlideImages = onCall({ timeoutSeconds: 60 }, async request => {
+  const uid = identity(request), room = roomName(request.data?.roomCode);
+  await requireActiveMasterSession(uid);
+  if (!(await roomMeta(room).get()).exists) throw new HttpsError("not-found", "Room unavailable.");
+  const { action, previewId, pageToken } = request.data;
+  const preview = db.doc(ROOT + "/cleanupPreviews/" + uid);
+  const prefix = `artifacts/${APP_ID}/public/rooms/${room}/`;
+  const bucket = getStorage().bucket();
+  if (action === "preview") {
+    if (pageToken !== undefined && (typeof pageToken !== "string" || pageToken.length > 4096))
+      throw new HttpsError("invalid-argument", "Restart the image scan.");
+    const used = await referencedRoomImages(prefix);
+    const [files, next] = await bucket.getFiles({ prefix, pageToken, autoPaginate: false, maxResults: 500 });
+    const oldest = Date.now() - IMAGE_GRACE_MS;
+    const candidates = files.filter(file => {
+      const name = file.name.slice(prefix.length);
+      return file.name.startsWith(prefix) &&
+        /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}_[^/]+$/i.test(name) &&
+        /^image\/(jpeg|png|webp|gif)$/.test(file.metadata.contentType || "") &&
+        Date.parse(file.metadata.timeCreated) <= oldest && /^\d+$/.test(file.metadata.generation || "") &&
+        !used.has(file.name);
+    }).slice(0, CLEANUP_BATCH_SIZE).map(file => ({
+      path: file.name, generation: String(file.metadata.generation), bytes: Number(file.metadata.size) || 0
+    }));
+    const id = randomHex();
+    await preview.set({ id, room, until: Date.now() + 10 * 60000, candidates });
+    return {
+      previewId: id, count: candidates.length, bytes: candidates.reduce((sum, file) => sum + file.bytes, 0),
+      nextPageToken: candidates.length < CLEANUP_BATCH_SIZE ? next?.pageToken || "" : ""
+    };
+  }
+  if (action !== "delete" || typeof previewId !== "string")
+    throw new HttpsError("invalid-argument", "Preview the cleanup before confirming.");
+  const until = Date.now() + 120000;
+  const candidates = await db.runTransaction(async tx => {
+    await requireActiveMasterSession(uid, tx);
+    await requireSlideWritesOpen(tx);
+    const plan = (await tx.get(preview)).data();
+    if (plan?.id !== previewId || plan.room !== room || plan.until <= Date.now() || !plan.candidates.length)
+      throw new HttpsError("failed-precondition", "This cleanup preview is outdated. Scan again.");
+    tx.set(imageCleanupLock, { id: previewId, until });
+    tx.delete(preview);
+    return plan.candidates;
+  });
+  let deleted = 0, skipped = 0, failed = 0;
+  try {
+    const used = await referencedRoomImages(prefix);
+    for (const file of candidates) {
+      if (used.has(file.path) || Date.now() >= until - 65000) {
+        skipped++;
+        continue;
+      }
+      try {
+        await bucket.file(file.path, { preconditionOpts: { ifGenerationMatch: file.generation } }).delete();
+        deleted++;
+      } catch (error) {
+        if ([404, 412].includes(Number(error.code))) skipped++;
+        else {
+          failed++;
+          console.warn("Unused image could not be removed", error.code);
+        }
+      }
+    }
+    return { deleted, skipped, failed };
+  } finally {
+    await db.runTransaction(async tx => {
+      if ((await tx.get(imageCleanupLock)).data()?.id === previewId) tx.delete(imageCleanupLock);
+    });
+  }
 });
 
 exports.deleteRoom = onCall(async request => {
@@ -587,13 +734,14 @@ exports.deleteRoom = onCall(async request => {
 
   const roomCode = roomName(request.data?.roomCode);
   const base = roomPath(roomCode);
-  const [metaSnap, photosSnap, sessionsSnap, kiosksSnap, screensSnap, studioWeeksSnap] = await Promise.all([
+  const [metaSnap, photosSnap, sessionsSnap, kiosksSnap, screensSnap, studioWeeksSnap, archiveSnap] = await Promise.all([
     roomMeta(roomCode).get(),
     db.collection(base + "/photos").get(),
     db.collection(base + "/adminSessions").get(),
     db.collection(base + "/trustedKiosks").get(),
     db.collection(base + "/screens").get(),
-    db.collection(base + "/studioWeeks").get()
+    db.collection(base + "/studioWeeks").get(),
+    db.collection(base + "/archivedSlides").get()
   ]);
 
   const accountKey = metaSnap.data()?.accountKey || "";
@@ -603,7 +751,7 @@ exports.deleteRoom = onCall(async request => {
 
   const prefix = `artifacts/${APP_ID}/public/rooms/${roomCode}/`;
   const paths = new Set();
-  for (const d of photosSnap.docs) {
+  for (const d of [...photosSnap.docs, ...archiveSnap.docs]) {
     const data = d.data() || {};
     const candidates = [
       data.storagePath,
@@ -633,6 +781,7 @@ exports.deleteRoom = onCall(async request => {
   for (const d of kiosksSnap.docs) ops.push(b => b.delete(d.ref));
   for (const d of screensSnap.docs) ops.push(b => b.delete(d.ref));
   for (const d of studioWeeksSnap.docs) ops.push(b => b.delete(d.ref));
+  for (const d of archiveSnap.docs) ops.push(b => b.delete(d.ref));
   for (const kind of ["policy", "playback", "notice", "command"]) {
     ops.push(b => b.delete(db.doc(base + "/broadcast/" + kind)));
   }

@@ -22,6 +22,13 @@ service cloud.firestore {
       function knownRoom(room) {
         return appId == "opdslide" && exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/roomMeta/$(room));
       }
+      function imageCleanupActive() {
+        let lock = /databases/$(database)/documents/artifacts/$(appId)/public/data/system/imageCleanup;
+        return exists(lock) && get(lock).data.until > request.time.toMillis();
+      }
+      match /rooms/{room}/archivedSlides/{slide} {
+        allow read: if knownRoom(room) && roomSession(room);
+      }
       match /backgroundThemes/{themeId} {
         allow read: if signed() && appId == "opdslide";
         allow create, update: if appId == "opdslide" && master()
@@ -150,7 +157,7 @@ service cloud.firestore {
         }
         function validWrite() {
           return signed() && knownRoom(room) && request.resource.data.uid == request.auth.uid
-            && validPhoto(request.resource.data);
+            && !imageCleanupActive() && validPhoto(request.resource.data);
         }
         // Keep the current image live while a replacement awaits review.
         function queueOnly() {
