@@ -995,13 +995,15 @@
 
       <!-- TAB 3: HISTORY & RECYCLE BIN -->
       <div class="disp-pane" data-disp-pane="history" role="tabpanel" aria-labelledby="dispTabHistory" hidden>
-        <section class="room-section disp-card">
-          <div class="disp-card-head">
+        <details class="room-section disp-card">
+          <summary class="disp-card-head">
             <h3>Version History (<span id="versionCount">0</span>)</h3>
+          </summary>
+          <div class="panel-body">
+            <p class="helper-text" style="margin:0 0 8px;">Up to five versions per slide, available for two months.</p>
+            <div id="versionList"></div>
           </div>
-          <p class="helper-text" style="margin:0 0 8px;">Up to five versions per slide, available for two months.</p>
-          <div class="panel-body" id="versionList"></div>
-        </section>
+        </details>
         <section class="room-section disp-card">
           <div class="disp-card-head">
             <h3>Expired Slides (<span id="expiredCount">0</span>)</h3>
