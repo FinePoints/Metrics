@@ -385,6 +385,7 @@
         return;
       }
 
+      WaltonCast.closeSlidePreview();
       document.querySelectorAll('input[type="password"]').forEach(input => input.value = "");
       state.replacingSlide = null;
       clearUploadDraft();
@@ -464,6 +465,7 @@
         return showToast("Wait for the current upload to finish before switching rooms.", "err");
       }
       if(state.selectedRoom!==roomCode){
+        WaltonCast.closeSlidePreview();
         if(!uploadBusy)clearUploadDraft();
         state.replacingSlide=null;
         state.slides=[];
@@ -1444,7 +1446,7 @@
         const thumb = document.createElement("img");
         thumb.className = "media-thumb";
         thumb.src = freshUrl;
-        thumb.alt = slide.caption || slide.fileName || "Slide";
+        const preview = WaltonCast.slidePreviewButton(thumb, slide.caption || slide.fileName || "Slide");
 
         // Caption & metadata editor
         const fields = document.createElement("div");
@@ -1527,7 +1529,7 @@
         delBtn.addEventListener("click", () => deleteSlide(slide));
 
         controls.append(upBtn, downBtn, replaceBtn, delBtn);
-        row.append(handle, thumb, fields, controls);
+        row.append(handle, preview, fields, controls);
         const openIdx = openDetails.get(slide.id);
         if (openIdx) {
           const allDetails = row.querySelectorAll("details");

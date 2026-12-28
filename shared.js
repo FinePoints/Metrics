@@ -46,6 +46,62 @@ const WaltonCast = (() => {
     };
   }
 
+  let slidePreview;
+  function closeSlidePreview() {
+    if (slidePreview?.open) slidePreview.close();
+  }
+
+  function openSlidePreview(src, label) {
+    if (!slidePreview) {
+      const dialog = document.createElement("dialog");
+      dialog.className = "slide-preview";
+      dialog.setAttribute("aria-labelledby", "slidePreviewTitle");
+      dialog.innerHTML = '<header><h2 id="slidePreviewTitle"></h2><button type="button" autofocus>Close</button></header><img alt=""><p role="status" hidden>Could not load this slide.</p>';
+      const image = dialog.querySelector("img"), error = dialog.querySelector("p");
+      dialog.querySelector("button").onclick = closeSlidePreview;
+      dialog.addEventListener("click", event => {
+        if (event.target === dialog) closeSlidePreview();
+      });
+      dialog.addEventListener("keydown", event => {
+        if (event.key === "Escape") event.stopPropagation();
+      });
+      dialog.addEventListener("close", () => {
+        if (!dialog.open) image.removeAttribute("src");
+      });
+      image.addEventListener("error", () => {
+        image.hidden = true;
+        error.hidden = false;
+      });
+      document.body.append(dialog);
+      slidePreview = dialog;
+    }
+    const image = slidePreview.querySelector("img");
+    slidePreview.querySelector("h2").textContent = label;
+    slidePreview.querySelector("p").hidden = true;
+    image.hidden = false;
+    image.alt = label;
+    image.src = src;
+    if (!slidePreview.open) slidePreview.showModal();
+  }
+
+  function slidePreviewButton(thumbnail, label) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "slide-preview-trigger";
+    button.title = "Enlarge slide";
+    button.setAttribute("aria-label", "Preview " + label);
+    button.setAttribute("aria-haspopup", "dialog");
+    thumbnail.alt = "";
+    thumbnail.draggable = false;
+    button.append(thumbnail);
+    button.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      openSlidePreview(thumbnail.currentSrc || thumbnail.src, label);
+    });
+    return button;
+  }
+
   function createRecoveryTools({
     getRoom, getUid, getDb, getStorage, roomPath,
     fs, st, showToast, canRestore = () => true, canPurge = () => true, getPending = null,
@@ -206,7 +262,7 @@ const WaltonCast = (() => {
           });
         } else if (canRestore(inBin)) action(false);
         if (inBin && canPurge()) action(true);
-        line.append(image, info, actions);
+        line.append(slidePreviewButton(image, slideLabel(item)), info, actions);
         parent.append(line);
       }
       for (const slide of items) {
@@ -358,7 +414,7 @@ const WaltonCast = (() => {
     return clean.length === 6 ? clean.slice(0, 3) + "-" + clean.slice(3) : clean;
   }
 
-  return { APP_ID, FIREBASE_CONFIG, normalizeRoomCode, initSessionStart, createRecoveryTools, qrSvg, formatPairCode };
+  return { APP_ID, FIREBASE_CONFIG, normalizeRoomCode, initSessionStart, createRecoveryTools, slidePreviewButton, closeSlidePreview, qrSvg, formatPairCode };
 })();
 
 // Page bootstrap (runs once DOM is parsed via <script defer src="shared.js">).

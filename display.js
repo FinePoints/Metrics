@@ -762,9 +762,8 @@ async function signIntoRoom(room,password,remember){
         const img = document.createElement("img");
         img.className = "gallery-thumb";
         img.src = p.timestamp ? `${p.url}${p.url.includes("?") ? "&" : "?"}ts=${p.timestamp}` : p.url;
-        img.alt = p.caption || p.fileName || "Slide";
         img.loading="lazy";
-        img.draggable=false;
+        const preview = WaltonCast.slidePreviewButton(img, p.caption || p.fileName || "Slide");
         const info=document.createElement("div");
         info.className="gallery-info";
         const badge=document.createElement("span");
@@ -810,7 +809,7 @@ async function signIntoRoom(room,password,remember){
           }catch(e){showToast(e.message,"err")}
         };
         if(!canManage){
-          item.append(img,info);
+          item.append(preview,info);
           if(allowed("approve"))item.append(moderate);
           if(p.replacement&&(allowed("approve")||allowed("generate")))info.append(queuedControls(p));
           if(allowed("delete")){
@@ -852,7 +851,7 @@ async function signIntoRoom(room,password,remember){
           if(allowed("approve"))actions.append(moderate);
           const editor=scheduleEditor(p);
           const summary=editor.querySelector("summary");
-          summary.replaceChildren(img,info);
+          summary.replaceChildren(preview,info);
           summary.title="Edit slide & schedule";
           summary.after(meta,dates,actions);
           if(p.replacement)summary.after(queuedControls(p));
@@ -1069,6 +1068,7 @@ async function signIntoRoom(room,password,remember){
       }
     }
     function closeAllModals() {
+      WaltonCast.closeSlidePreview();
       ["adminGateModal", "uploadModal", "roomTools"].forEach(closeModal);
     }
     function openDrawer() {
@@ -1931,6 +1931,7 @@ async function signIntoRoom(room,password,remember){
       }finally{renewing=false}
     }
     function lockDisplay(){
+      WaltonCast.closeSlidePreview();
       clearRoomUsers();
       document.body.classList.add("room-locked");
       state.adminUnlocked=false;
