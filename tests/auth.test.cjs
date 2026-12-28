@@ -9,7 +9,7 @@ const master = "system/masterAdmin";
 const source = fs.readFileSync(require.resolve("../functions/index.js"), "utf8");
 const { verifyOwner, rotateMasterPassword } = require("../scripts/recover-master-admin.cjs");
 
-function fixture({removeFile}={}) {
+function fixture({removeFile, listFiles = []}={}) {
   let now = Date.now(), tail = Promise.resolve();
   const records = new Map(), api = {}, deletedFiles = [];
   const erase = Symbol("delete");
@@ -21,9 +21,12 @@ function fixture({removeFile}={}) {
     const children = [...records.keys()].filter(k=>k.startsWith(path+"/") && !k.slice(path.length+1).includes("/"));
     return {docs:children.filter(key=>!filter||filter(records.get(key))).map(snapshot)};
   };
-  const doc = path => ({path, get:()=>snapshot(path), delete:()=>records.delete(path)});
+  const doc = path => ({path, get:()=>snapshot(path), delete:()=>records.delete(path),set:data=>records.set(path,data)});
   const db = {
-    doc, collection:path=>({path, doc:id=>doc(path+"/"+id), query:true,
+    doc, collectionGroup:kind=>({limit:max=>({get:async()=>{
+      const docs=[...records.keys()].filter(key=>key.split("/").at(-2)===kind).slice(0,max).map(snapshot);
+      return {docs,size:docs.length};
+    }})}), collection:path=>({path, doc:id=>doc(path+"/"+id), query:true,
       get:async()=>queryDocs(path),
       where:(key,op,value)=>{
         assert(["==","array-contains"].includes(op));
@@ -75,7 +78,13 @@ function fixture({removeFile}={}) {
     }
   };
   const FieldValue = {serverTimestamp:()=>now, delete:()=>erase};
-  const storage = ()=>({bucket:()=>({file:path=>({delete:async options=>{await removeFile?.(path,options);deletedFiles.push(path);}})})});
+  const storage = ()=>({bucket:()=>({
+    getFiles:async()=>[listFiles],
+    file:(path,conditions)=>({delete:async options=>{
+      await removeFile?.(path,options,conditions);
+      deletedFiles.push(path);
+    }})
+  })});
   class HttpsError extends Error {
     constructor(code,message) {super(message); this.code=code;}
   }
@@ -86,10 +95,11 @@ function fixture({removeFile}={}) {
     "./password-credentials.cjs":require("../functions/password-credentials.cjs"),
     "otpauth":require("../functions/node_modules/otpauth"),
     "firebase-functions/v2/firestore":{onDocumentWrittenWithAuthContext:(_,fn)=>fn},
-    "firebase-functions/v2/https":{onCall:f=>f,HttpsError},
+    "firebase-functions/v2/https":{onCall:(options,handler)=>handler||options,HttpsError},
     "firebase-functions/v2/scheduler":{onSchedule:()=>{}}
   };
-  vm.runInNewContext(source,{exports:api,require:k=>mocks[k]??require(k),Buffer,Date:{now:()=>now}});
+  vm.runInNewContext(source,{exports:api,require:k=>mocks[k]??require(k),Buffer,URL,
+    Date:class extends Date {static now(){return now;}}});
   const call = (name,uid,data={},token={})=>api[name]({auth:uid?{uid,token}:null,data});
   function legacy(path,password) {
     const salt = crypto.randomBytes(16);
@@ -181,6 +191,7 @@ test("renaming a room preserves the latest password and slides without copying g
   legacy("roomMeta/AA","123456");
   seed("rooms/AA/photos/slide",{caption:"Slide"});
   seed("rooms/AA/studioWeeks/2026-23",{slides:{slide_title:"title.jpg"}});
+  seed("rooms/AA/archivedSlides/saved",{url:"https://example.test/saved"});
   await call("unlockMasterAdmin","owner",{password:"abcdef"});
   await call("unlockRoom","user",{roomCode:"AA",password:"123456"});
   await call("renameRoom","owner",{oldCode:"AA",newCode:"BB"});
@@ -190,7 +201,64 @@ test("renaming a room preserves the latest password and slides without copying g
   assert.equal(get("rooms/BB/photos/slide").caption,"Slide");
   assert.equal(get("rooms/BB/studioWeeks/2026-23").slides.slide_title,"title.jpg");
   assert(!get("rooms/AA/studioWeeks/2026-23"));
+  assert(get("rooms/BB/archivedSlides/saved"));
+  assert(!get("rooms/AA/archivedSlides/saved"));
   await call("unlockRoom","user",{roomCode:"BB",password:"123456"});
+});
+
+test("archiving preserves slides independently of their Studio slots and enforces room access",async()=>{
+  const {call,legacy,seed,get,keys}=fixture();
+  legacy(master,"master");
+  legacy("roomMeta/AA","roompass");
+  seed("rooms/AA/photos/slide_title",{url:"https://example.test/old",ends:1,history:[{url:"https://example.test/history"}]});
+  const archive=(uid,action,slideId)=>call("slideArchive",uid,{roomCode:"AA",action,slideId});
+  await assert.rejects(archive("outsider","archive","slide_title"),denied);
+  await call("unlockRoom","room",{roomCode:"AA",password:"roompass"});
+  await archive("room","archive","slide_title");
+  assert(!get("rooms/AA/photos/slide_title"));
+  const saved=keys().find(key=>key.startsWith(root+"rooms/AA/archivedSlides/")).split("/").at(-1);
+  assert.equal(get("rooms/AA/archivedSlides/"+saved).history.length,1);
+  seed("rooms/AA/photos/slide_title",{url:"https://example.test/new"});
+  seed("rooms/AA/broadcast/policy",{review:true});
+  await archive("room","restore",saved);
+  assert(!get("rooms/AA/archivedSlides/"+saved));
+  assert.equal(get("rooms/AA/photos/slide_title").url,"https://example.test/new");
+  const restored=keys().find(key=>key.startsWith(root+"rooms/AA/photos/")&&!key.endsWith("/slide_title"));
+  assert.equal(get(restored.slice(root.length)).url,"https://example.test/old");
+  assert.equal(get(restored.slice(root.length)).pending,true);
+  assert.equal(get(restored.slice(root.length)).ends,0);
+});
+
+test("image cleanup confirms a fixed preview and rechecks all references before deletion",async()=>{
+  const prefix="artifacts/opdslide/public/rooms/AA/";
+  const path=label=>prefix+"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee_"+label+".jpg";
+  const file=(name,timeCreated="2020-01-01T12:00:00Z")=>({
+    name,metadata:{generation:"12345678901234567",timeCreated,size:"12",contentType:"image/jpeg"}
+  });
+  const listFiles=[file(path("archived")),file(path("queued")),file(path("history")),
+    file(path("relinked")),file(path("orphan")),file(path("fresh"),new Date().toISOString()),file(prefix+"legacy.jpg")];
+  const {call,legacy,seed,get,deletedFiles}=fixture({listFiles,removeFile:(name,options,conditions)=>{
+    assert.equal(conditions.preconditionOpts.ifGenerationMatch,"12345678901234567");
+    assert(get("system/imageCleanup"));
+  }});
+  legacy(master,"master");
+  legacy("roomMeta/AA","roompass");
+  seed("rooms/BB/archivedSlides/saved",{url:"https://firebasestorage.googleapis.com/v0/b/example/o/"+encodeURIComponent(path("archived"))+"?alt=media"});
+  seed("rooms/AA/photos/playing",{replacement:{storagePath:path("queued")},history:[{storagePath:path("history")}]});
+  const cleanup=(uid,action,previewId)=>call("cleanUnusedSlideImages",uid,{roomCode:"AA",action,previewId});
+  await assert.rejects(cleanup("roomUser","preview"),denied);
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  const plan=await cleanup("owner","preview");
+  assert.equal(plan.count,2);
+  assert.equal(plan.bytes,24);
+  assert.equal(deletedFiles.length,0);
+  seed("rooms/BB/photos/newReference",{storagePath:path("relinked")});
+  const result=await cleanup("owner","delete",plan.previewId);
+  assert.equal(result.deleted,1);
+  assert.equal(result.skipped,1);
+  assert.deepEqual(deletedFiles,[path("orphan")]);
+  assert(!get("system/imageCleanup"));
+  await assert.rejects(cleanup("owner","delete",plan.previewId),{code:"failed-precondition"});
 });
 
 test("authenticator setup, fresh codes and replay protection",async()=>{

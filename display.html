@@ -773,7 +773,7 @@
       .metrics-bar .toolbar-logo,.toolbar .toolbar-logo{max-width:52vw}
     }
   
-    #versionList,#expiredSlides,#recovery{overflow-wrap:anywhere;font-size:14px}
+    #versionList,#expiredSlides,#archivedSlides,#recovery{overflow-wrap:anywhere;font-size:14px}
     #versionList summary{cursor:pointer;line-height:1.4}
     .recover-row{display:grid;grid-template-columns:74px minmax(0,1fr);align-items:center;gap:8px 12px;padding:10px 0;border-bottom:1px solid #d1d5db}
     .recover-row:last-child{border:0}
@@ -1010,6 +1010,10 @@
           </div>
           <div class="panel-body" id="expiredSlides"></div>
         </section>
+        <details class="room-section disp-card">
+          <summary class="disp-card-head"><h3>Archived Slides (<span id="archiveCount">0</span>)</h3></summary>
+          <div class="panel-body" id="archivedSlides"></div>
+        </details>
         <section class="room-section disp-card">
           <div class="disp-card-head">
             <h3>Recycle Bin (<span id="recoveryCount">0</span>)</h3>

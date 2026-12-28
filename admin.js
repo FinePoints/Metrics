@@ -386,6 +386,7 @@
       }
 
       WaltonCast.closeSlidePreview();
+      resetImageCleanup();
       document.querySelectorAll('input[type="password"]').forEach(input => input.value = "");
       state.replacingSlide = null;
       clearUploadDraft();
@@ -466,6 +467,7 @@
       }
       if(state.selectedRoom!==roomCode){
         WaltonCast.closeSlidePreview();
+        resetImageCleanup();
         if(!uploadBusy)clearUploadDraft();
         state.replacingSlide=null;
         state.slides=[];
@@ -1223,7 +1225,53 @@
         showToast("Slide updated","ok");
       }).catch(e=>showToast(e.message,"err"));
     }
-    const { revisionsOf, slideLabel, cleanSlideFiles, recoveryAction, drawHistory } = WaltonCast.createRecoveryTools({
+    let imageCleanupPlan=null, imageCleanupRequest=0;
+    function resetImageCleanup(){
+      imageCleanupRequest++;
+      imageCleanupPlan=null;
+      $("scanUnusedImages").disabled=false;
+      $("scanUnusedImages").textContent="Scan unused images";
+      $("deleteUnusedImages").hidden=true;
+      $("deleteUnusedImages").disabled=false;
+      $("unusedImageStatus").textContent="";
+    }
+    async function manageUnusedImages(deleting){
+      const roomCode=state.selectedRoom,scan=$("scanUnusedImages"),remove=$("deleteUnusedImages");
+      const status=$("unusedImageStatus"),plan=imageCleanupPlan;
+      if(!roomCode||!isMasterUnlocked()||scan.disabled)return;
+      if(deleting&&(!plan?.count||!confirm(`Permanently delete up to ${plan.count} unused images from ${roomCode}? This cannot be undone.`)))return;
+      const id=++imageCleanupRequest;
+      scan.disabled=remove.disabled=true;
+      status.textContent=deleting?"Rechecking and deleting unused images…":"Scanning room images…";
+      try{
+        const {data}=await httpsCallable(functions,"cleanUnusedSlideImages")(deleting
+          ? {action:"delete",roomCode,previewId:plan.previewId}
+          : {action:"preview",roomCode,...(plan?.nextPageToken?{pageToken:plan.nextPageToken}:{})});
+        if(id!==imageCleanupRequest)return;
+        if(deleting){
+          imageCleanupPlan=null;
+          scan.textContent="Scan unused images";
+          remove.hidden=true;
+          status.textContent=`Deleted ${data.deleted}. Skipped ${data.skipped}. Failed ${data.failed}.`;
+        }else{
+          imageCleanupPlan=data;
+          scan.textContent=data.nextPageToken?"Scan next batch":"Scan unused images";
+          remove.hidden=!data.count;
+          const size=new Intl.NumberFormat(undefined,{maximumFractionDigits:2}).format(data.bytes/1e6);
+          status.textContent=data.count?`Found ${data.count} unused images (${size} MB) in this batch.`:"No unused images found in this batch.";
+        }
+      }catch(error){
+        if(id!==imageCleanupRequest)return;
+        imageCleanupPlan=null;
+        remove.hidden=true;
+        scan.textContent="Scan unused images";
+        status.textContent=error.message||"Image cleanup could not finish. Scan again.";
+      }finally{
+        if(id===imageCleanupRequest)scan.disabled=remove.disabled=false;
+      }
+    }
+
+    const { archiveButton, drawHistory } = WaltonCast.createRecoveryTools({
       getRoom: () => state.selectedRoom,
       getUid: () => state.uid,
       getDb: () => db,
@@ -1232,6 +1280,9 @@
       fs: { doc, collection, getDocsFromServer, runTransaction, serverTimestamp },
       st: { storageRef, deleteObject },
       showToast,
+      changeArchive: (roomCode,slide,restoring) => httpsCallable(functions,"slideArchive")({
+        roomCode, slideId:slide.id, action:restoring?"restore":"archive"
+      }),
       expiredControls(slide,info,actions){
         info.append(scheduleEditor(slide));
         if(slide.replacement)info.append(queuedControls(slide));
@@ -1248,7 +1299,12 @@
         slidesUnsub = null;
       }
       const photosCol = collection(db, "artifacts", APP_ID, "public", "data", "rooms", roomCode, "photos");
-      let stopQueue=()=>{};
+      let stopQueue=()=>{}, visible=[], archived=[];
+      const stopArchive=onSnapshot(collection(db,...roomPath(roomCode),"archivedSlides"),snap=>{
+        if(roomCode!==state.selectedRoom)return;
+        archived=snap.docs.map(item=>({...item.data(),id:item.id}));
+        drawHistory(visible,archived);
+      },error=>showToast(error.message||"Could not load archived slides.","err"));
       const stopSlides=onSnapshot(photosCol, snap => {
         if (roomCode !== state.selectedRoom) return;
         const items = [];
@@ -1267,8 +1323,9 @@
         function project(){
           stopQueue();
           if(roomCode!==state.selectedRoom)return;
-          const now=Date.now(),visible=items.map(x=>Cast.effective(x,now));
-          drawHistory(visible);
+          const now=Date.now();
+          visible=items.map(x=>Cast.effective(x,now));
+          drawHistory(visible,archived);
           state.slides=visible.filter(x=>!x.trashed&&Cast.status(x,now)!=="Expired");
           renderSlideEditor();
           stopQueue=Cast.watchSlideChanges(visible,project,now);
@@ -1278,7 +1335,7 @@
         console.error("Slides listener error:", err);
         showToast(`Sync error (${err.code || "error"}).`, "err");
       });
-      slidesUnsub=()=>{stopSlides();stopQueue()};
+      slidesUnsub=()=>{stopSlides();stopArchive();stopQueue()};
     }
 
     async function persistSlideOrder(orderedSlides, prevOrderById) {
@@ -1528,7 +1585,7 @@
         delBtn.textContent = "Move to bin";
         delBtn.addEventListener("click", () => deleteSlide(slide));
 
-        controls.append(upBtn, downBtn, replaceBtn, delBtn);
+        controls.append(upBtn, downBtn, replaceBtn, archiveButton(slide), delBtn);
         row.append(handle, preview, fields, controls);
         const openIdx = openDetails.get(slide.id);
         if (openIdx) {
@@ -1895,6 +1952,8 @@
       $("renameRoomBtn").addEventListener("click", renameSelectedRoom);
       $("resetRoomPassBtn").addEventListener("click", resetSelectedRoomPassword);
       $("deleteRoomBtn").addEventListener("click", deleteSelectedRoom);
+      $("scanUnusedImages").onclick=()=>manageUnusedImages(false);
+      $("deleteUnusedImages").onclick=()=>manageUnusedImages(true);
 
       // Media Dropzone & Replace
       const dz = $("mediaDropzone");

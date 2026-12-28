@@ -59,6 +59,16 @@ const policy=room+"broadcast/policy";
     await assertSucceeds(setDoc(doc(c,room+"photos/slide_title"),{uid:"creator",pending:true,source:"slide-metrics",url:"https://example.test/current"}));
     await assertFails(setDoc(doc(c,room+"photos/custom"),{uid:"creator",pending:true,source:"slide-metrics",url:"https://example.test/current"}));
     const target=room+"photos/slide_title";
+    const archived = room+"archivedSlides/saved";
+    await env.withSecurityRulesDisabled(async ctx=>{
+      await setDoc(doc(ctx.firestore(),archived),{url:"https://example.test/archived"});
+      await setDoc(doc(ctx.firestore(),root+"system/imageCleanup"),{until:Date.now()+120000});
+    });
+    await assertSucceeds(getDoc(doc(r,archived)));
+    await assertFails(getDoc(doc(tv,archived)));
+    await assertFails(setDoc(doc(c,archived),{url:"https://example.test/overwrite"}));
+    await assertFails(updateDoc(doc(c,target),{uid:"creator",caption:"Blocked during cleanup"}));
+    await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),root+"system/imageCleanup"),{until:0}));
     const queued={url:"https://example.test/next",storagePath:"next.jpg",caption:"Next",at:Date.now()-1000,pending:true};
     await assertSucceeds(updateDoc(doc(boss,target),{url:"https://example.test/current",uid:"boss",pending:false}));
     await assertFails(updateDoc(doc(r,target),{uid:"reader",replacement:queued}));

@@ -555,7 +555,7 @@
       .metrics-bar .toolbar-logo,.toolbar .toolbar-logo{max-width:52vw}
     }
   
-    #versionList,#expiredSlides,#recovery{overflow-wrap:anywhere;font-size:14px}
+    #versionList,#expiredSlides,#archivedSlides,#recovery{overflow-wrap:anywhere;font-size:14px}
     #versionList summary{cursor:pointer;line-height:1.4}
     .recover-row{display:grid;grid-template-columns:74px minmax(0,1fr);align-items:center;gap:8px 12px;padding:10px 0;border-bottom:1px solid #d1d5db}
     .recover-row:last-child{border:0}
@@ -814,12 +814,22 @@
           </div>
           <details><summary>Version History · <span id="versionCount">0</span></summary><p class="helper-text">Up to five versions per slide, available for two months.</p><div id="versionList"></div></details>
           <details style="border-top:1px solid var(--border);padding-top:6px;"><summary>Expired Slides · <span id="expiredCount">0</span></summary><div id="expiredSlides"></div></details>
+          <details style="border-top:1px solid var(--border);padding-top:6px;"><summary>Archived Slides · <span id="archiveCount">0</span></summary><div id="archivedSlides"></div></details>
           <details style="border-top:1px solid var(--border);padding-top:6px;"><summary>Recycle Bin · <span id="recoveryCount">0</span></summary><div id="recovery"></div></details>
         </div>
       </div>
 
       <!-- TAB 3: ROOM SETTINGS -->
       <div class="cc-pane" data-cc-pane="room-settings" role="tabpanel" aria-labelledby="tabBtnSettings" hidden>
+        <div class="card">
+          <div class="card-head cc-card-head"><h2>Clean Up Unused Images</h2></div>
+          <p class="helper-text">Scan this room’s uploads. Images used by any slide or archive are kept, along with uploads less than seven days old.</p>
+          <div class="tools">
+            <button id="scanUnusedImages" type="button">Scan unused images</button>
+            <button id="deleteUnusedImages" type="button" class="btn-danger" hidden>Delete unused images</button>
+          </div>
+          <p id="unusedImageStatus" role="status"></p>
+        </div>
         <div class="card">
           <div class="card-head cc-card-head">
             <h2>Rename Room</h2>

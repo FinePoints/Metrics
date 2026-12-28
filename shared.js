@@ -105,7 +105,7 @@ const WaltonCast = (() => {
   function createRecoveryTools({
     getRoom, getUid, getDb, getStorage, roomPath,
     fs, st, showToast, canRestore = () => true, canPurge = () => true, getPending = null,
-    expiredControls
+    expiredControls, changeArchive, canArchive = () => true
   }) {
     const $ = id => document.getElementById(id);
     const revisionsOf = item => Array.isArray(item.history) ? item.history : [];
@@ -126,8 +126,9 @@ const WaltonCast = (() => {
         paths.add(path);
       }
       if (!paths.size) return retained;
-      const remaining = await fs.getDocsFromServer(fs.collection(getDb(), ...roomPath(room), "photos"));
-      remaining.forEach(snap => {
+      const remaining = await Promise.all(["photos", "archivedSlides"].map(kind =>
+        fs.getDocsFromServer(fs.collection(getDb(), ...roomPath(room), kind))));
+      for (const collection of remaining) collection.forEach(snap => {
         const slide = snap.data();
         for (const item of [slide, slide.replacement, ...revisionsOf(slide)].filter(Boolean)) {
           paths.delete(item.storagePath);
@@ -182,14 +183,37 @@ const WaltonCast = (() => {
       finally { button.disabled = false; }
     }
 
-    function drawHistory(items) {
+    function archiveButton(slide, restoring = false) {
+      const room = getRoom(), button = document.createElement("button");
+      button.type = "button";
+      button.textContent = restoring ? "Restore to gallery" : "Archive";
+      button.onclick = async () => {
+        if (room !== getRoom() || button.disabled || !canArchive()) return;
+        const name = slideLabel(slide);
+        const message = restoring
+          ? "Restore “" + name + "” to the gallery? It will have no start or end date."
+          : "Archive “" + name + "”? It will stop appearing in the slideshow and its image will be kept.";
+        if (!confirm(message)) return;
+        button.disabled = true;
+        try {
+          await changeArchive(room, slide, restoring);
+          showToast(restoring ? "Restored to the gallery." : "Slide archived.", "ok");
+        } catch (error) {
+          showToast(error.message || "Could not update the archive.", "err");
+        } finally { button.disabled = false; }
+      };
+      return button;
+    }
+
+    function drawHistory(items, archived = []) {
       const room = getRoom();
-      const history = $("versionList"), expired = $("expiredSlides"), bin = $("recovery");
+      const history = $("versionList"), expired = $("expiredSlides"), archive = $("archivedSlides"), bin = $("recovery");
       const expanded = new Set([...history.querySelectorAll("details[open]")].map(el => el.dataset.slide));
       const expandedExpired = new Map([...expired.querySelectorAll(".recover-row[data-slide]")].map(row =>
         [row.dataset.slide,[...row.querySelectorAll("details")].map(detail=>detail.open)]));
       history.replaceChildren();
       expired.replaceChildren();
+      archive.replaceChildren();
       bin.replaceChildren();
       const now = Date.now();
       let saved = 0, expiredCount = 0, deleted = 0;
@@ -213,7 +237,7 @@ const WaltonCast = (() => {
         return tags.length ? tags : ["Saved snapshot"];
       }
       function row(parent, slide, item, kind, newer) {
-        const inBin = kind === "bin", isExpired = kind === "expired";
+        const inBin = kind === "bin", isExpired = kind === "expired", isArchived = kind === "archive";
         const line = document.createElement("div");
         line.className = "recover-row";
         line.dataset.slide = slide.id;
@@ -225,8 +249,8 @@ const WaltonCast = (() => {
         const title = document.createElement("strong");
         title.textContent = slideLabel(item);
         const time = document.createElement("small");
-        const label = inBin ? "Deleted " : isExpired ? "Expired " : "Saved ";
-        const stamp = inBin ? item.trashed : isExpired ? item.ends : Cast.versionSaved(item);
+        const label = inBin ? "Deleted " : isExpired ? "Expired " : isArchived ? "Archived " : "Saved ";
+        const stamp = inBin ? item.trashed : isExpired ? item.ends : isArchived ? item.archivedAt : Cast.versionSaved(item);
         time.textContent = label + new Date(stamp).toLocaleString();
         info.append(title, time);
         if (!inBin && newer) {
@@ -257,11 +281,15 @@ const WaltonCast = (() => {
         }
         if (isExpired) {
           expiredControls(slide, info, actions);
+          if (canArchive()) actions.append(archiveButton(slide));
           info.querySelectorAll("details").forEach((detail,index)=>{
             detail.open = expandedExpired.get(slide.id)?.[index] || false;
           });
+        } else if (isArchived) {
+          if (canArchive()) actions.append(archiveButton(slide, true));
         } else if (canRestore(inBin)) action(false);
         if (inBin && canPurge()) action(true);
+        if (inBin && canArchive()) actions.append(archiveButton(slide));
         line.append(slidePreviewButton(image, slideLabel(item)), info, actions);
         parent.append(line);
       }
@@ -281,13 +309,16 @@ const WaltonCast = (() => {
       }
       $("versionCount").textContent = saved;
       $("expiredCount").textContent = expiredCount;
+      for (const slide of [...archived].sort((a,b)=>b.archivedAt-a.archivedAt)) row(archive,slide,slide,"archive");
+      $("archiveCount").textContent = archived.length;
       $("recoveryCount").textContent = deleted;
       if (!saved) history.textContent = "No previous versions yet.";
       if (!expiredCount) expired.textContent = "No expired slides.";
+      if (!archived.length) archive.textContent = "No archived slides.";
       if (!deleted) bin.textContent = "Recycle Bin is empty.";
     }
 
-    return { revisionsOf, slideLabel, cleanSlideFiles, recoveryAction, drawHistory };
+    return { revisionsOf, slideLabel, cleanSlideFiles, recoveryAction, archiveButton, drawHistory };
   }
 
   /* ---------------- Zero-Dependency Pure-JS SVG QR Code (Byte Mode, ECC M) ---------------- */

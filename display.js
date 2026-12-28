@@ -848,6 +848,7 @@ async function signIntoRoom(room,password,remember){
 
           actions.append(upBtn, downBtn);
           if(allowed("delete"))actions.append(del);
+          if(allowed("delete"))actions.append(archiveButton(p));
           if(allowed("approve"))actions.append(moderate);
           const editor=scheduleEditor(p);
           const summary=editor.querySelector("summary");
@@ -990,6 +991,7 @@ async function signIntoRoom(room,password,remember){
       restoreKioskSettings();
       clearRoomUsers();
       state.kiosk = true;
+      stopRoomArchive();
       document.title=ROOM_CODE+" — WaltonCast Display";
       persistKiosk(true);
       state.playing = true;
@@ -1862,7 +1864,7 @@ async function signIntoRoom(room,password,remember){
       const ref=doc(db,...roomPath(),"photos",slide.id);
       return revise(ref,patch,state.uid).then(()=>showToast("Slide updated","ok")).catch(e=>showToast(e.message,"err"));
     }
-    const { revisionsOf, slideLabel, cleanSlideFiles, recoveryAction, drawHistory } = WaltonCast.createRecoveryTools({
+    const { archiveButton, drawHistory } = WaltonCast.createRecoveryTools({
       getRoom: () => ROOM_CODE,
       getUid: () => state.uid,
       getDb: () => db,
@@ -1873,6 +1875,10 @@ async function signIntoRoom(room,password,remember){
       showToast,
       canRestore: inBin => allowed("edit") && (!inBin || allowed("delete")),
       canPurge: () => allowed("delete"),
+      canArchive: () => allowed("edit") && allowed("delete"),
+      changeArchive: (roomCode, slide, restoring) => httpsCallable(functions,"slideArchive")({
+        roomCode, slideId:slide.id, action:restoring?"restore":"archive"
+      }),
       getPending: data => !!(reviewRequired || data.pending),
       expiredControls(slide,info,actions){
         if(allowed("edit"))info.append(scheduleEditor(slide));
@@ -1886,7 +1892,22 @@ async function signIntoRoom(room,password,remember){
         }
       }
     });
-    let roomSlides=[], expiryTimer,stopQueue=()=>{};
+    let roomSlides=[], roomArchive=[], roomArchiveUnsub=null, expiryTimer,stopQueue=()=>{};
+    function stopRoomArchive(){
+      roomArchiveUnsub?.();
+      roomArchiveUnsub=null;
+      roomArchive=[];
+    }
+    function watchRoomArchive(){
+      if(roomArchiveUnsub||state.kiosk||!isAdminUnlocked())return;
+      roomArchiveUnsub=onSnapshot(collection(db,...roomPath(),"archivedSlides"),snap=>{
+        roomArchive=snap.docs.map(item=>({...item.data(),id:item.id}));
+        drawRoomHistory();
+      },error=>{
+        stopRoomArchive();
+        showToast(error.message||"Could not load archived slides.","err");
+      });
+    }
     function projectSlides(raw){
       stopQueue();
       const now=Date.now();
@@ -1902,13 +1923,14 @@ async function signIntoRoom(room,password,remember){
     }
     function drawRoomHistory(){
       if($("roomTools").hidden||!isAdminUnlocked())return;
-      drawHistory(roomSlides);
+      drawHistory(roomSlides,roomArchive);
     }
     function openRoomTools(){
       if(!isAdminUnlocked())return;
       document.title=ROOM_CODE+" — WaltonCast Display";
       $("toolsRoom").textContent=ROOM_CODE;
       openModal("roomTools");
+      if(activeDisplayTab==="history")watchRoomArchive();
       monitor();
       drawRoomHistory();renderGallery();
     }
@@ -1932,6 +1954,7 @@ async function signIntoRoom(room,password,remember){
     }
     function lockDisplay(){
       WaltonCast.closeSlidePreview();
+      stopRoomArchive();
       clearRoomUsers();
       document.body.classList.add("room-locked");
       state.adminUnlocked=false;
@@ -2429,6 +2452,8 @@ async function signIntoRoom(room,password,remember){
     let activeDisplayTab = "live";
     function setDisplayTab(tab) {
       activeDisplayTab = tab;
+      if(tab==="history")watchRoomArchive();
+      else stopRoomArchive();
       document.querySelectorAll("[data-disp-tab]").forEach(btn => {
         btn.setAttribute("aria-selected", String(btn.dataset.dispTab === tab));
       });
