@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.3.10";
+    const APP_VERSION = "1.3.11";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -634,10 +634,11 @@ async function signIntoRoom(room,password,remember){
       }
     }
 
+    let galleryItems=[];
     async function moveSlideOrder(fromIdx,toIdx){
       if(!isAdminUnlocked()||state.kiosk)return;
-      if(fromIdx===toIdx||fromIdx<0||toIdx<0||fromIdx>=playlist.length||toIdx>=playlist.length)return;
-      const ordered=playlist.slice();
+      if(fromIdx===toIdx||fromIdx<0||toIdx<0||fromIdx>=galleryItems.length||toIdx>=galleryItems.length)return;
+      const ordered=galleryItems.slice();
       ordered.splice(toIdx,0,ordered.splice(fromIdx,1)[0]);
       // The room snapshot updates both the gallery and the active-only playback list.
       await persistSlideOrder(ordered);
@@ -690,13 +691,13 @@ async function signIntoRoom(room,password,remember){
         d.marked?.classList.remove("drop-above","drop-below");
         item.classList.remove("dragging");
         if(handle.hasPointerCapture(d.id))handle.releasePointerCapture(d.id);
-        if(save && d.moved && item.isConnected && d.items===playlist)moveSlideOrder(from,d.to);
+        if(save && d.moved && item.isConnected && d.items===galleryItems)moveSlideOrder(from,d.to);
       }
       handle.onpointerdown=e=>{
         if(!e.isPrimary||e.button!==0||drag)return;
         e.preventDefault();
         handle.setPointerCapture(e.pointerId);
-        drag={id:e.pointerId,start:e.clientY,y:e.clientY,to:from,items:playlist,cards:Array.from(list.querySelectorAll(".gallery-item"))};
+        drag={id:e.pointerId,start:e.clientY,y:e.clientY,to:from,items:galleryItems,cards:Array.from(list.querySelectorAll(".gallery-item"))};
       };
       handle.onpointermove=e=>{
         if(!drag||drag.id!==e.pointerId)return;
@@ -715,7 +716,9 @@ async function signIntoRoom(room,password,remember){
 
 
     function renderGallery() {
-      $("galleryCount").textContent=$("drawerCount").textContent=String(playlist.length);
+      const now=Date.now();
+      galleryItems=playlist.filter(slide=>Cast.status(slide,now)!=="Expired");
+      $("galleryCount").textContent=$("drawerCount").textContent=String(galleryItems.length);
       if(state.kiosk||!isAdminUnlocked())return;
       if($("galleryDrawer").hidden){
         if($("roomTools").hidden)return;
@@ -724,13 +727,13 @@ async function signIntoRoom(room,password,remember){
       drawPreview();
       const list = $("drawerList");
       list.innerHTML = "";
-      if (playlist.length === 0) {
-        list.innerHTML = `<div class="helper-text" style="text-align:center; padding:24px 8px;">No slides in ${escapeHtml(ROOM_CODE)} yet.</div>`;
+      if (galleryItems.length === 0) {
+        list.innerHTML = '<div class="helper-text" style="text-align:center; padding:24px 8px;">No current or scheduled slides.</div>';
         return;
       }
 
       const canManage = isAdminUnlocked() && allowed("edit");
-      if (canManage && playlist.length > 1) {
+      if (canManage && galleryItems.length > 1) {
         const hint = document.createElement("div");
         hint.className = "helper-text";
         hint.style.marginBottom = "2px";
@@ -738,7 +741,7 @@ async function signIntoRoom(room,password,remember){
         list.append(hint);
       }
 
-      playlist.forEach((p, idx) => {
+      galleryItems.forEach((p, idx) => {
         const item = document.createElement("div");
         item.className = "gallery-item";
         item.dataset.idx = String(idx);
@@ -833,7 +836,7 @@ async function signIntoRoom(room,password,remember){
           downBtn.className = "move-btn";
           downBtn.textContent = "▼";
           downBtn.title = "Move down";
-          downBtn.disabled = idx === playlist.length - 1;
+          downBtn.disabled = idx === galleryItems.length - 1;
           downBtn.addEventListener("click", () => moveSlideOrder(idx, idx + 1));
 
           const del = document.createElement("button");
@@ -1625,7 +1628,7 @@ async function signIntoRoom(room,password,remember){
         const promoted=Cast.promotion(snapshot.data());
         const {history=[],updatedAt,replacement,...old}={...snapshot.data(),...promoted};
         if(replacement&&patch.url)throw Error("Cancel the queued replacement first.");
-        const versions=old.trashed||patch.trashed?history:[{...old,saved:Date.now()},...history].slice(0,10);
+        const versions=old.trashed||patch.trashed?Cast.retainedHistory(history):Cast.archive({...old,history},Date.now());
         tx.update(ref,{...promoted,...patch,pending:!!(reviewRequired||old.pending),uid,history:versions,updatedAt:serverTimestamp()});
       });
     }
@@ -1850,6 +1853,7 @@ async function signIntoRoom(room,password,remember){
       resume.type="button";
       resume.className="resume-slide";
       resume.textContent="Show again";
+      resume.hidden=Cast.status(slide)!=="Expired";
       resume.onclick=()=>editSlide(slide,{starts:0,ends:0});
       box.querySelector(".tools").append(resume);
       return box;
@@ -1869,7 +1873,18 @@ async function signIntoRoom(room,password,remember){
       showToast,
       canRestore: inBin => allowed("edit") && (!inBin || allowed("delete")),
       canPurge: () => allowed("delete"),
-      getPending: data => !!(reviewRequired || data.pending)
+      getPending: data => !!(reviewRequired || data.pending),
+      expiredControls(slide,info,actions){
+        if(allowed("edit"))info.append(scheduleEditor(slide));
+        if(slide.replacement&&(allowed("edit")||allowed("approve")||allowed("generate")))info.append(queuedControls(slide));
+        if(allowed("delete")){
+          const button=document.createElement("button");
+          button.type="button";
+          button.textContent="Move to bin";
+          button.onclick=()=>deletePhoto(slide);
+          actions.append(button);
+        }
+      }
     });
     let roomSlides=[], expiryTimer,stopQueue=()=>{};
     function projectSlides(raw){
@@ -1877,12 +1892,13 @@ async function signIntoRoom(room,password,remember){
       const now=Date.now();
       roomSlides=raw.map(x=>Cast.effective(x,now));
       playlist=roomSlides.filter(x=>!x.trashed).map(({history,...x})=>x);
-      stopQueue=Cast.watchDue(roomSlides,()=>{
+      stopQueue=Cast.watchSlideChanges(roomSlides,()=>{
         if(closing)return;
         projectSlides(roomSlides);
         updatePlayback(false);
+        if(!state.kiosk)renderGallery();
         drawRoomHistory();
-      });
+      },now);
     }
     function drawRoomHistory(){
       if($("roomTools").hidden||!isAdminUnlocked())return;

@@ -555,7 +555,7 @@
       .metrics-bar .toolbar-logo,.toolbar .toolbar-logo{max-width:52vw}
     }
   
-    #versionList,#recovery{overflow-wrap:anywhere;font-size:14px}
+    #versionList,#expiredSlides,#recovery{overflow-wrap:anywhere;font-size:14px}
     #versionList summary{cursor:pointer;line-height:1.4}
     .recover-row{display:grid;grid-template-columns:74px minmax(0,1fr);align-items:center;gap:8px 12px;padding:10px 0;border-bottom:1px solid #d1d5db}
     .recover-row:last-child{border:0}
@@ -566,12 +566,12 @@
     @media(min-width:760px){.recover-row{grid-template-columns:84px minmax(0,1fr) auto}.recover-actions{grid-column:3}}
   
 </style>
-  <!-- const APP_VERSION = "1.3.10"; -->
-  <script defer src="updates.js?v=1.3.10" data-version="1.3.10"></script>
-  <link rel="stylesheet" href="shared.css?v=1.3.10">
-  <link rel="stylesheet" href="operations.css?v=1.3.10">
-  <script defer src="shared.js?v=1.3.10"></script>
-  <script defer src="operations.js?v=1.3.10"></script>
+  <!-- const APP_VERSION = "1.3.11"; -->
+  <script defer src="updates.js?v=1.3.11" data-version="1.3.11"></script>
+  <link rel="stylesheet" href="shared.css?v=1.3.11">
+  <link rel="stylesheet" href="operations.css?v=1.3.11">
+  <script defer src="shared.js?v=1.3.11"></script>
+  <script defer src="operations.js?v=1.3.11"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -812,7 +812,8 @@
           <div class="card-subhead">
             <h3>History &amp; Recovery</h3>
           </div>
-          <details><summary>Version History · <span id="versionCount">0</span></summary><div id="versionList"></div></details>
+          <details><summary>Version History · <span id="versionCount">0</span></summary><p class="helper-text">Up to five versions per slide, available for two months.</p><div id="versionList"></div></details>
+          <details style="border-top:1px solid var(--border);padding-top:6px;"><summary>Expired Slides · <span id="expiredCount">0</span></summary><div id="expiredSlides"></div></details>
           <details style="border-top:1px solid var(--border);padding-top:6px;"><summary>Recycle Bin · <span id="recoveryCount">0</span></summary><div id="recovery"></div></details>
         </div>
       </div>
@@ -1028,6 +1029,6 @@
     </section>
   </main>
 
-  <script type="module" src="admin.js?v=1.3.10"></script>
+  <script type="module" src="admin.js?v=1.3.11"></script>
 </body>
 </html>

@@ -14,7 +14,7 @@ Studio creates one Firestore publication record per successful send, alongside t
 
 1. In Studio, **Send to Slideshow** still publishes immediately. If the slide has an upcoming replacement, cancel it in Display or Control Center before sending another version.
 2. Check the upcoming time and image in Display or Control Center. Only one replacement can be queued for a slide. Confirm cancellation before sending a different version. The canceled image is retained in Version History. In rooms requiring review, approve the replacement separately. Late approval switches the image once the approval syncs.
-3. The slot retains its order, duration, description and playback schedule. Extend an earlier expiration first. The old image moves to Version History when the replacement takes effect. The last ten versions are recoverable.
+3. The slot retains its order, duration, description and playback schedule. Extend an earlier expiration first. The old image moves to Version History when the replacement takes effect. Up to five versions are recoverable for two calendar months. The website trims older entries when it saves history.
 4. The kiosk clock selects the image. Keep device time synchronized. Offline switching requires the approved schedule and image to have been cached before disconnection. Offline TVs may miss later cancellations until they reconnect. The switch is computed on the device, with the previous version and queued data stored together until the next content edit. Uploads use Storage and Firestore as usual.
 
 ## Full deployment for older installations

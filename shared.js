@@ -48,7 +48,8 @@ const WaltonCast = (() => {
 
   function createRecoveryTools({
     getRoom, getUid, getDb, getStorage, roomPath,
-    fs, st, showToast, canRestore = () => true, canPurge = () => true, getPending = null
+    fs, st, showToast, canRestore = () => true, canPurge = () => true, getPending = null,
+    expiredControls
   }) {
     const $ = id => document.getElementById(id);
     const revisionsOf = item => Array.isArray(item.history) ? item.history : [];
@@ -83,7 +84,7 @@ const WaltonCast = (() => {
       return retained || results.some(r => r.status === "rejected" && r.reason?.code !== "storage/object-not-found");
     }
 
-    async function recoveryAction(room, slide, index, purge, button) {
+    async function recoveryAction(room, slide, version, purge, button) {
       if (room !== getRoom() || button.disabled) return;
       const name = slideLabel(slide);
       const message = purge
@@ -95,7 +96,8 @@ const WaltonCast = (() => {
       try {
         const removed = await fs.runTransaction(getDb(), async tx => {
           const snap = await tx.get(ref);
-          const data = Cast.effective(snap.data());
+          const now = Date.now();
+          const data = Cast.effective(snap.data(), now);
           if (!snap.exists() || room !== getRoom() || (data.trashed || 0) !== (slide.trashed || 0) ||
               data.url !== slide.url || data.timestamp !== slide.timestamp || (purge && !data.trashed)) {
             throw Error("Slide changed. Review the latest list and try again.");
@@ -104,19 +106,16 @@ const WaltonCast = (() => {
             tx.delete(ref);
             return snap.data();
           }
-          const patch = { trashed: 0, uid: getUid(), timestamp: Date.now(), updatedAt: fs.serverTimestamp() };
+          const patch = { trashed: 0, uid: getUid(), timestamp: now, updatedAt: fs.serverTimestamp() };
           if (getPending) patch.pending = getPending(data);
-          if (index !== null) {
+          if (version) {
             if (data.replacement) throw Error("Cancel the queued replacement before restoring a version.");
             patch.replacement = null; patch.replacedAt = 0;
-            const history = revisionsOf(data);
-            const selected = history[index];
-            const expected = revisionsOf(slide)[index];
-            if (!selected || selected.saved !== expected.saved || selected.url !== expected.url)
-              throw Error("Version history changed. Select the version again.");
-            const { history: ignored, updatedAt, ...current } = data;
+            const selected = Cast.retainedHistory(data.history, now).find(item =>
+              Cast.versionSaved(item) === Cast.versionSaved(version) && item.url === version.url);
+            if (!selected) throw Error("This version is no longer available. Review the latest history.");
             const { history: nested, id, saved, order, ...fields } = selected;
-            patch.history = [{ ...current, trashed: 0, saved: Date.now() }, ...history].slice(0, 10);
+            patch.history = Cast.archive({ ...data, trashed: 0 }, now);
             tx.update(ref, { days: [], from: "", to: "", seconds: 0, countdown: 0, starts: 0, ends: 0, description: "", caption: "", ...fields, ...patch });
           } else tx.update(ref, patch);
         });
@@ -129,11 +128,15 @@ const WaltonCast = (() => {
 
     function drawHistory(items) {
       const room = getRoom();
-      const history = $("versionList"), bin = $("recovery");
+      const history = $("versionList"), expired = $("expiredSlides"), bin = $("recovery");
       const expanded = new Set([...history.querySelectorAll("details[open]")].map(el => el.dataset.slide));
+      const expandedExpired = new Map([...expired.querySelectorAll(".recover-row[data-slide]")].map(row =>
+        [row.dataset.slide,[...row.querySelectorAll("details")].map(detail=>detail.open)]));
       history.replaceChildren();
+      expired.replaceChildren();
       bin.replaceChildren();
-      let saved = 0, deleted = 0;
+      const now = Date.now();
+      let saved = 0, expiredCount = 0, deleted = 0;
       function describeChanges(oldVer, newVer) {
         if (!oldVer || !newVer) return [];
         const tags = [];
@@ -153,10 +156,11 @@ const WaltonCast = (() => {
         if ((oldVer.countdown || 0) !== (newVer.countdown || 0)) tags.push("Countdown updated");
         return tags.length ? tags : ["Saved snapshot"];
       }
-      function row(parent, slide, item, index, newer) {
-        const inBin = index === null;
+      function row(parent, slide, item, kind, newer) {
+        const inBin = kind === "bin", isExpired = kind === "expired";
         const line = document.createElement("div");
         line.className = "recover-row";
+        line.dataset.slide = slide.id;
         const image = document.createElement("img");
         image.alt = "";
         image.loading = "lazy";
@@ -165,7 +169,9 @@ const WaltonCast = (() => {
         const title = document.createElement("strong");
         title.textContent = slideLabel(item);
         const time = document.createElement("small");
-        time.textContent = (inBin ? "Deleted " : "Saved ") + new Date((inBin ? item.trashed : item.saved) || item.timestamp).toLocaleString();
+        const label = inBin ? "Deleted " : isExpired ? "Expired " : "Saved ";
+        const stamp = inBin ? item.trashed : isExpired ? item.ends : Cast.versionSaved(item);
+        time.textContent = label + new Date(stamp).toLocaleString();
         info.append(title, time);
         if (!inBin && newer) {
           const changes = document.createElement("div");
@@ -190,17 +196,23 @@ const WaltonCast = (() => {
           button.type = "button";
           button.textContent = purge ? "Permanently Delete" : "Restore";
           if (purge) button.className = "btn-danger";
-          button.onclick = () => recoveryAction(room, slide, index, purge, button);
+          button.onclick = () => recoveryAction(room, slide, inBin ? null : item, purge, button);
           actions.append(button);
         }
-        if (canRestore(inBin)) action(false);
+        if (isExpired) {
+          expiredControls(slide, info, actions);
+          info.querySelectorAll("details").forEach((detail,index)=>{
+            detail.open = expandedExpired.get(slide.id)?.[index] || false;
+          });
+        } else if (canRestore(inBin)) action(false);
         if (inBin && canPurge()) action(true);
         line.append(image, info, actions);
         parent.append(line);
       }
       for (const slide of items) {
-        if (slide.trashed) { deleted++; row(bin, slide, slide, null); }
-        const versions = revisionsOf(slide);
+        if (slide.trashed) { deleted++; row(bin, slide, slide, "bin"); }
+        else if (Cast.status(slide, now) === "Expired") { expiredCount++; row(expired, slide, slide, "expired"); }
+        const versions = Cast.retainedHistory(slide.history, now);
         if (!versions.length) continue;
         saved += versions.length;
         const group = document.createElement("details"), label = document.createElement("summary");
@@ -208,12 +220,14 @@ const WaltonCast = (() => {
         group.open = expanded.has(slide.id);
         label.textContent = slideLabel(slide) + " (" + versions.length + ")" + (slide.trashed ? " \u00b7 In Recycle Bin" : "");
         group.append(label);
-        versions.forEach((version, index) => row(group, slide, version, index, index === 0 ? slide : versions[index - 1]));
+        versions.forEach((version, index) => row(group, slide, version, "version", index === 0 ? slide : versions[index - 1]));
         history.append(group);
       }
       $("versionCount").textContent = saved;
+      $("expiredCount").textContent = expiredCount;
       $("recoveryCount").textContent = deleted;
       if (!saved) history.textContent = "No previous versions yet.";
+      if (!expiredCount) expired.textContent = "No expired slides.";
       if (!deleted) bin.textContent = "Recycle Bin is empty.";
     }
 

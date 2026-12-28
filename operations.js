@@ -12,14 +12,31 @@ const Cast = (()=>{
     const q=slide?.replacement;
     return !!(q && q.pending===false && Number.isFinite(q.at) && q.at<=now && q.url);
   }
-  function archive(slide,saved){
+  function versionSaved(version){
+    return version?.saved || version?.timestamp || 0;
+  }
+  function versionExpires(version){
+    const saved=versionSaved(version);
+    if(!Number.isFinite(saved)||saved<=0)return 0;
+    const date=new Date(saved),day=date.getUTCDate();
+    date.setUTCMonth(date.getUTCMonth()+2,1);
+    const lastDay=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate();
+    date.setUTCDate(Math.min(day,lastDay));
+    return date.getTime();
+  }
+  function retainedHistory(history,now=Date.now()){
+    if(!Array.isArray(history))return [];
+    return history.filter(version=>versionExpires(version)>now)
+      .sort((a,b)=>versionSaved(b)-versionSaved(a)).slice(0,5);
+  }
+  function archive(slide,saved,now=saved){
     const {history=[],id,updatedAt,replacement,...old}=slide;
-    return [{...old,saved},...history].slice(0,10);
+    return retainedHistory([{...old,saved},...retainedHistory(history,now)],now);
   }
   function promotion(slide,now=Date.now()){
     if(!due(slide,now))return {};
     const {url,storagePath,caption,at}=slide.replacement;
-    return {url,storagePath,caption,replacedAt:at,replacement:null,history:archive(slide,at)};
+    return {url,storagePath,caption,replacedAt:at,replacement:null,history:archive(slide,at,now)};
   }
   function effective(slide,now=Date.now()){
     return due(slide,now)?{...slide,...promotion(slide,now)}:slide;
@@ -66,8 +83,13 @@ const Cast = (()=>{
       tx.update(ref,{uid,replacement:null,history:archive(version,Date.now())});
     }
   }
-  function watchDue(slides,refresh){
-    const next=Math.min(...slides.filter(s=>!s.trashed&&due(s,Infinity)).map(s=>s.replacement.at));
+  function watchSlideChanges(slides,refresh,now=Date.now()){
+    const next=slides.reduce((time,slide)=>{
+      if(!slide.trashed&&due(slide,Infinity))time=Math.min(time,slide.replacement.at);
+      if(!slide.trashed&&!slide.pending&&slide.ends>now)time=Math.min(time,slide.ends);
+      for(const version of retainedHistory(slide.history,now))time=Math.min(time,versionExpires(version));
+      return time;
+    },Infinity);
     let timer;
     function wait(){
       const left=next-Date.now();
@@ -322,6 +344,6 @@ const Cast = (()=>{
     return playTornadoTone();
   }
 
-  return {due,archive,promotion,effective,queueError,replacementPanel,changeQueue,watchDue,status,options,duration,between,time,countdown,alerts,health,notifications,weatherIcon,pickWeatherAlert,lookupZip,fetchWeatherAlerts,unlockWeatherAudio,playTornadoTone,playLiveTornadoTone};
+  return {due,archive,retainedHistory,versionSaved,promotion,effective,queueError,replacementPanel,changeQueue,watchSlideChanges,status,options,duration,between,time,countdown,alerts,health,notifications,weatherIcon,pickWeatherAlert,lookupZip,fetchWeatherAlerts,unlockWeatherAudio,playTornadoTone,playLiveTornadoTone};
 })();
 if(typeof module!=="undefined")module.exports=Cast;

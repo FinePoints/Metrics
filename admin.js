@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.3.10";
+    const APP_VERSION = "1.3.11";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -575,7 +575,7 @@
     async function deleteSelectedRoom() {
       const roomCode = state.selectedRoom;
       if (!roomCode) return;
-      const confirmed = confirm(`Delete room "${roomCode}" and all ${state.slides.length} slide(s) inside it? This cannot be undone.`);
+      const confirmed = confirm(`Delete room "${roomCode}" and all its slides? This cannot be undone.`);
       if (!confirmed) return;
 
       try {
@@ -613,7 +613,7 @@
             JSON.stringify([reviewed.caption,reviewed.description,reviewed.starts,reviewed.ends,reviewed.countdown,reviewed.seconds,reviewed.days,reviewed.from,reviewed.to])))
           throw Error("Slide changed. Review the latest version first.");
         const onlyPending = Object.keys(patch).length === 1 && "pending" in patch;
-        const versions=old.trashed||patch.trashed||onlyPending?history:[{...old,saved:Date.now()},...history].slice(0,10);
+        const versions=old.trashed||patch.trashed||onlyPending?Cast.retainedHistory(history):Cast.archive({...old,history},Date.now());
         tx.update(ref,{...promoted,...patch,uid,history:versions,updatedAt:serverTimestamp()});
       });
     }
@@ -1229,7 +1229,16 @@
       roomPath,
       fs: { doc, collection, getDocsFromServer, runTransaction, serverTimestamp },
       st: { storageRef, deleteObject },
-      showToast
+      showToast,
+      expiredControls(slide,info,actions){
+        info.append(scheduleEditor(slide));
+        if(slide.replacement)info.append(queuedControls(slide));
+        const button=document.createElement("button");
+        button.type="button";
+        button.textContent="Move to bin";
+        button.onclick=()=>deleteSlide(slide);
+        actions.append(button);
+      }
     });
     function subscribeToRoomSlides(roomCode) {
       if (slidesUnsub) {
@@ -1258,9 +1267,9 @@
           if(roomCode!==state.selectedRoom)return;
           const now=Date.now(),visible=items.map(x=>Cast.effective(x,now));
           drawHistory(visible);
-          state.slides=visible.filter(x=>!x.trashed);
+          state.slides=visible.filter(x=>!x.trashed&&Cast.status(x,now)!=="Expired");
           renderSlideEditor();
-          stopQueue=Cast.watchDue(visible,project);
+          stopQueue=Cast.watchSlideChanges(visible,project,now);
         }
         project();
       }, err => {
