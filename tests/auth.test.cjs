@@ -128,6 +128,25 @@ test("initial setup requires a trusted claim and cannot overwrite an existing ma
   await assert.rejects(call("unlockRoom",null,{roomCode:"AA",password:"123456"}),{code:"unauthenticated"});
 });
 
+test("remembered Master Admin sessions survive twelve hours and still expire and revoke",async()=>{
+  const {call,legacy,advance,now}=fixture();
+  legacy(master,"master");
+  const unlock=(uid,remember)=>call("unlockMasterAdmin",uid,{password:"master",remember});
+  const status=uid=>call("getMasterStatus",uid);
+  assert.equal((await unlock("tab",false)).expiresAt,now()+12*60*60*1000);
+  assert.equal((await unlock("remembered",true)).expiresAt,now()+7*24*60*60*1000);
+  assert.equal((await unlock("legacy")).expiresAt,now()+12*60*60*1000);
+  assert.equal((await unlock("invalid","true")).expiresAt,now()+12*60*60*1000);
+  advance(12*60*60*1000);
+  assert.equal((await status("tab")).sessionValid,false);
+  assert.equal((await status("remembered")).sessionValid,true);
+  await call("lockMasterAdmin","remembered");
+  assert.equal((await status("remembered")).sessionValid,false);
+  await unlock("remembered",true);
+  advance(7*24*60*60*1000);
+  assert.equal((await status("remembered")).sessionValid,false);
+});
+
 test("master rotation needs a session and current password and revokes every master",async()=>{
   const {call,legacy,get} = fixture();
   legacy(master,"abcdef");

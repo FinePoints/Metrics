@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.3.12";
+    const APP_VERSION = "1.3.13";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -1878,8 +1878,9 @@
         const btn = $("masterSubmitBtn");
         btn.disabled = true;
         try {
-          await setPersistence(auth, $("rememberMasterCheck").checked ? browserLocalPersistence : browserSessionPersistence);
-          await httpsCallable(functions, "unlockMasterAdmin")({ password: pass,code:$("otp").value.trim() });
+          const remember = $("rememberMasterCheck").checked;
+          await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+          await httpsCallable(functions, "unlockMasterAdmin")({password:pass, code:$("otp").value.trim(), remember});
           $("otp").value="";
           const wasInit = state.masterInitialized;
           state.masterInitialized = true;

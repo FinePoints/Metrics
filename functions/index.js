@@ -9,6 +9,7 @@ const db = getFirestore();
 
 const APP_ID = "opdslide";
 const MASTER_SESSION_MS = 12 * 60 * 60 * 1000;
+const REMEMBERED_MASTER_SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const ROOM_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_ATTEMPTS = 8;
 const LOCKOUT_MS = 10 * 60 * 1000; // 10-minute cooldown after 8 failed attempts
@@ -141,9 +142,11 @@ exports.getMasterStatus = onCall(async request => {
     canInitialize: !master.exists && request.auth.token?.bootstrapMaster === true };
 });
 
-exports.unlockMasterAdmin = onCall(async request =>
-  authenticate(request, null, password(request.data?.password),
-    (tx, ref, uid) => grant(tx, masterSession(uid), uid, MASTER_SESSION_MS)));
+exports.unlockMasterAdmin = onCall(async request => {
+  const duration = request.data?.remember === true ? REMEMBERED_MASTER_SESSION_MS : MASTER_SESSION_MS;
+  return authenticate(request, null, password(request.data?.password),
+    (tx, ref, uid) => grant(tx, masterSession(uid), uid, duration));
+});
 
 exports.changeMasterPassword = onCall(async request => {
   const current = password(request.data?.currentPassword);
