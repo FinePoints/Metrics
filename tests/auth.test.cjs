@@ -206,14 +206,20 @@ test("renaming a room preserves the latest password and slides without copying g
   await call("unlockRoom","user",{roomCode:"BB",password:"123456"});
 });
 
-test("archiving preserves slides independently of their Studio slots and enforces room access",async()=>{
+test("a named Room Admin can archive and restore independent slides only in their assigned room",async()=>{
   const {call,legacy,seed,get,keys}=fixture();
   legacy(master,"master");
   legacy("roomMeta/AA","roompass");
+  legacy("roomMeta/BB","roompass");
   seed("rooms/AA/photos/slide_title",{url:"https://example.test/old",ends:1,history:[{url:"https://example.test/history"}]});
+  seed("rooms/BB/photos/slide_title",{url:"https://example.test/other"});
   const archive=(uid,action,slideId)=>call("slideArchive",uid,{roomCode:"AA",action,slideId});
   await assert.rejects(archive("outsider","archive","slide_title"),denied);
-  await call("unlockRoom","room",{roomCode:"AA",password:"roompass"});
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  await call("manageAccounts","owner",{username:"roomadmin",password:"secret123",rooms:["AA"],role:"admin",action:"create"});
+  await call("accountLogin","room",{roomCode:"AA",username:"roomadmin",password:"secret123"});
+  assert.equal(get("rooms/AA/adminSessions/room").role,"admin");
+  await assert.rejects(call("slideArchive","room",{roomCode:"BB",action:"archive",slideId:"slide_title"}),denied);
   await archive("room","archive","slide_title");
   assert(!get("rooms/AA/photos/slide_title"));
   const saved=keys().find(key=>key.startsWith(root+"rooms/AA/archivedSlides/")).split("/").at(-1);
