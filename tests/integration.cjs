@@ -140,6 +140,26 @@ async function seedLegacyRoom(code) {
     await assert.rejects(switchRoom("OTHER","RENAMED"));
     console.log("Store Lead room assignment, switching and store isolation passed");
   }
+  const pending={username:"setupchief",role:"admin",setupStore:"5000",rooms:[],password,force:true};
+  await manage({...pending,action:"create"});
+  const setup=data=>call("accountLogin","setup-device",{roomCode:"",username:pending.username,password,...data});
+  const setupResult=await setup({});
+  assert.equal(setupResult.setupStore,"5000");
+  assert(setupResult.changeRequired);
+  const accountSetup={firstRoom:"5000MAIN",roomType:"general",newPassword:"first-setup"};
+  await assert.rejects(setup({...accountSetup,firstRoom:"OTHER"}));
+  assert.equal((await setup(accountSetup)).roomCode,"5000MAIN");
+  await assert.rejects(setup({...accountSetup,password:"first-setup",firstRoom:"SECOND"}));
+  const leadCreate=(newRoomCode,extra={})=>call("roomAccounts","setup-device",{
+    roomCode:"5000MAIN",action:"createRoom",newRoomCode,roomType:"opd",...extra
+  });
+  await assert.rejects(leadCreate("BAD",{storeNumber:"1241"}));
+  await leadCreate("5000OPD");
+  await leadCreate("5000BREAK",{roomType:"general"});
+  const directory=await call("accountRooms","setup-device",{roomCode:"5000MAIN"});
+  assert.deepEqual(directory.rooms,["5000BREAK","5000MAIN","5000OPD"]);
+  await call("accountLogin","second-device",{username:pending.username,password:"first-setup",roomCode:"5000OPD"});
+  console.log("First room setup and Store Lead room creation passed");
   const secure=(action,code)=>call("configureSecurity","owner",{action,code,currentPassword:password});
   const {secret}=await secure("prepare");
   await secure("enable",new TOTP({secret}).generate());

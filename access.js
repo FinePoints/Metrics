@@ -32,7 +32,7 @@ $("send").disabled=false;
 $("login").onsubmit=async e=>{
   e.preventDefault();
   if($("send").disabled)return;
-  const roomCode=$("room").value.trim().toUpperCase();
+  let roomCode=$("room").value.trim().toUpperCase();
   const username=$("username").value.trim().toLowerCase();
   const password=$("password").value;
   const remember=$("remember").checked;
@@ -49,7 +49,22 @@ $("login").onsubmit=async e=>{
   $("send").disabled=true;
   try{
     if(!auth.currentUser)await signInAnonymously(auth);
-    const {data}=await login({roomCode,username,password,newPassword});
+    const setup=!$("storeSetup").hidden;
+    const firstRoom=setup?$("firstRoom").value.trim().toUpperCase():"";
+    const {data}=await login({roomCode,username,password,newPassword,firstRoom,roomType:$("firstType").value});
+    if(data.setupStore){
+      required=data.changeRequired;
+      $("loginTitle").textContent="Set up store "+data.setupStore;
+      $("setupIntro").textContent="Welcome, "+username+". Create your first room to get started.";
+      $("loginHint").hidden=$("credentials").hidden=$("back").hidden=true;
+      $("storeSetup").hidden=$("cancelSetup").hidden=false;
+      $("firstRoom").required=true;
+      $("change").open=required || !!newPassword;
+      $("send").textContent="Create room and sign in";
+      if(required)error.textContent="Choose a new password to finish setup.";
+      $("firstRoom").focus();
+      return;
+    }
     if(data.changeRequired){
       required=true;
       $("change").open=true;
@@ -59,6 +74,7 @@ $("login").onsubmit=async e=>{
       return;
     }
     if(!data.ok)throw Error("Login failed.");
+    roomCode=data.roomCode;
     const device=getDeviceAuth(remember?"room-remember-v3":"room-tab-v3",
       remember?browserLocalPersistence:browserSessionPersistence);
     await device.authStateReady();

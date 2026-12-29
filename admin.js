@@ -846,6 +846,15 @@
         if(preset)check.checked=preset.includes(check.value);
       }
     }
+    function storeSetupFields(enabled,store=""){
+      $("setupStoreFields").hidden=!enabled;
+      $("setupStore").required=enabled;
+      $("setupStore").value=store;
+      $("assignmentTitle").hidden=$("userRooms").hidden=enabled;
+      $("userRole").disabled=enabled;
+      $("rights").hidden=enabled;
+      if(enabled)$("userRole").value="admin";
+    }
     function renderAccount(name=""){
       const user=directory.accounts.find(x=>x.username===name);
       currentUserRecord=user||null;
@@ -853,6 +862,8 @@
       $("userName").value=user?.username||"";
       $("userName").readOnly=!!user;
       $("userRole").value=user?.role||"viewer";
+      const existingStore=user?.setupStore && directory.rooms.some(room=>room.storeNumber===user.setupStore);
+      storeSetupFields(!!user?.setupStore && !existingStore,existingStore?"":user?.setupStore);
       rightsBoxes.forEach(c=>c.checked=!!user?.rights.includes(c.value));
       renderRights();
       $("localAccess").hidden=!user?.overrides?.length;
@@ -868,7 +879,7 @@
       for(const {code,storeNumber} of directory.rooms){
         const label=document.createElement("label"),check=document.createElement("input");
         check.type="checkbox";check.value=code;
-        check.checked=user?user.rooms.includes(code):code===state.selectedRoom;
+        check.checked=existingStore ? storeNumber===user.setupStore : user?user.rooms.includes(code):code===state.selectedRoom;
         label.append(check,code+" · Store "+storeNumber);
         $("userRooms").append(label);
       }
@@ -900,7 +911,7 @@
       const term=$("findUser").value.trim().toLowerCase();
       const role=$("filterRole").value,status=$("filterStatus").value;
       const visible=directory.accounts.filter(user=>
-        (!term||[user.username,...user.rooms].some(v=>v.toLowerCase().includes(term))) &&
+        (!term||[user.username,user.setupStore||"",...user.rooms].some(v=>v.toLowerCase().includes(term))) &&
         (!role||user.role===role) && (!status||accountStatus(user)===status));
       $("clearFilters").hidden=!(term||role||status);
       $("userCount").textContent=visible.length+" of "+directory.accounts.length+" accounts";
@@ -921,7 +932,7 @@
         badge.className=badge.textContent==="Active"?"account-active":"account-inactive";
         heading.append(name,badge);
         const scope=document.createElement("div"),permissions=document.createElement("div");
-        scope.textContent=roleNames[user.role]+" · "+(user.rooms.join(", ")||"No assigned rooms");
+        scope.textContent=roleNames[user.role]+" · "+(user.setupStore?"Store "+user.setupStore+" · Setup pending":user.rooms.join(", ")||"No assigned rooms");
         permissions.textContent=["View",...user.rights.map(right=>rightNames[right])].join(" · ");
         permissions.className="account-rights";
         row.append(heading,scope,permissions);
@@ -962,7 +973,7 @@
     }
     function accountPending(busy){
       accountBusy=busy;
-      for(const id of ["userFields","addUser","refreshUsers","toggleShared","backUsers","sharedRoom"])$(id).disabled=busy;
+      for(const id of ["userFields","addUser","newStoreLead","refreshUsers","toggleShared","backUsers","sharedRoom"])$(id).disabled=busy;
       $("accountDirectory").inert=busy;
     }
     function closeAccounts(){
@@ -1066,6 +1077,14 @@
       else closeAccounts();
     };
     $("addUser").onclick=()=>showEditor("");
+    $("newStoreLead").onclick=()=>{
+      if(accountBusy || !isMasterUnlocked())return;
+      showEditor("");
+      storeSetupFields(true);
+      renderRights();
+      $("editHeading").textContent="Set up a store with a Store Lead";
+      $("setupStore").focus();
+    };
     $("refreshUsers").onclick=()=>loadAccounts();
     $("findUser").oninput=$("filterRole").onchange=$("filterStatus").onchange=drawAccounts;
     $("clearFilters").onclick=()=>{resetFilters();drawAccounts()};
@@ -1084,11 +1103,12 @@
       if(password && (!password.trim() || Array.from(password).length<6))return $("userMessage").textContent="Password must be at least 6 non-space characters.";
       if(password!==$("userRepeat").value)return $("userMessage").textContent="Passwords do not match.";
       if($("userUntil").value && !$("userUntil").validity.valid)return $("userMessage").textContent="Enter a valid expiration date and time.";
-      const rooms=[...$("userRooms").querySelectorAll("input:checked")].map(c=>c.value);
-      if(!rooms.length)return $("userMessage").textContent="Choose at least one room.";
+      const setupStore=$("setupStore").value.trim();
+      const rooms=setupStore?[]:[...$("userRooms").querySelectorAll("input:checked")].map(c=>c.value);
+      if(!setupStore && !rooms.length)return $("userMessage").textContent="Choose at least one room.";
       if(currentUserRecord&&!accountDirty)return $("userMessage").textContent="No changes to save.";
       if(currentUserRecord&&!confirm("Save changes to "+username+" and sign them out of all rooms?"))return;
-      saveAccount({action:currentUserRecord?"update":"create",revision:currentUserRecord?.revision||"",username,password,rooms,
+      saveAccount({action:currentUserRecord?"update":"create",revision:currentUserRecord?.revision||"",username,password,rooms,setupStore,
         role:$("userRole").value,rights:rightsBoxes.filter(c=>c.checked).map(c=>c.value),force:$("userForce").checked,
         clearOverrides:$("clearOverrides").checked,disabled:$("userDisabled").checked,until:$("userUntil").value?Date.parse($("userUntil").value):0},"Account saved.");
     };

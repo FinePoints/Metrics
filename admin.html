@@ -853,7 +853,7 @@
           </div>
           <p id="userMessage" role="status"></p>
           <div id="accountDirectory">
-            <div class="cast-row"><button id="addUser" class="btn-primary" disabled>Create account</button><button id="refreshUsers">Refresh</button></div>
+            <div class="cast-row"><button id="addUser" class="btn-primary" disabled>Create account</button><button type="button" id="newStoreLead">Add store</button><button id="refreshUsers">Refresh</button></div>
             <div class="cast-grid">
               <label>Search accounts<input id="findUser" type="search" placeholder="Username or room" autocomplete="off"></label>
               <label>Role<select id="filterRole"><option value="">All roles</option><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Store Lead</option><option value="custom">Custom</option></select></label>
@@ -878,7 +878,11 @@
                 <label><input type="checkbox" value="approve"> Approve or hold slides</label>
                 <label><input type="checkbox" value="displays"> Manage displays and announcements</label>
               </div>
-              <h3>Assigned rooms</h3>
+              <div id="setupStoreFields" hidden>
+                <label>New store number<input id="setupStore" inputmode="numeric" pattern="[0-9]{1,6}" maxlength="6"></label>
+                <small>Give the Store Lead their username and password. They can leave the room code blank at sign-in to create the first room.</small>
+              </div>
+              <h3 id="assignmentTitle">Assigned rooms</h3>
               <div id="userRooms" class="cast-checks"></div>
               <div id="localAccess" hidden>
                 <h3>Room permissions</h3>

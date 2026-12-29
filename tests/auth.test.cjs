@@ -644,3 +644,36 @@ test("new rooms accept named logins only and existing room passwords still work"
   await call("accountLogin","staff",{...user,roomCode});
   assert((await call("checkRoomStatus","staff",{roomCode})).canGenerate);
 });
+
+test("store setup grants the first room once and restricts new rooms to named leads",async()=>{
+  const {call,legacy,get}=fixture();
+  legacy(master,"master");
+  legacy("roomMeta/AA","roompass");
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  const create=fields=>call("manageAccounts","owner",{action:"create",role:"admin",username:"lead",rooms:[],setupStore:"5678",password:"temporary",force:true,...fields});
+  await assert.rejects(create({setupStore:"1241"}));
+  await assert.rejects(create({role:"viewer"}));
+  await create({});
+  await assert.rejects(create({username:"duplicate"}));
+  const setup=fields=>call("accountLogin","lead-device",{roomCode:"",username:"lead",password:"temporary",...fields});
+  await assert.rejects(setup({password:"incorrect"}),denied);
+  assert.equal((await setup({})).setupStore,"5678");
+  const roomCode="NEW";
+  assert((await setup({firstRoom:roomCode,roomType:"general"})).changeRequired);
+  await setup({firstRoom:roomCode,roomType:"general",newPassword:"changed"});
+  assert.equal(get("roomMeta/NEW").storeNumber,"5678");
+  assert.equal(get("roomMeta/NEW").roomType,"general");
+  assert(get("roomMeta/NEW").sharedDisabled);
+  const add=(uid,fields)=>call("roomAccounts",uid,{roomCode,action:"createRoom",newRoomCode:"NEXT",roomType:"opd",...fields});
+  await call("unlockRoom","shared",{roomCode:"AA",password:"roompass"});
+  await assert.rejects(add("shared",{roomCode:"AA"}),denied);
+  await create({username:"editor",role:"editor",rooms:[roomCode],setupStore:null,force:false});
+  await call("accountLogin","editor",{roomCode,username:"editor",password:"temporary"});
+  await assert.rejects(add("editor"),denied);
+  await assert.rejects(add("lead-device",{storeNumber:"9999"}),denied);
+  await assert.rejects(add("lead-device",{roomType:"unknown"}),invalid);
+  await add("lead-device");
+  assert.equal(get("roomMeta/NEXT").storeNumber,"5678");
+  assert.equal(get("roomMeta/NEXT").roomType,"opd");
+  assert(!get("roomMeta/NEXT").passwordHash);
+});

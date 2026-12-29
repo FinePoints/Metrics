@@ -1025,6 +1025,16 @@
           </div>
           <div class="panel-body cast-panel">
             <p id="raScope"></p>
+            <details id="leadRooms" hidden>
+              <summary>+ Add room</summary>
+              <form id="leadRoomForm">
+                <div class="cast-grid">
+                  <label>New room code<input id="leadRoomCode" required minlength="2" maxlength="24" autocapitalize="characters" autocomplete="off" placeholder="e.g. 1241OPD"></label>
+                  <label>Room type<select id="leadRoomType"><option value="opd">OPD</option><option value="general">General</option></select></label>
+                </div>
+                <button class="btn-primary" type="submit">Create room</button>
+              </form>
+            </details>
             <div role="status" id="raStatus"></div>
             <div id="raDirectory">
               <div class="cast-row">
