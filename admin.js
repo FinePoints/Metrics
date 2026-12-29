@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.3.19";
+    const APP_VERSION = "1.3.20";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -68,12 +68,19 @@
       try {
         const res = await httpsCallable(functions, "listRooms")({});
         state.rooms = (res.data && Array.isArray(res.data.rooms)) ? res.data.rooms : [];
-        renderRoomList();
         const target = preferredRoom && state.rooms.some(r => r.id === preferredRoom)
           ? preferredRoom
           : (state.rooms.some(r => r.id === state.selectedRoom) ? state.selectedRoom : (state.rooms[0]?.id || ""));
         if (target && (forceSelect || target !== state.selectedRoom)) {
           await selectRoom(target);
+        } else {
+          renderRoomList();
+          if (!target) {
+            state.selectedRoom = "";
+            if (["tvs","slides","room-settings"].includes(activeControlTab)) setControlTab("accounts");
+            toggleRoomForm(true);
+            document.querySelector('.cast-nav a[href^="display"]').href="display.html";
+          }
         }
       } catch (err) {
         console.error("listRooms error:", err);
@@ -388,6 +395,8 @@
       WaltonCast.closeSlidePreview();
       resetImageCleanup();
       document.querySelectorAll('input[type="password"]').forEach(input => input.value = "");
+      lastRoomByStore.clear();
+      toggleRoomForm(false);
       state.replacingSlide = null;
       clearUploadDraft();
       stopLibrary();
@@ -420,49 +429,64 @@
     }
 
     /* ---------------- Rooms Management (Server-Enforced) ---------------- */
-    function renderRoomList() {
-      const list = $("roomList");
-      $("roomCount").textContent = String(state.rooms.length);
-      list.innerHTML = "";
+    const lastRoomByStore = new Map();
 
-      if (state.rooms.length === 0) {
-        list.innerHTML = `<div class="helper-text">No rooms found yet. Create a room above (e.g., <strong>OPD1241</strong>).</div>`;
+    function toggleRoomForm(open) {
+      $("createRoomForm").hidden = !open;
+      $("addRoom").setAttribute("aria-expanded", String(open));
+      $("addRoom").textContent = open ? "Cancel" : "+ Add room";
+      if (open) {
+        $("newStore").value = $("storePicker").value;
+        $("newRoomCodeInput").focus();
+      }
+    }
+
+    function renderRoomList() {
+      const storePicker = $("storePicker"), roomPicker = $("roomPicker");
+      const stores = [...new Set(state.rooms.map(room=>room.storeNumber))].sort((a,b)=>Number(a)-Number(b));
+      const selected = state.rooms.find(room=>room.id===state.selectedRoom);
+      const rooms = state.rooms.filter(room=>room.storeNumber===selected?.storeNumber);
+      $("storeCount").textContent = `(${stores.length})`;
+      $("roomCount").textContent = `(${rooms.length})`;
+      storePicker.replaceChildren(...stores.map(store=>new Option(store,store)));
+      roomPicker.replaceChildren(...rooms.map(room=>new Option(room.id,room.id)));
+      storePicker.disabled = !stores.length;
+      roomPicker.disabled = !rooms.length;
+      for (const id of ["tabBtnTvs","tabBtnSlides","tabBtnSettings"]) $(id).disabled = !selected;
+      $("roomDisplayLink").hidden = $("roomKioskLink").hidden = !selected;
+      if (selected) {
+        storePicker.value = selected.storeNumber;
+        roomPicker.value = selected.id;
+        lastRoomByStore.set(selected.storeNumber,selected.id);
+      } else {
+        storePicker.add(new Option("No stores",""));
+        roomPicker.add(new Option("No rooms",""));
+      }
+    }
+
+    function chooseRoom(code) {
+      if (!code || (accountDirty && !$("accountForm").hidden &&
+          !confirm("Discard unsaved account changes and switch rooms?"))) {
+        renderRoomList();
         return;
       }
+      selectRoom(code);
+    }
 
-      state.rooms.forEach(room => {
-        const item = document.createElement("div");
-        item.className = "room-item" + (room.id === state.selectedRoom ? " selected" : "");
-        item.setAttribute("role", "button");
-        item.tabIndex = 0;
-        item.setAttribute("aria-pressed", String(room.id === state.selectedRoom));
-        item.addEventListener("click", () => selectRoom(room.id));
-        item.addEventListener("keydown", e => {
-          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectRoom(room.id); }
-        });
-
-        const left = document.createElement("div");
-        const title = document.createElement("div");
-        title.className = "room-item-title";
-        title.textContent = room.id;
-
-        const sub = document.createElement("div");
-        sub.className = "room-item-sub";
-        sub.textContent = "Store " + room.storeNumber + " · " + (room.hasPassword ? "Shared password set" : "Individual accounts only");
-
-        left.append(title, sub);
-
-        const badge = document.createElement("span");
-        badge.className = "pill" + (room.id === state.selectedRoom ? " live" : "");
-        badge.textContent = room.id === state.selectedRoom ? "Selected" : "Manage";
-
-        item.append(left, badge);
-        list.append(item);
-      });
+    function bindRoomPickers() {
+      $("storePicker").onchange = event=>{
+        const store = event.target.value;
+        const rooms = state.rooms.filter(room=>room.storeNumber===store);
+        const previous = lastRoomByStore.get(store);
+        chooseRoom(rooms.find(room=>room.id===previous)?.id || rooms[0]?.id);
+      };
+      $("roomPicker").onchange = event=>chooseRoom(event.target.value);
+      $("addRoom").onclick = ()=>toggleRoomForm($("createRoomForm").hidden);
     }
 
     async function selectRoom(roomCode) {
       if (uploadBusy && state.selectedRoom && state.selectedRoom !== roomCode) {
+        renderRoomList();
         return showToast("Wait for the current upload to finish before switching rooms.", "err");
       }
       if(state.selectedRoom!==roomCode){
@@ -479,19 +503,18 @@
       clearDesk();
       $("deskRoom").textContent=roomCode;
       if($("desk").open)desk();
-      $("selectedRoomHeading").textContent = `Room: ${roomCode}`;
+      toggleRoomForm(false);
       if ($("renameRoomInput")) $("renameRoomInput").value = roomCode;
       const selected = state.rooms.find(room => room.id === roomCode);
       $("roomType").value = selected?.roomType || "opd";
       $("roomStore").value = selected?.storeNumber || "";
       $("roomPasswordSettings").hidden = !selected?.hasPassword;
+      $("roomAccessStatus").textContent = selected?.hasPassword ? "Shared password set" : "Individual accounts only";
       const dispHref = `display.html?room=${encodeURIComponent(roomCode)}`;
       const kioskHref = `display.html?room=${encodeURIComponent(roomCode)}&kiosk=1`;
       $("roomDisplayLink").href = dispHref;
       $("roomKioskLink").href = kioskHref;
-      $("topDisplayLink").href = dispHref;
       document.querySelector('.cast-nav a[href^="display"]').href=dispHref;
-      $("topKioskLink").href = kioskHref;
 
       renderRoomList();
       if (["accounts","security","backgrounds"].includes(activeControlTab)) setControlTab(lastRoomTab);
@@ -584,7 +607,8 @@
       try {
         await httpsCallable(functions, "deleteRoom")({ roomCode });
         showToast(`Deleted room "${roomCode}".`, "ok");
-        await refreshRoomListFromServer(null, true);
+        const sibling = state.rooms.find(room=>room.id!==roomCode && room.storeNumber===$("storePicker").value);
+        await refreshRoomListFromServer(sibling?.id, true);
         if ($("accounts").open && !accountBusy && $("accountForm").hidden) loadAccounts();
         if (state.rooms.length === 0) {
           stopMonitoring();
@@ -1987,6 +2011,7 @@
       });
 
       // Rooms
+      bindRoomPickers();
       $("createRoomForm").addEventListener("submit", async e => {
         e.preventDefault();
         await createRoom($("newRoomCodeInput").value, $("newRoomType").value);
@@ -2062,8 +2087,7 @@
       document.querySelectorAll("[data-cc-pane]").forEach(pane => {
         pane.hidden = pane.dataset.ccPane !== tab;
       });
-      const banner = $("roomHeaderBanner");
-      if (banner) banner.hidden = ["accounts","security","backgrounds"].includes(tab);
+
       if ($("accounts")) $("accounts").open = tab === "accounts";
       if ($("desk")) $("desk").open = tab === "security";
       if ($("bgLibrary")) $("bgLibrary").open = tab === "backgrounds";
