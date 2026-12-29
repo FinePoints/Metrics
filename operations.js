@@ -203,48 +203,24 @@ const Cast = (()=>{
     }
   }
 
-  function weatherIcon(short = "") {
-    const s = String(short).toLowerCase();
-    if (/thunder|t-storm|lightning/.test(s)) return "\u26c8\ufe0f";
-    if (/snow|blizzard|sleet|flurr|ice|freez/.test(s)) return "\u2744\ufe0f";
-    if (/rain|shower|drizzle/.test(s)) return "\ud83c\udf27\ufe0f";
-    if (/fog|mist|haze|smoke/.test(s)) return "\ud83c\udf2b\ufe0f";
-    if (/wind|breezy|blustery/.test(s)) return "\ud83d\udca8";
-    if (/partly|mostly sunny/.test(s)) return "\u26c5";
-    if (/sunny|clear/.test(s)) return "\u2600\ufe0f";
-    return "\u2601\ufe0f";
-  }
-
-  function weatherTheme(event = "") {
-    const e = String(event).toLowerCase();
-    if (/tornado/.test(e)) return "tornado";
-    if (/severe thunderstorm/.test(e)) return "tstorm";
-    if (/flash flood|flood/.test(e)) return "flood";
-    if (/blizzard|ice storm|winter/.test(e)) return "winter";
-    return "extreme";
-  }
-
   function pickWeatherAlert(features = [], now = Date.now()) {
     const rank = { Extreme: 4, Severe: 3, Moderate: 2, Minor: 1 };
     let best = null;
     for (const f of Array.isArray(features) ? features : []) {
       const p = f?.properties || f;
-      if (!p || !p.event) continue;
+      if (!/^Tornado Warning$/i.test(p?.event || "")) continue;
       if (p.status && p.status !== "Actual") continue;
       if (p.messageType === "Cancel") continue;
       if (typeof p.expires !== "string") continue;
       const expires = Date.parse(p.expires);
       if (!(expires > now)) continue;
-      const tornadoWarning = /^Tornado Warning$/i.test(p.event);
-      const score = (tornadoWarning ? 10 : 0) + (rank[p.severity] || 0);
+      const score = rank[p.severity] || 0;
       if (!best || score > best.score) {
         best = {
           score,
           id: String(f?.id || p.id || `${p.event}|${expires}`),
-          level: tornadoWarning ? "takeover" : "banner",
-          theme: weatherTheme(p.event),
           event: String(p.event),
-          actualTornadoWarning: tornadoWarning && p.status === "Actual" &&
+          actualTornadoWarning: p.status === "Actual" &&
             (p.messageType === "Alert" || p.messageType === "Update"),
           severity: String(p.severity || "Severe"),
           urgency: String(p.urgency || "").trim(),
@@ -344,6 +320,6 @@ const Cast = (()=>{
     return playTornadoTone();
   }
 
-  return {due,archive,retainedHistory,versionSaved,promotion,effective,queueError,replacementPanel,changeQueue,watchSlideChanges,status,options,duration,between,time,countdown,alerts,health,notifications,weatherIcon,pickWeatherAlert,lookupZip,fetchWeatherAlerts,unlockWeatherAudio,playTornadoTone,playLiveTornadoTone};
+  return {due,archive,retainedHistory,versionSaved,promotion,effective,queueError,replacementPanel,changeQueue,watchSlideChanges,status,options,duration,between,time,countdown,alerts,health,notifications,pickWeatherAlert,lookupZip,fetchWeatherAlerts,unlockWeatherAudio,playTornadoTone,playLiveTornadoTone};
 })();
 if(typeof module!=="undefined")module.exports=Cast;
