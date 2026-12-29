@@ -147,7 +147,7 @@ async function seedLegacyRoom(code) {
   assert.equal(setupResult.setupStore,"5000");
   assert(setupResult.changeRequired);
   const accountSetup={firstRoomName:"Main",roomType:"general",newPassword:"first-setup"};
-  await assert.rejects(setup({...accountSetup,firstRoomName:"Other"}));
+  await assert.rejects(setup({...accountSetup,firstRoomName:undefined,firstRoom:"OTHER"}));
   assert.equal((await setup(accountSetup)).roomCode,"5000-MAIN");
   await assert.rejects(setup({...accountSetup,password:"first-setup",firstRoomName:"Second"}));
   const leadCreate=(newRoomName,extra={})=>call("roomAccounts","setup-device",{
