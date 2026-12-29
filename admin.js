@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.3.18";
+    const APP_VERSION = "1.3.19";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -448,7 +448,7 @@
 
         const sub = document.createElement("div");
         sub.className = "room-item-sub";
-        sub.textContent = "Store " + room.storeNumber + " · " + (room.hasPassword ? "Password Active" : "No Password Set");
+        sub.textContent = "Store " + room.storeNumber + " · " + (room.hasPassword ? "Shared password set" : "Individual accounts only");
 
         left.append(title, sub);
 
@@ -484,6 +484,7 @@
       const selected = state.rooms.find(room => room.id === roomCode);
       $("roomType").value = selected?.roomType || "opd";
       $("roomStore").value = selected?.storeNumber || "";
+      $("roomPasswordSettings").hidden = !selected?.hasPassword;
       const dispHref = `display.html?room=${encodeURIComponent(roomCode)}`;
       const kioskHref = `display.html?room=${encodeURIComponent(roomCode)}&kiosk=1`;
       $("roomDisplayLink").href = dispHref;
@@ -497,22 +498,17 @@
       if (roomCode) { monitor(roomCode); subscribeToRoomSlides(roomCode); }
     }
 
-    async function createRoom(roomCode, password, roomType) {
+    async function createRoom(roomCode, roomType) {
       const code = normalizeRoomCode(roomCode);
       if (!code || code.length < 2) {
         return showToast("Room code must be at least 2 letters/numbers.", "err");
       }
-      if (!password || Array.from(password).length < 6) {
-        return showToast("Room password must be at least 6 characters.", "err");
-      }
-
       try {
-        await httpsCallable(functions, "createRoom")({ roomCode: code, password, roomType, storeNumber:$("newStore").value });
+        await httpsCallable(functions, "createRoom")({ roomCode: code, roomType, storeNumber:$("newStore").value });
         $("newRoomCodeInput").value = "";
-        $("newRoomPassInput").value = $("confirmRoom").value = "";
         await refreshRoomListFromServer(code, true);
-        if ($("accounts").open && !accountBusy && $("accountForm").hidden) loadAccounts();
         showToast(`Created room "${code}"!`, "ok");
+        await offerStoreLead(code);
       } catch (err) {
         console.error("Create room error:", err);
         showToast(err.message || "Could not create room.", "err");
@@ -864,6 +860,7 @@
     }
     function renderShared(){
       const room=directory.rooms.find(r=>r.code===$("sharedRoom").value);
+      $("sharedControls").hidden=!room;
       $("toggleShared").disabled=!room;
       $("toggleShared").textContent=room?(room.shared?"Disable":"Enable")+" shared login for "+room.code:"Create a room first";
     }
@@ -936,7 +933,7 @@
       $("accountDirectory").hidden=false;
       $("accountForm").hidden=true;
       $("accountDirectory").before($("userMessage"));
-      $("sharedControls").hidden=false;
+      $("sharedControls").hidden=!$("sharedRoom").options.length;
       renderAccount();
     }
     function accountPending(busy){
@@ -945,6 +942,7 @@
       $("accountDirectory").inert=busy;
     }
     function closeAccounts(){
+      pendingLead=null;
       userGeneration++;
       clearTimeout(statusTimer);
       directory={accounts:[],rooms:[]};
@@ -953,18 +951,48 @@
       $("userCount").textContent="";
       showDirectory();renderShared();accountPending(true);
     }
-    async function loadAccounts(message="",room=state.selectedRoom){
+    function hasStoreLead(accounts, codes, now=Date.now()){
+      return accounts.some(user=>{
+        if(user.disabled || (user.until && user.until<=now))return false;
+        return user.rooms.some(code=>{
+          if(!codes.has(code))return false;
+          const grant=user.overrides?.find(item=>item.code===code);
+          return (grant?.role ?? user.role)==="admin" && !grant?.disabled &&
+            (!grant?.until || grant.until>now);
+        });
+      });
+    }
+
+    let pendingLead=null;
+    async function offerStoreLead(roomCode){
+      try{
+        const {data}=await accountApi({action:"list"});
+        if(!isMasterUnlocked() || state.selectedRoom!==roomCode || $("accounts").open)return;
+        const store=data.rooms.find(room=>room.code===roomCode)?.storeNumber;
+        if(!store)throw Error("Missing store assignment");
+        const codes=new Set(data.rooms.filter(room=>room.storeNumber===store).map(room=>room.code));
+        if(hasStoreLead(data.accounts,codes))return;
+        if(!confirm(`Store ${store} has no active Store Lead. Create a Store Lead account now?`))return;
+        pendingLead={data,codes,store};
+        setControlTab("accounts");
+      }catch(error){
+        showToast("Room saved. Could not verify Store Lead access. Check Accounts.","err");
+      }
+    }
+
+    async function loadAccounts(message="",room=state.selectedRoom,lead=null){
       const generation=++userGeneration;
       clearTimeout(statusTimer);
       accountPending(true);
       $("userMessage").textContent="Loading accounts…";
       try{
-        const {data}=await accountApi({action:"list"});
+        const data=lead?.data ?? (await accountApi({action:"list"})).data;
         if(generation!==userGeneration||!isMasterUnlocked())return;
         directory=data;
         directory.accounts.sort((a,b)=>a.username.localeCompare(b.username,undefined,{numeric:true}));
-        $("sharedRoom").replaceChildren(...data.rooms.map(r=>new Option(r.code,r.code)));
-        if(data.rooms.some(r=>r.code===room))$("sharedRoom").value=room;
+        const sharedRooms=data.rooms.filter(r=>r.hasPassword);
+        $("sharedRoom").replaceChildren(...sharedRooms.map(r=>new Option(r.code,r.code)));
+        if(sharedRooms.some(r=>r.code===room))$("sharedRoom").value=room;
         showDirectory();accountPending(false);renderShared();drawAccounts();
         $("userMessage").textContent=message;
         function watchExpiry(){
@@ -974,6 +1002,13 @@
         },Math.min(2147483647,next-Date.now()+50));
         }
         watchExpiry();
+        if(lead){
+          showEditor("");
+          $("editHeading").textContent="Create Store Lead for store "+lead.store;
+          $("userRole").value="admin";
+          renderRights();
+          for(const box of $("userRooms").querySelectorAll("input"))box.checked=lead.codes.has(box.value);
+        }
       }catch(e){
         if(generation!==userGeneration)return;
         closeAccounts();
@@ -1000,7 +1035,12 @@
         }
       }
     }
-    $("accounts").ontoggle=()=>{if($("accounts").open)loadAccounts();else closeAccounts()};
+    $("accounts").ontoggle=()=>{
+      const lead=pendingLead;
+      pendingLead=null;
+      if($("accounts").open && isMasterUnlocked())loadAccounts("",state.selectedRoom,lead);
+      else closeAccounts();
+    };
     $("addUser").onclick=()=>showEditor("");
     $("refreshUsers").onclick=()=>loadAccounts();
     $("findUser").oninput=$("filterRole").onchange=$("filterStatus").onchange=drawAccounts;
@@ -1949,9 +1989,7 @@
       // Rooms
       $("createRoomForm").addEventListener("submit", async e => {
         e.preventDefault();
-        if ($("newRoomPassInput").value.trim() !== $("confirmRoom").value.trim())
-          return showToast("Room passwords do not match.", "err");
-        await createRoom($("newRoomCodeInput").value, $("newRoomPassInput").value.trim(), $("newRoomType").value);
+        await createRoom($("newRoomCodeInput").value, $("newRoomType").value);
       });
       $("saveRoomType").addEventListener("click", async () => {
         const roomCode = state.selectedRoom;
@@ -1969,6 +2007,7 @@
           await httpsCallable(functions, "setRoomType")({roomCode, roomType, storeNumber});
           await refreshRoomListFromServer();
           showToast(`Room settings saved for ${roomCode}.`, "ok");
+          await offerStoreLead(roomCode);
         } catch (err) {
           showToast(err.message || "Could not save room settings.", "err");
         } finally {

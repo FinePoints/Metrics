@@ -20,7 +20,9 @@ WaltonCast is a static website with a Firebase backend. GitHub repository: FineP
 ## Publish
 
 - Open a focused PR and summarize the tests and any rollout steps. Use the next patch version for app releases and keep the page versions, asset references and service worker cache version consistent. Documentation-only changes can keep the app version.
-- Leave production deployment and PR merge to the user unless they explicitly ask you to perform them. Put any Firebase commands or code the user needs to copy directly in the final chat response in fenced code blocks, even if they also appear in the PR. For backend releases, give one copy-and-paste Google Cloud Shell command using the exact release commit and deploy only the changed Firebase targets. Follow the release order in `ROLLOUT.md`, then have the user verify one online kiosk before refreshing the rest.
+- Leave production deployment and PR merge to the user unless they explicitly ask you to perform them.
+- Check the Firebase diff before giving deployment instructions. Distinguish new functions from changes to existing functions. Print Firebase function deployment commands in chat only when introducing new functions or when the user explicitly requests them. If existing functions need redeployment, say so briefly and keep the command in the PR. Skip repeated commands for follow-up changes with no Firebase changes.
+- For backend releases, keep one copy-and-paste Google Cloud Shell command in the PR using the exact release commit and only the changed Firebase targets. When providing commands in chat, use a fenced code block. Follow the release order in `ROLLOUT.md`, then have the user verify one online kiosk before refreshing the rest.
 
 ## Write on GitHub
 
