@@ -846,6 +846,46 @@ exports.lockRoom = onCall(async request => {
 });
 
 // Check only display heartbeats. Missing room parent documents are valid in Firestore.
+const { unusedStudioImage } = require("./studio-cleanup.cjs");
+
+// Inspect one page per day. Only block writes if a deletion is likely,
+// then recheck all rooms under the same lock as manual image cleanup.
+async function cleanStudioImages() {
+  const prefix = `artifacts/${APP_ID}/public/rooms/`;
+  const bucket = getStorage().bucket();
+  const cursor = db.doc(ROOT + "/system/studioCleanup");
+  const pageToken = (await cursor.get()).data()?.pageToken || undefined;
+  const [files, next] = await bucket.getFiles({ prefix, pageToken, autoPaginate:false, maxResults:500 });
+  const used = await referencedRoomImages(prefix);
+  const candidates = files.filter(file => unusedStudioImage(file, prefix, used, Date.now()));
+  if (candidates.length) {
+    const id = randomHex(), until = Date.now() + 120000;
+    await db.runTransaction(async tx => {
+      await requireSlideWritesOpen(tx);
+      tx.set(imageCleanupLock, { id, until });
+    });
+    try {
+      const live = await referencedRoomImages(prefix);
+      for (const file of candidates.slice(0, CLEANUP_BATCH_SIZE)) {
+        if (Date.now() >= until - 65000) return;
+        if (live.has(file.name)) continue;
+        try {
+          await bucket.file(file.name, {
+            preconditionOpts: { ifGenerationMatch: file.metadata.generation }
+          }).delete();
+        } catch (error) {
+          if (![404, 412].includes(Number(error.code))) console.warn("Studio cleanup failed", error.code);
+        }
+      }
+    } finally {
+      await db.runTransaction(async tx => {
+        if ((await tx.get(imageCleanupLock)).data()?.id === id) tx.delete(imageCleanupLock);
+      });
+    }
+  }
+  await cursor.set({ pageToken: next?.pageToken || "" });
+}
+
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 exports.purgeOfflineDisplays = onSchedule({
   schedule: "0 0,12 * * *",
@@ -853,7 +893,7 @@ exports.purgeOfflineDisplays = onSchedule({
   maxInstances: 1,
   concurrency: 1,
   timeoutSeconds: 120
-}, async () => {
+}, async event => {
   const cutoff = Timestamp.fromMillis(Date.now() - 100000 - 30 * 60000);
   const rooms = await db.collection(`artifacts/${APP_ID}/public/data/rooms`).listDocuments();
   let removed = 0;
@@ -883,6 +923,7 @@ exports.purgeOfflineDisplays = onSchedule({
     await Promise.all(rooms.slice(i, i + 5).map(cleanRoom));
   }
   if (removed) console.log("Expired display records removed", removed);
+  if (new Date(event.scheduleTime).getUTCHours() === 0) await cleanStudioImages();
 });
 
 // A TV has its own Firebase identity. Device grants never mint admin sessions.

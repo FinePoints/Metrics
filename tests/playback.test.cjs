@@ -200,3 +200,19 @@ test("kiosk shell uses its cached copy during host failures", async () => {
   assert.equal(await request("display.html?room=TEST&nocache=1", 503), undefined);
   assert.equal(writes, 2);
 });
+
+test("Studio corrections preserve only the last publication of the prior reporting week",()=>{
+  const now=+new Date(2026,2,14);
+  const slide=file=>({source:"slide-metrics",storagePath:"room/"+file,timestamp:now,saved:now});
+  const prior=slide("prior"), manual={source:"admin-upload",saved:now};
+  const current={...slide("correction"),history:[slide("older"),prior,manual]};
+  assert.deepEqual(Cast.studioHistory(current,now,"prior","2026-07"),[prior,manual]);
+  assert.deepEqual(Cast.studioHistory(current,now,"missing","2026-07"),[manual]);
+  assert.equal(Cast.studioHistory(current,now,"correction","2026-07")[0].storagePath,"room/correction");
+});
+
+test("undated Studio sends use Saturday through Friday publication weeks",()=>{
+  const now=+new Date(2026,2,14);
+  const keep=day=>Cast.studioHistory({source:"slide-metrics",timestamp:+new Date(2026,2,day)},now,null,"").length;
+  assert.deepEqual([6,7,13,14].map(keep),[0,1,1,0]);
+});
