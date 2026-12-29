@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.3.13";
+    const APP_VERSION = "1.3.14";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -1019,7 +1019,7 @@ async function signIntoRoom(room,password,remember){
       lastPlayed="";sleeping=false;weatherTakeover=false;
       clearOutgoing();
       stopWeatherPolling();
-      $("castSleep").hidden=$("castCountdown").hidden=$("weatherBanner").hidden=$("weatherScreen").hidden=true;
+      $("castSleep").hidden=$("castCountdown").hidden=$("weatherScreen").hidden=true;
       restoreKioskSettings();
       stopPlaybackTimers();
       clearTimeout(imageRetryTimer);
@@ -1274,15 +1274,15 @@ async function signIntoRoom(room,password,remember){
     // NWS recommends waiting at least 30 seconds between alert requests.
     const WEATHER_POLL_MS=30000;
     let weatherAlerts=[], weatherAlert=null, weatherTimer=null, weatherRequest=null, weatherNextAt=0;
-    let weatherRefreshFailed=false, lastTornadoAlertId="";
+    let lastTornadoAlertId="";
     function showPlaybackControls(){
       $("transition").value=prefs68.transition||"cut";
       $("sleepAt").value=prefs68.sleepAt||"";
       $("wakeAt").value=prefs68.wakeAt||"";
       $("weatherZip").value=prefs68.weatherZip||"";
       $("weatherLocNote").textContent=prefs68.weatherZip
-        ? `NWS Weather Alerts active for ${prefs68.weatherLabel||prefs68.weatherZip} (${prefs68.weatherZip}). Alert banners and full-screen Tornado Warnings. Clear ZIP to disable.`
-        : "Quiet hours pause slides in TV local time. Enter a 5-digit U.S. ZIP for NWS alert banners and full-screen Tornado Warnings (leave blank to disable).";
+        ? `Full-screen NWS Tornado Warnings enabled for ${prefs68.weatherLabel||prefs68.weatherZip} (${prefs68.weatherZip}). Clear the ZIP to turn them off.`
+        : "Quiet hours use the TV’s local time. Enter a 5-digit U.S. ZIP for full-screen NWS Tornado Warnings.";
     }
     function stopWeatherPolling(){
       clearTimeout(weatherTimer);
@@ -1291,7 +1291,6 @@ async function signIntoRoom(room,password,remember){
       weatherRequest=null;
       weatherAlerts=[];
       weatherAlert=null;
-      weatherRefreshFailed=false;
     }
     async function refreshWeather(){
       clearTimeout(weatherTimer);
@@ -1310,14 +1309,12 @@ async function signIntoRoom(room,password,remember){
       try {
         const alerts=await Cast.fetchWeatherAlerts(prefs68.weatherLat,prefs68.weatherLon,request.signal);
         if(weatherRequest!==request)return;
-        weatherRefreshFailed=false;
         weatherAlerts=alerts;
         weatherAlert=Cast.pickWeatherAlert(alerts);
         applyOverlays(Date.now());
       } catch(e) {
         if(weatherRequest!==request)return;
         if(e.retryAfterMs)weatherNextAt=Math.max(weatherNextAt,Date.now()+e.retryAfterMs);
-        weatherRefreshFailed=true;
         applyOverlays(Date.now());
         console.warn("NWS weather refresh failed",e?.message||e);
       } finally {
@@ -1330,7 +1327,6 @@ async function signIntoRoom(room,password,remember){
     }
     function syncWeatherPolling(){
       stopWeatherPolling();
-      weatherRefreshFailed=!navigator.onLine;
       applyOverlays(Date.now());
       refreshWeather();
     }
@@ -1376,7 +1372,7 @@ async function signIntoRoom(room,password,remember){
       if(weatherAlert && weatherAlert.expires<=now)weatherAlert=Cast.pickWeatherAlert(weatherAlerts,now);
       const wAlert=weatherAlert;
       const wasTakeover=weatherTakeover;
-      weatherTakeover=Boolean(state.kiosk && wAlert?.level==="takeover");
+      weatherTakeover=Boolean(state.kiosk && wAlert);
       const announcement=$("alertScreen");
       const alertActive=Boolean(state.kiosk && !weatherTakeover && notice?.message && notice.until>now);
       const announcementEnded=!announcement.hidden && !alertActive;
@@ -1388,7 +1384,6 @@ async function signIntoRoom(room,password,remember){
       }
       $("weatherScreen").hidden=!weatherTakeover;
       if(weatherTakeover){
-        $("weatherScreen").dataset.theme=wAlert.theme||"extreme";
         $("weatherSender").textContent=(wAlert.sender||"National Weather Service")+" · weather.gov";
         const nowClock=new Date(now).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
         const mins=Math.max(1,Math.ceil((wAlert.expires-now)/60000));
@@ -1413,18 +1408,6 @@ async function signIntoRoom(room,password,remember){
       if(alertActive || weatherTakeover || sleeping)stopPlaybackTimers();
       else if(state.kiosk && (wasSleeping || wasTakeover))renderStage(false);
       else if(state.kiosk && announcementEnded)resetPlaybackTimers();
-      const bannerAlert=wAlert?.level==="banner" ? wAlert : null;
-      const weatherUnavailable=Boolean(prefs68.weatherZip && (weatherRefreshFailed || !navigator.onLine));
-      const showBanner=Boolean(state.kiosk && !alertActive && !weatherTakeover && !sleeping &&
-        (bannerAlert || weatherUnavailable));
-      $("weatherBanner").hidden=!showBanner;
-      if(showBanner){
-        const alertLabel=bannerAlert
-          ? bannerAlert.event+" until "+new Date(bannerAlert.expires).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})
-          : "";
-        const message=[alertLabel,weatherUnavailable?"Weather updates unavailable":"",prefs68.weatherLabel].filter(Boolean);
-        $("weatherBanner").textContent="⚠️ "+message.join(" · ");
-      }
       const text=Cast.countdown(state.photos[state.currentIndex]?.countdown,now);
       $("castCountdown").hidden=!(state.kiosk && text && !sleeping && !alertActive && !weatherTakeover && !$("slideImg").hidden);
       $("castCountdown").textContent=text;
@@ -2524,8 +2507,6 @@ async function signIntoRoom(room,password,remember){
       if(trusted)setInterval(renewTV,60000);
       window.addEventListener("offline", () => {
         setConn("Offline (Cached)", "warn");
-        weatherRefreshFailed=true;
-        if(state.kiosk)applyOverlays(Date.now());
       });
       window.addEventListener("online", () => {
         refreshWeather();

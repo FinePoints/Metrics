@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.3.13";
+    const APP_VERSION = "1.3.14";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -756,7 +756,7 @@
         $("adminWeatherZip").value=roomPlayback.weatherZip;
         $("adminWeatherStatus").textContent=roomPlayback.weatherZip
           ? `Active: ${roomPlayback.weatherLabel||roomPlayback.weatherZip} (${roomPlayback.weatherZip})`
-          : "Weather off";
+          : "Tornado warnings off";
       },error));
       const ticker=setInterval(showNotice,1000);
       monitors.push(()=>clearInterval(ticker));

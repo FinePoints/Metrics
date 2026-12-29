@@ -13,27 +13,12 @@
 .cast-panel button.btn-primary{background:#0053e2;color:white}
 .cast-panel .cast-log{max-height:320px;overflow:auto}
 #castAlerts,.review-flag{background:#fff3cf;color:#643e00;padding:10px;border-radius:8px;overflow-wrap:anywhere}
-#castAlerts[hidden],#castSnapshot[hidden],#castSleep[hidden],#castCountdown[hidden],#weatherBanner[hidden],.nws-screen[hidden]{display:none!important}
+#castAlerts[hidden],#castSnapshot[hidden],#castSleep[hidden],#castCountdown[hidden],.nws-screen[hidden]{display:none!important}
 #castSnapshot{width:100%;max-width:480px;display:block;margin:10px auto}
 #castSleep{position:fixed;inset:0;background:#000;z-index:9980;pointer-events:none}
-#weatherBanner{
-  flex:none;
-  z-index:9978;
-  padding:.6em 1.4em;
-  background:linear-gradient(90deg,#92400e 0%,#d97706 50%,#92400e 100%);
-  border-bottom:2px solid rgba(255,255,255,.28);
-  color:#fff;
-  font:800 max(12px,2.35vmin)/1.25 Figtree,Arial,sans-serif;
-  text-align:center;
-  overflow-wrap:anywhere;
-  pointer-events:none;
-}
 .nws-screen{--nws-accent:#dc2626;--nws-glow:rgba(220,38,38,.26);--nws-fg:#fff;position:fixed;inset:0;z-index:9985;display:flex;flex-direction:column;justify-content:space-between;background:radial-gradient(ellipse at 50% 15%,var(--nws-glow) 0%,transparent 60%),linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(180deg,#0b1120 0%,#060a14 100%);background-size:100% 100%,48px 48px,48px 48px,100% 100%;color:#fff;font-family:Figtree,Arial,sans-serif;pointer-events:none;text-align:left}
 #kioskTestAlert{z-index:9979}
 body:not(.kiosk-mode) #kioskTestAlert{display:none}
-.nws-screen[data-theme=tstorm]{--nws-accent:#f59e0b;--nws-glow:rgba(245,158,11,.24);--nws-fg:#111827}
-.nws-screen[data-theme=flood]{--nws-accent:#16a34a;--nws-glow:rgba(22,163,74,.24);--nws-fg:#fff}
-.nws-screen[data-theme=winter]{--nws-accent:#db2777;--nws-glow:rgba(219,39,119,.24);--nws-fg:#fff}
 .nws-screen .nws-stripe{height:7px;flex:none;background:repeating-linear-gradient(-45deg,var(--nws-accent) 0 14px,#0b1120 14px 28px)}
 .nws-screen .nws-head{display:flex;align-items:center;justify-content:space-between;gap:2vmin;padding:2vmin 4vmin;background:var(--nws-accent);color:var(--nws-fg);box-shadow:0 8px 28px rgba(0,0,0,.42),inset 0 -1px 0 rgba(0,0,0,.18)}
 .nws-screen .nws-brand{display:flex;align-items:center;gap:1.8vmin;min-width:0}

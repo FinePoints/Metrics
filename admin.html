@@ -566,12 +566,12 @@
     @media(min-width:760px){.recover-row{grid-template-columns:84px minmax(0,1fr) auto}.recover-actions{grid-column:3}}
   
 </style>
-  <!-- const APP_VERSION = "1.3.13"; -->
-  <script defer src="updates.js?v=1.3.13" data-version="1.3.13"></script>
-  <link rel="stylesheet" href="shared.css?v=1.3.13">
-  <link rel="stylesheet" href="operations.css?v=1.3.13">
-  <script defer src="shared.js?v=1.3.13"></script>
-  <script defer src="operations.js?v=1.3.13"></script>
+  <!-- const APP_VERSION = "1.3.14"; -->
+  <script defer src="updates.js?v=1.3.14" data-version="1.3.14"></script>
+  <link rel="stylesheet" href="shared.css?v=1.3.14">
+  <link rel="stylesheet" href="operations.css?v=1.3.14">
+  <script defer src="shared.js?v=1.3.14"></script>
+  <script defer src="operations.js?v=1.3.14"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -733,15 +733,15 @@
           <!-- Kiosk Weather (NWS) -->
           <div class="card">
             <div class="card-subhead">
-              <h3>Kiosk Weather (NWS)</h3>
+              <h3>Kiosk Tornado Warnings (NWS)</h3>
             </div>
-            <p id="adminWeatherStatus" class="helper-text" aria-live="polite" style="margin:0;">Weather off</p>
+            <p id="adminWeatherStatus" class="helper-text" aria-live="polite" style="margin:0;">Tornado warnings off</p>
             <div class="tools" style="margin:0;">
               <input type="text" id="adminWeatherZip" inputmode="numeric" maxlength="5" placeholder="5-digit U.S. ZIP (e.g. 72716)" aria-label="Store ZIP code for NWS weather" style="flex:1 1 160px;">
               <button type="button" id="saveAdminWeather" class="btn-primary">Save ZIP</button>
               <button type="button" id="clearAdminWeather">Turn off</button>
             </div>
-            <small class="helper-text">Tornado Warnings take over the screen. Other NWS alerts appear as banners. Follow store safety channels.</small>
+            <small class="helper-text">Tornado Warnings take over the screen. Follow store safety channels.</small>
           </div>
         </div>
 
@@ -1039,6 +1039,6 @@
     </section>
   </main>
 
-  <script type="module" src="admin.js?v=1.3.13"></script>
+  <script type="module" src="admin.js?v=1.3.14"></script>
 </body>
 </html>

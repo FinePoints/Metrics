@@ -77,42 +77,36 @@ test("cancel and approve require the same queued image",async()=>{
   assert.equal(slide.url,"old");
 });
 
-test("NWS weather alert classification ranks banners and ignores expired or canceled alerts",()=>{
+test("NWS selects the strongest active Tornado Warning and skips expired or canceled warnings",()=>{
   const now=Date.UTC(2026,6,15,20,0);
   const future=new Date(now+3600000).toISOString();
   const past=new Date(now-60000).toISOString();
   const alerts=[
     {properties:{event:"Tornado Warning",severity:"Extreme",status:"Actual",messageType:"Cancel",expires:future}},
-    {properties:{event:"Severe Thunderstorm Warning",severity:"Severe",status:"Actual",expires:past}},
-    {properties:{event:"Heat Advisory",severity:"Moderate",status:"Actual",headline:"Heat Advisory until 7 PM",expires:future}},
-    {properties:{event:"Severe Thunderstorm Warning",severity:"Severe",status:"Actual",headline:"Severe Thunderstorm Warning",instruction:"Move indoors.",expires:future}}
+    {properties:{event:"Tornado Warning",severity:"Extreme",status:"Actual",expires:past}},
+    {properties:{event:"Tornado Warning",severity:"Moderate",status:"Actual",expires:future}},
+    {properties:{event:"Tornado Warning",severity:"Severe",status:"Actual",instruction:"Move indoors.",expires:future}}
   ];
   const chosen=Cast.pickWeatherAlert(alerts,now);
-  assert.equal(chosen.level,"banner");
-  assert.equal(chosen.event,"Severe Thunderstorm Warning");
+  assert.equal(chosen.event,"Tornado Warning");
+  assert.equal(chosen.severity,"Severe");
   assert.equal(chosen.instruction,"Move indoors.");
-  const advisoryOnly=Cast.pickWeatherAlert([alerts[2]],now);
-  assert.equal(advisoryOnly.level,"banner");
-  assert.equal(advisoryOnly.event,"Heat Advisory");
   assert.equal(Cast.pickWeatherAlert([alerts[0],alerts[1]],now),null);
-  assert.equal(Cast.weatherIcon("Chance Showers And Thunderstorms"),"\u26c8\ufe0f");
-  assert.equal(Cast.weatherIcon("Mostly Sunny"),"\u26c5");
 });
 
-test("only Tornado Warnings take over the kiosk",()=>{
+test("the kiosk ignores all other weather alerts including Tornado Watches",()=>{
   const now=Date.UTC(2026,6,15,20,0);
   const expires=new Date(now+3600000).toISOString();
   const warning=(event,severity)=>({properties:{event,severity,status:"Actual",expires}});
-  const bannerEvents=[
+  const otherEvents=[
     "Flash Flood Warning","Extreme Wind Warning","Blizzard Warning","Ice Storm Warning",
     "Hurricane Warning","Tropical Storm Warning","Dust Storm Warning","Tornado Watch",
-    "Severe Thunderstorm Watch","Severe Thunderstorm Warning","Snow Squall Warning"
+    "Severe Thunderstorm Watch","Severe Thunderstorm Warning","Snow Squall Warning","Heat Advisory"
   ];
-  for(const event of bannerEvents){
-    assert.equal(Cast.pickWeatherAlert([warning(event,"Extreme")],now).level,"banner",event);
+  for(const event of otherEvents){
+    assert.equal(Cast.pickWeatherAlert([warning(event,"Extreme")],now),null,event);
   }
   const selected=Cast.pickWeatherAlert([warning("Severe Thunderstorm Warning","Extreme"),warning("Tornado Warning","Severe")],now);
-  assert.equal(selected.level,"takeover");
   assert.equal(selected.event,"Tornado Warning");
 });
 
@@ -126,7 +120,7 @@ test("only valid, actual tornado warning issuances and updates can play the live
   for (const status of ["Test","Exercise","Draft","System"]) assert.equal(pick({status}),null);
   assert.equal(pick({messageType:"Cancel"}),null);
   assert.equal(pick({expires:new Date(now).toISOString()}),null);
-  for (const invalid of [{status:undefined},{messageType:undefined},{event:"Tornado Watch"},{event:"Severe Thunderstorm Warning"}]) {
+  for (const invalid of [{status:undefined},{messageType:undefined}]) {
     assert.equal(pick(invalid).actualTornadoWarning,false);
   }
   assert.equal(Cast.playLiveTornadoTone(pick({}),Date.parse(expires)),false);
@@ -155,7 +149,7 @@ test("NWS alert selection skips warnings without a valid future expiration",()=>
   for(const expires of [undefined,null,"invalid",123,new Date(now).toISOString()]){
     const tornado={event:"Tornado Warning",status:"Actual",messageType:"Alert",severity:"Extreme",expires};
     assert.equal(Cast.pickWeatherAlert([tornado],now),null);
-    assert.equal(Cast.pickWeatherAlert([tornado,advisory],now).event,"Blizzard Warning");
+    assert.equal(Cast.pickWeatherAlert([tornado,advisory],now),null);
   }
 });
 
