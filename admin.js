@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.3.20";
+    const APP_VERSION = "1.3.21";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -437,7 +437,7 @@
       $("addRoom").textContent = open ? "Cancel" : "+ Add room";
       if (open) {
         $("newStore").value = $("storePicker").value;
-        $("newRoomCodeInput").focus();
+        $("newRoomNameInput").focus();
       }
     }
 
@@ -449,7 +449,7 @@
       $("storeCount").textContent = `(${stores.length})`;
       $("roomCount").textContent = `(${rooms.length})`;
       storePicker.replaceChildren(...stores.map(store=>new Option(store,store)));
-      roomPicker.replaceChildren(...rooms.map(room=>new Option(room.id,room.id)));
+      roomPicker.replaceChildren(...rooms.map(room=>new Option(room.name && room.name!==room.id ? room.name+" · "+room.id : room.id,room.id)));
       storePicker.disabled = !stores.length;
       roomPicker.disabled = !rooms.length;
       for (const id of ["tabBtnTvs","tabBtnSlides","tabBtnSettings"]) $(id).disabled = !selected;
@@ -506,6 +506,7 @@
       toggleRoomForm(false);
       if ($("renameRoomInput")) $("renameRoomInput").value = roomCode;
       const selected = state.rooms.find(room => room.id === roomCode);
+      $("roomDisplayName").value = selected?.name?.length<=60 ? selected.name : "";
       $("roomType").value = selected?.roomType || "opd";
       $("roomStore").value = selected?.storeNumber || "";
       $("roomPasswordSettings").hidden = !selected?.hasPassword;
@@ -521,20 +522,23 @@
       if (roomCode) { monitor(roomCode); subscribeToRoomSlides(roomCode); }
     }
 
-    async function createRoom(roomCode, roomType) {
-      const code = normalizeRoomCode(roomCode);
-      if (!code || code.length < 2) {
-        return showToast("Room code must be at least 2 letters/numbers.", "err");
-      }
+    async function createRoom(name, roomType) {
+      if (!name.trim()) return showToast("Enter a room name.", "err");
+      const button = $("createRoomForm").querySelector('button[type="submit"]');
+      if (button?.disabled) return;
+      if (button) button.disabled = true;
       try {
-        await httpsCallable(functions, "createRoom")({ roomCode: code, roomType, storeNumber:$("newStore").value });
-        $("newRoomCodeInput").value = "";
+        const {data} = await httpsCallable(functions, "createRoom")({name,roomType,storeNumber:$("newStore").value});
+        const code = data.roomCode;
+        $("newRoomNameInput").value = "";
         await refreshRoomListFromServer(code, true);
         showToast(`Created room "${code}"!`, "ok");
         await offerStoreLead(code);
       } catch (err) {
         console.error("Create room error:", err);
         showToast(err.message || "Could not create room.", "err");
+      } finally {
+        if (button) button.disabled = false;
       }
     }
 
@@ -2034,7 +2038,7 @@
       bindRoomPickers();
       $("createRoomForm").addEventListener("submit", async e => {
         e.preventDefault();
-        await createRoom($("newRoomCodeInput").value, $("newRoomType").value);
+        await createRoom($("newRoomNameInput").value, $("newRoomType").value);
       });
       $("saveRoomType").addEventListener("click", async () => {
         const roomCode = state.selectedRoom;
@@ -2049,7 +2053,7 @@
         const button = $("saveRoomType");
         button.disabled = true;
         try {
-          await httpsCallable(functions, "setRoomType")({roomCode, roomType, storeNumber});
+          await httpsCallable(functions, "setRoomType")({roomCode, roomType, storeNumber, name:$("roomDisplayName").value.trim()||undefined});
           await refreshRoomListFromServer();
           showToast(`Room settings saved for ${roomCode}.`, "ok");
           await offerStoreLead(roomCode);

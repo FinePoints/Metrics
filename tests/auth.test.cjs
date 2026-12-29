@@ -29,8 +29,9 @@ function fixture({removeFile, listFiles = []}={}) {
     }})}), collection:path=>({path,listDocuments:async()=>[], doc:id=>doc(path+"/"+id), query:true,
       get:async()=>queryDocs(path),
       where:(key,op,value)=>{
-        assert(["==","array-contains"].includes(op));
-        const filter = r=>op==="=="?r[key]===value:Array.isArray(r[key])&&r[key].includes(value);
+        assert(["==","in","array-contains"].includes(op));
+        const filter = r=>op==="==" ? r[key]===value : op==="in" ? value.includes(r[key]) :
+          Array.isArray(r[key])&&r[key].includes(value);
         return {path,query:true,filter,get:async()=>queryDocs(path,filter)};
       }}),
     batch() {
@@ -614,7 +615,9 @@ test("room selector uses active named grants and the destination role",async()=>
     const [user]=(await local(room,"desk","list")).accounts;
     await local(room,"desk","update",{...user,role:"viewer",until:now()+60000,disabled:room==="CC"});
   }
-  await call("accountLogin","phone",{username:"member",password:"initial",roomCode:"AA"});
+  const login=await call("accountLogin","phone",{username:"member",password:"initial"});
+  assert.equal(login.roomCode,"AA");
+  assert.equal(login.rooms.map(room=>room.code).join(","),"AA,BB");
   const switchTo=target=>call("accountRooms","phone",{roomCode:"AA",target});
   await assert.rejects(call("accountRooms","desk",{roomCode:"BB"}),denied);
   assert.equal((await switchTo()).rooms.join(","),"AA,BB");

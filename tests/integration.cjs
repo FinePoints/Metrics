@@ -146,19 +146,27 @@ async function seedLegacyRoom(code) {
   const setupResult=await setup({});
   assert.equal(setupResult.setupStore,"5000");
   assert(setupResult.changeRequired);
-  const accountSetup={firstRoom:"5000MAIN",roomType:"general",newPassword:"first-setup"};
-  await assert.rejects(setup({...accountSetup,firstRoom:"OTHER"}));
-  assert.equal((await setup(accountSetup)).roomCode,"5000MAIN");
-  await assert.rejects(setup({...accountSetup,password:"first-setup",firstRoom:"SECOND"}));
-  const leadCreate=(newRoomCode,extra={})=>call("roomAccounts","setup-device",{
-    roomCode:"5000MAIN",action:"createRoom",newRoomCode,roomType:"opd",...extra
+  const accountSetup={firstRoomName:"Main",roomType:"general",newPassword:"first-setup"};
+  await assert.rejects(setup({...accountSetup,firstRoomName:undefined,firstRoom:"OTHER"}));
+  assert.equal((await setup(accountSetup)).roomCode,"5000-MAIN");
+  await assert.rejects(setup({...accountSetup,password:"first-setup",firstRoomName:"Second"}));
+  const leadCreate=(newRoomName,extra={})=>call("roomAccounts","setup-device",{
+    roomCode:"5000-MAIN",action:"createRoom",newRoomName,roomType:"opd",...extra
   });
   await assert.rejects(leadCreate("BAD",{storeNumber:"1241"}));
-  await leadCreate("5000OPD");
-  await leadCreate("5000BREAK",{roomType:"general"});
-  const directory=await call("accountRooms","setup-device",{roomCode:"5000MAIN"});
-  assert.deepEqual(directory.rooms,["5000BREAK","5000MAIN","5000OPD"]);
-  await call("accountLogin","second-device",{username:pending.username,password:"first-setup",roomCode:"5000OPD"});
+  const created=await Promise.all([leadCreate("OPD"),leadCreate("OPD")]);
+  assert.deepEqual(created.map(room=>room.roomCode).sort(),["5000-OPD","5000-OPD-2"]);
+  await leadCreate("Break Room",{roomType:"general"});
+  const directory=await call("accountRooms","setup-device",{roomCode:"5000-MAIN"});
+  assert.deepEqual(directory.rooms,["5000-BREAK-ROOM","5000-MAIN","5000-OPD","5000-OPD-2"]);
+  assert.equal(directory.roomNames["5000-BREAK-ROOM"],"Break Room");
+  const named=await call("accountLogin","second-device",{username:pending.username,password:"first-setup"});
+  assert.deepEqual(named.rooms.map(room=>room.code),directory.rooms);
+  await call("accountRooms","second-device",{roomCode:named.roomCode,target:"5000-OPD"});
+  const room=await call("createRoom","owner",{name:"OPD",storeNumber:"6000"});
+  assert.equal(room.roomCode,"6000-OPD");
+  await call("setRoomType","owner",{roomCode:room.roomCode,name:"Pickup",roomType:"opd"});
+  assert.equal((await call("listRooms","owner")).rooms.find(row=>row.id===room.roomCode).name,"Pickup");
   console.log("First room setup and Store Lead room creation passed");
   const secure=(action,code)=>call("configureSecurity","owner",{action,code,currentPassword:password});
   const {secret}=await secure("prepare");
