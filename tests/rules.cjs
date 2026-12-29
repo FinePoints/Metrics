@@ -149,12 +149,12 @@ const policy=room+"broadcast/policy";
     await assertFails(getDoc(doc(tv,weekPath)));
     await assertFails(getDoc(doc(env.authenticatedContext("outsider").firestore(),weekPath)));
     const announcement = "a4-b2_WaltonCast_Announcement.jpg";
-    const publishAnnouncement = () => {
+    const publishAnnouncement = (file = announcement) => {
       const shipment = writeBatch(c);
       shipment.set(doc(c,room+"photos/slide_announcement"),{uid:"creator",pending:true,
         source:"slide-metrics",url:"https://example.test/announcement",
-        storagePath:"artifacts/opdslide/public/rooms/AA/"+announcement});
-      shipment.set(doc(c,room+"studioUploads/"+announcement),{uid:"creator",photoId:"slide_announcement"});
+        storagePath:"artifacts/opdslide/public/rooms/AA/"+file});
+      shipment.set(doc(c,room+"studioUploads/"+file),{uid:"creator",photoId:"slide_announcement"});
       return shipment.commit();
     };
     await assertFails(publishAnnouncement());
@@ -163,6 +163,7 @@ const policy=room+"broadcast/policy";
     });
     await assertSucceeds(put(creator,announcement));
     await assertSucceeds(publishAnnouncement());
+    await assertSucceeds(publishAnnouncement("a5-b2_WaltonCast_Announcement.jpg"));
     await assertFails(publishForWeek(c,"creator","slide_title","a5-b2_WaltonCast_Title_Slide.jpg"));
     await assertSucceeds(getDoc(doc(tv,room+"photos/slide_announcement")));
     console.log("Shared Studio completion passed atomic publication, merged updates and room access checks.");

@@ -26,7 +26,7 @@ function fixture({removeFile, listFiles = []}={}) {
     doc, collectionGroup:kind=>({limit:max=>({get:async()=>{
       const docs=[...records.keys()].filter(key=>key.split("/").at(-2)===kind).slice(0,max).map(snapshot);
       return {docs,size:docs.length};
-    }})}), collection:path=>({path, doc:id=>doc(path+"/"+id), query:true,
+    }})}), collection:path=>({path,listDocuments:async()=>[], doc:id=>doc(path+"/"+id), query:true,
       get:async()=>queryDocs(path),
       where:(key,op,value)=>{
         assert(["==","array-contains"].includes(op));
@@ -90,13 +90,14 @@ function fixture({removeFile, listFiles = []}={}) {
   }
   const mocks = {
     "firebase-admin/app":{initializeApp(){}},
-    "firebase-admin/firestore":{getFirestore:()=>db,FieldValue},
+    "firebase-admin/firestore":{getFirestore:()=>db,FieldValue,Timestamp:{fromMillis:ms=>ms}},
     "firebase-admin/storage":{getStorage:storage},
     "./password-credentials.cjs":require("../functions/password-credentials.cjs"),
+    "./studio-cleanup.cjs":require("../functions/studio-cleanup.cjs"),
     "otpauth":require("../functions/node_modules/otpauth"),
     "firebase-functions/v2/firestore":{onDocumentWrittenWithAuthContext:(_,fn)=>fn},
     "firebase-functions/v2/https":{onCall:(options,handler)=>handler||options,HttpsError},
-    "firebase-functions/v2/scheduler":{onSchedule:()=>{}}
+    "firebase-functions/v2/scheduler":{onSchedule:(_,fn)=>fn}
   };
   vm.runInNewContext(source,{exports:api,require:k=>mocks[k]??require(k),Buffer,URL,
     Date:class extends Date {static now(){return now;}}});
@@ -106,7 +107,7 @@ function fixture({removeFile, listFiles = []}={}) {
     records.set(root+path,{salt:salt.toString("hex"),
       passwordHash:crypto.pbkdf2Sync(password,salt,120000,32,"sha512").toString("hex")});
   }
-  return {call,db,legacy,deletedFiles,now:()=>now,seed:(key,data)=>records.set(root+key,data),advance:ms=>now+=ms,get:key=>records.get(root+key),keys:()=>[...records.keys()]};
+  return {api,call,db,legacy,deletedFiles,now:()=>now,seed:(key,data)=>records.set(root+key,data),advance:ms=>now+=ms,get:key=>records.get(root+key),keys:()=>[...records.keys()]};
 }
 
 const denied = {code:"permission-denied"};
@@ -560,4 +561,22 @@ test("Master Admin can select a room generator and Studio defaults legacy rooms 
   await call("createRoom","owner",{roomCode:"BB",password:"roompass",roomType:"general"});
   const {rooms}=await call("listRooms","owner");
   assert.equal(rooms.find(room=>room.id==="BB").roomType,"general");
+});
+
+test("midnight cleanup deletes only old unreferenced Studio images",async()=>{
+  const path=id=>"artifacts/opdslide/public/rooms/AA/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee_WaltonCast_"+id+".jpg";
+  const listFiles=["Old","Live","Prior","Archived","Queued","Manual","New"].map(id=>({
+    name:path(id),metadata:{generation:"123",contentType:"image/jpeg",
+      timeCreated:id==="New"?new Date().toISOString():"2020-01-01T00:00:00Z",
+      metadata:{source:id==="Manual"?"admin-upload":"slide-metrics"}}
+  }));
+  const {api,seed,get,deletedFiles}=fixture({listFiles});
+  seed("rooms/AA/photos/live",{storagePath:path("Live"),history:[{storagePath:path("Prior")}],
+    replacement:{storagePath:path("Queued")}});
+  seed("rooms/BB/archivedSlides/a",{storagePath:path("Archived")});
+  await api.purgeOfflineDisplays({scheduleTime:"2026-03-01T12:00:00Z"});
+  assert.deepEqual(deletedFiles,[]);
+  await api.purgeOfflineDisplays({scheduleTime:"2026-03-02T00:00:00Z"});
+  assert.deepEqual(deletedFiles,[path("Old")]);
+  assert.equal(get("system/imageCleanup"),undefined);
 });

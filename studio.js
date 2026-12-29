@@ -997,6 +997,13 @@ function renderWeekDisplay() {
   syncWeekCompletion();
 }
 
+function previousStudioWeek(key) {
+  if (!key) return "";
+  let [year, week] = key.split("-").map(Number);
+  if (--week === 0) week = weeksInFY(--year);
+  return year + "-" + String(week).padStart(2, "0");
+}
+
 function selectedStudioWeek() {
   const year = state.fyStartYear ?? currentFYStartYear();
   const week = Number(state.week);
@@ -2007,8 +2014,13 @@ async function sendToSlideshow() {
           tx.update(photoDocRef,{...Cast.promotion(raw),uid,
             replacement:{at:replaceAt,url:downloadUrl,storagePath,caption,pending:awaitingReview}});
         }else{
+          const priorWeek = previousStudioWeek(completionWeek);
+          const prior = current && priorWeek
+            ? (await tx.get(studioWeekRef(fsMod, db, room, priorWeek))).data() : null;
+          const history = current ? Cast.studioHistory(current, nowTs,
+            prior?.slides?.[exportMeta.docId], completionWeek) : [];
           tx.set(photoDocRef,{
-            pending:awaitingReview,history:current?Cast.archive(current,nowTs):[],
+            pending:awaitingReview,history,
             replacement:null,replacedAt:0,trashed:0,url:downloadUrl,storagePath,
             fileName:exportMeta.fileName,caption,uid,source:"slide-metrics",slideType:view,
             timestamp:nowTs,updatedAt:fsMod.serverTimestamp()
