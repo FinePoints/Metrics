@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.3.20";
+    const APP_VERSION = "1.3.21";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -433,7 +433,7 @@ async function signIntoRoom(room,password,remember){
     };
     $("leadRoomForm").onsubmit=e=>{
       e.preventDefault();
-      roomRequest("createRoom",{newRoomCode:$("leadRoomCode").value.trim().toUpperCase(),roomType:$("leadRoomType").value});
+      roomRequest("createRoom",{newRoomName:$("leadRoomName").value.trim(),roomType:$("leadRoomType").value});
     };
     $("raAdd").onclick=()=>editRoomUser(null);
     $("raCancel").onclick=()=>{closeEditor();$("raStatus").textContent=""};

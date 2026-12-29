@@ -458,7 +458,10 @@ const WaltonCast = (() => {
     if (!username) return;
     call({roomCode:room}).then(({data})=>{
       if (request !== roomRequest || data.rooms.length < 2) return;
-      select.replaceChildren(...data.rooms.map(code=>new Option(code,code)));
+      select.replaceChildren(...data.rooms.map(code=>{
+        const name=data.roomNames?.[code];
+        return new Option(name && name!==code ? name+" · "+code : code,code);
+      }));
       select.value = room;
       select.hidden = false;
       select.disabled = false;
