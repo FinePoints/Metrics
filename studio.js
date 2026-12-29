@@ -1462,7 +1462,8 @@ function updateSlideshowUI() {
   $("studioLogin").hidden=valid;
   $("studioEditor").hidden=!valid;
   $("studioUsername").textContent=valid?(signedAccount?.username||room):"";
-  $("studioUsername").nextElementSibling.textContent=signedAccount?.username?room+" · "+(signedAccount.role==="admin"?"Store Lead":signedAccount.role):"Room Admin";
+  $("studioRole").textContent = signedAccount?.username ? WaltonCast.roleLabel(signedAccount.role) : "Room Admin";
+  $("studioRoomName").textContent = signedAccount?.username ? " · "+room : "";
   if(valid){
     sessionStart.finish();
     $("slideshowPassInput").value="";
@@ -1565,6 +1566,20 @@ async function watchSharedRoomSession(roomCode){
       $("slideshowRemember").checked=rememberedLogin();
       connectionState("ready",room,expiresAt);
       if(changed){
+        WaltonCast.roomSelector({
+          room,username:signedAccount.username,studio:true,call:fnMod.httpsCallable(functions,"accountRooms"),
+          commit:code=>commitLogin(code,rememberedLogin()),notify:msg=>showToast(msg),
+          busy:()=>{
+            if ($("disconnectSlideshowBtn").disabled) return true;
+            const edited = studioRoomType==="general"
+              ? $("announcementTitle").value || $("announcementMessage").value : state.dirty;
+            return edited && !confirm("Switch rooms and discard the current slide draft?");
+          },
+          switching:value=>{
+            $("disconnectSlideshowBtn").disabled=value;
+            $("sendSlideBtn").disabled=value;
+          }
+        });
         setSlideshowStatus("Connected to Room "+room+".","ok");
         syncLastPushFromFirestore();
       }

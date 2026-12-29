@@ -696,7 +696,7 @@ details[open] summary::after { transform: rotate(180deg); }
 #connectSlideshowBtn{background:var(--royal);font-size:17px;min-height:46px;border-radius:30px}
 #slideshowStatus:empty{display:none}
 #studioAccount{display:flex;align-items:center;gap:10px;margin-bottom:14px;font:700 16px var(--cast-font)}
-#studioAccount .identity{margin-right:auto;overflow-wrap:anywhere;min-width:0}
+#studioAccount .identity{overflow-wrap:anywhere;min-width:0}
 #studioAccount .identity:before{content:"";display:inline-block;width:9px;height:9px;background:#138343;border-radius:50%;margin-right:7px}
 #studioAccount small{display:block;color:#526887;font-size:12px;margin:2px 0 0 16px}
 #studioAccount button{padding:10px 12px;border-radius:20px;white-space:nowrap;font-size:14px}
@@ -770,7 +770,8 @@ details[open] summary::after { transform: rotate(180deg); }
   <main id="studioEditor" hidden>
   <div class="controls-container">
     <header id="studioAccount">
-      <div class="identity"><span id="studioUsername"></span><small>Room Admin</small></div>
+      <select id="accountRooms" aria-label="Switch room" hidden></select>
+      <div class="identity"><span id="studioUsername"></span><small><span id="studioRole"></span><span id="studioRoomName"></span></small></div>
       <button type="button" id="disconnectSlideshowBtn" class="disconnect-btn">Log Out</button>
     </header>
     <div class="panel">

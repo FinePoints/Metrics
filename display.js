@@ -465,8 +465,9 @@ async function signIntoRoom(room,password,remember){
 
       const controls=allowed("displays");
       $("alertStop").hidden=!unlocked||!controls;
-      $("toolsRoom").nextElementSibling.textContent=signedAccount?.username?
-        signedAccount.username+" · "+({viewer:"Viewer",admin:"Store Lead",editor:"Editor",custom:"Custom"}[signedAccount.role]):"Room Admin";
+      $("displayIdentity").hidden=!unlocked;
+      $("displayUser").textContent=signedAccount?.username || "Room Admin";
+      $("displayRole").textContent=signedAccount?.username ? WaltonCast.roleLabel(signedAccount.role) : "";
       for(const id of ["transport","kioskBtn","remote"])$(id).hidden=!controls;
       for(const id of ["announce","durationSelect","dispTrustedSection"])$(id).closest(".room-section").hidden=!controls;
       if($("dispTabSettings"))$("dispTabSettings").hidden=!controls;
@@ -1962,6 +1963,7 @@ async function signIntoRoom(room,password,remember){
       for(const panel of document.querySelectorAll(".dash-side details"))panel.open=false;
     }
     $("alertStop").onclick=()=>sendSignal("notice",{until:0,message:""});
+    let switchingRoom=false;
     let displayAuthorized=false, validUntil=0, closing=false;
     let renewAt=Infinity, retryRenewAt=0, renewing=false;
     async function renewTV(){
@@ -2026,7 +2028,7 @@ async function signIntoRoom(room,password,remember){
       const generation=++listenerGeneration;
       const ref=doc(db,"artifacts",APP_ID,"public","data","rooms",ROOM_CODE,trusted?"trustedKiosks":"adminSessions",state.uid);
       sessionUnsub=onSnapshot(ref,{includeMetadataChanges:true},snap=>{
-        if(closing || generation!==listenerGeneration || snap.metadata.fromCache || snap.metadata.hasPendingWrites)return;
+        if(switchingRoom || closing || generation!==listenerGeneration || snap.metadata.fromCache || snap.metadata.hasPendingWrites)return;
         const end=snap.exists()?snap.data().expiresAt:0;
         if(!Number.isFinite(end)||end<=Date.now()||auth.currentUser?.uid!==state.uid){
           if(trusted)$("tvMessage").textContent="Scan this QR code with a Room Admin phone to name and activate this TV.";
@@ -2043,6 +2045,19 @@ async function signIntoRoom(room,password,remember){
         state.roomExists=true;state.adminUnlocked=!trusted;
         const first=!displayAuthorized;
         displayAuthorized=true;
+        if(first && !trusted)WaltonCast.roomSelector({
+          room:ROOM_CODE,username:signedAccount.username,call:httpsCallable(functions,"accountRooms"),
+          commit:code=>commitLogin(code,rememberedLogin()),notify:msg=>showToast(msg,"err"),
+          busy:()=>{
+            if(uploadBusy)showToast("Wait for the upload to finish.","err");
+            return uploadBusy;
+          },
+          switching:value=>{
+            switchingRoom=value;
+            $("lockAdminBtn").disabled=value;
+            if(!value)attachRoomListeners();
+          }
+        });
         closeModal("adminGateModal");
         $("gatePassInput").value="";
         updateAdminUI();

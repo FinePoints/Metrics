@@ -477,6 +477,48 @@ exports.manageAccounts = onCall(async request=>{
   });
 });
 
+// Move a named session between assigned rooms without extending its lifetime.
+exports.accountRooms = onCall(async request => {
+  const uid = identity(request);
+  const room = roomName(request.data?.roomCode);
+  const target = request.data.target === undefined ? null : roomName(request.data.target);
+  const denied = () => new HttpsError("permission-denied", "Check your sign-in and room access.");
+  return db.runTransaction(async tx => {
+    const source = sessionsFor(room).doc(uid);
+    const session = await tx.get(source);
+    const username = session.data()?.username;
+    if (!active(session) || !username) throw denied();
+    const account = (await tx.get(db.doc(accountCollection+"/"+username))).data();
+    if (!account || account.disabled || account.force) throw denied();
+    const accessFor = meta => {
+      const key = meta?.accountKey;
+      if (!key || !account.keys.includes(key)) return null;
+      const access = roomAccess(account,key);
+      return access.disabled || (access.until && access.until <= Date.now()) ? null : access;
+    };
+    if (!target) {
+      const meta = await tx.get(db.collection(ROOT+"/roomMeta"));
+      const rooms = meta.docs.filter(row=>accessFor(row.data())).map(row=>row.id).sort();
+      if (!rooms.includes(room)) throw denied();
+      return {rooms};
+    }
+    const [from,to,destination] = await Promise.all([
+      tx.get(roomMeta(room)),tx.get(roomMeta(target)),tx.get(sessionsFor(target).doc(uid))
+    ]);
+    const current = accessFor(from.data());
+    const next = accessFor(to.data());
+    if (!current || !next || target===room) throw denied();
+    if (active(destination) && destination.data().username!==username)
+      throw new HttpsError("failed-precondition","Sign out of the other login in that room first.");
+    const expiresAt = Math.min(session.data().expiresAt,current.until||Infinity,next.until||Infinity);
+    if (expiresAt<=Date.now()) throw denied();
+    tx.set(destination.ref,{uid,username,role:next.role,rights:next.rights,expiresAt,unlockedAt:timestamp()});
+    tx.delete(source);
+    audit(tx,"Switched room",uid,target,username+" from "+room);
+    return {roomCode:target,canGenerate:next.rights.includes("generate")};
+  });
+});
+
 exports.accountLogin = onCall(async request=>{
   const uid=identity(request);
   const input=request.data||{};

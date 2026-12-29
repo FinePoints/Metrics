@@ -843,8 +843,10 @@
     <section class="room-content" aria-labelledby="toolsTitle">
       <header id="displayAccount" class="disp-room-bar">
         <span id="connPill" class="pill warn" role="status"><span class="pill-dot"></span><span id="connText">Connecting…</span></span>
-        <h1 id="toolsTitle"><span id="toolsRoom"></span><small>Room Admin</small></h1>
+        <h1 id="toolsTitle"><span id="toolsRoom"></span></h1>
         <span id="tvLabel" hidden></span>
+        <select id="accountRooms" aria-label="Switch room" hidden></select>
+        <div class="identity" id="displayIdentity"><span id="displayUser"></span><small id="displayRole"></small></div>
         <button id="lockAdminBtn" type="button" hidden>Log Out</button>
       </header>
 

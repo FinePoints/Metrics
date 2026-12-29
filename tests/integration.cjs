@@ -122,7 +122,16 @@ const call=(name,uid,data={})=>api[name].run({auth:{uid,token:{bootstrapMaster:u
     await loginStaff("RENAMED","changed-secret");
     await assert.rejects(local("assign",{...await staff(),role:"admin",rooms:[roomCode]}));
     await assert.rejects(manage({action:"create",username:"crosslead",role:"admin",password,rooms:[roomCode,"REMOTE"]}));
-    console.log("Store Lead room assignment and store isolation passed");
+    const switchRoom = (roomCode,target)=>call("accountRooms","local-OTHER",{roomCode,target});
+    assert.deepEqual((await switchRoom("OTHER")).rooms,["OTHER","RENAMED"]);
+    await assert.rejects(switchRoom("OTHER","REMOTE"));
+    const oldSession = await db.doc(root+"rooms/OTHER/adminSessions/local-OTHER").get();
+    const result = await switchRoom("OTHER","RENAMED");
+    assert(result.canGenerate && !await activeStaff("OTHER"));
+    const moved = await db.doc(root+"rooms/RENAMED/adminSessions/local-OTHER").get();
+    assert.equal(moved.get("expiresAt"),oldSession.get("expiresAt"));
+    await assert.rejects(switchRoom("OTHER","RENAMED"));
+    console.log("Store Lead room assignment, switching and store isolation passed");
   }
   const secure=(action,code)=>call("configureSecurity","owner",{action,code,currentPassword:password});
   const {secret}=await secure("prepare");

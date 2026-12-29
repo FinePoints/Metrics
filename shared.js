@@ -445,7 +445,44 @@ const WaltonCast = (() => {
     return clean.length === 6 ? clean.slice(0, 3) + "-" + clean.slice(3) : clean;
   }
 
-  return { APP_ID, FIREBASE_CONFIG, normalizeRoomCode, initSessionStart, createRecoveryTools, slidePreviewButton, closeSlidePreview, qrSvg, formatPairCode };
+  function roleLabel(role) {
+    return {viewer:"Viewer",editor:"Editor",admin:"Store Lead",custom:"Custom"}[role] || role;
+  }
+
+  let roomRequest = 0;
+  function roomSelector({room, username, call, busy, commit, studio, notify, switching}) {
+    const select = document.getElementById("accountRooms");
+    const request = ++roomRequest;
+    select.hidden = true;
+    select.onchange = null;
+    if (!username) return;
+    call({roomCode:room}).then(({data})=>{
+      if (request !== roomRequest || data.rooms.length < 2) return;
+      select.replaceChildren(...data.rooms.map(code=>new Option(code,code)));
+      select.value = room;
+      select.hidden = false;
+      select.disabled = false;
+      select.onchange = async () => {
+        const target = select.value;
+        select.value = room;
+        if (target === room || busy()) return;
+        select.disabled = true;
+        switching(true);
+        try {
+          const {data} = await call({roomCode:room,target});
+          commit(data.roomCode);
+          location.replace(studio && data.canGenerate ? "index.html" :
+            "display.html?room="+encodeURIComponent(data.roomCode));
+        } catch (error) {
+          switching(false);
+          select.disabled = false;
+          notify(error.message || "Could not switch rooms.");
+        }
+      };
+    }).catch(()=>notify("Could not load assigned rooms. Refresh to retry."));
+  }
+
+  return { roleLabel, roomSelector, APP_ID, FIREBASE_CONFIG, normalizeRoomCode, initSessionStart, createRecoveryTools, slidePreviewButton, closeSlidePreview, qrSvg, formatPairCode };
 })();
 
 // Page bootstrap (runs once DOM is parsed via <script defer src="shared.js">).
