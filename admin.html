@@ -210,6 +210,7 @@
       font-size: 14px;
       outline: none;
     }
+    #roomStore { height: 40px; }
     .field input:focus, .field select:focus { border-color: var(--wm-blue); }
 
     .helper-text {
@@ -566,12 +567,12 @@
     @media(min-width:760px){.recover-row{grid-template-columns:84px minmax(0,1fr) auto}.recover-actions{grid-column:3}}
   
 </style>
-  <!-- const APP_VERSION = "1.3.18"; -->
-  <script defer src="updates.js?v=1.3.18" data-version="1.3.18"></script>
-  <link rel="stylesheet" href="shared.css?v=1.3.18">
-  <link rel="stylesheet" href="operations.css?v=1.3.18">
-  <script defer src="shared.js?v=1.3.18"></script>
-  <script defer src="operations.js?v=1.3.18"></script>
+  <!-- const APP_VERSION = "1.3.19"; -->
+  <script defer src="updates.js?v=1.3.19" data-version="1.3.19"></script>
+  <link rel="stylesheet" href="shared.css?v=1.3.19">
+  <link rel="stylesheet" href="operations.css?v=1.3.19">
+  <script defer src="shared.js?v=1.3.19"></script>
+  <script defer src="operations.js?v=1.3.19"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -647,7 +648,7 @@
         </div>
         <div class="field">
           <label for="newStore">Store number</label>
-          <input id="newStore" inputmode="numeric" pattern="[0-9]{1,6}" required maxlength="6" placeholder="1241">
+          <input type="text" id="newStore" inputmode="numeric" pattern="[0-9]{1,6}" required maxlength="6" placeholder="1241">
         </div>
         <div class="field">
           <label for="newRoomType">Room Type</label>
@@ -842,7 +843,7 @@
           <div class="grid-2" style="align-items:end;">
             <div class="field">
               <label for="roomStore">Store number</label>
-              <input id="roomStore" inputmode="numeric" required maxlength="6">
+              <input type="text" id="roomStore" inputmode="numeric" required maxlength="6">
             </div>
             <div class="field">
               <label for="roomType">Room Type</label>
@@ -1062,6 +1063,6 @@
     </section>
   </main>
 
-  <script type="module" src="admin.js?v=1.3.18"></script>
+  <script type="module" src="admin.js?v=1.3.19"></script>
 </body>
 </html>

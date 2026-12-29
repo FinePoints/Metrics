@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.3.18";
+    const APP_VERSION = "1.3.19";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -511,8 +511,8 @@
         $("newRoomCodeInput").value = "";
         $("newRoomPassInput").value = $("confirmRoom").value = "";
         await refreshRoomListFromServer(code, true);
-        if ($("accounts").open && !accountBusy && $("accountForm").hidden) loadAccounts();
         showToast(`Created room "${code}"!`, "ok");
+        await offerStoreLead(code);
       } catch (err) {
         console.error("Create room error:", err);
         showToast(err.message || "Could not create room.", "err");
@@ -945,6 +945,7 @@
       $("accountDirectory").inert=busy;
     }
     function closeAccounts(){
+      pendingLead=null;
       userGeneration++;
       clearTimeout(statusTimer);
       directory={accounts:[],rooms:[]};
@@ -953,13 +954,42 @@
       $("userCount").textContent="";
       showDirectory();renderShared();accountPending(true);
     }
-    async function loadAccounts(message="",room=state.selectedRoom){
+    function hasStoreLead(accounts, codes, now=Date.now()){
+      return accounts.some(user=>{
+        if(user.disabled || (user.until && user.until<=now))return false;
+        return user.rooms.some(code=>{
+          if(!codes.has(code))return false;
+          const grant=user.overrides?.find(item=>item.code===code);
+          return (grant?.role ?? user.role)==="admin" && !grant?.disabled &&
+            (!grant?.until || grant.until>now);
+        });
+      });
+    }
+
+    let pendingLead=null;
+    async function offerStoreLead(roomCode){
+      try{
+        const {data}=await accountApi({action:"list"});
+        if(!isMasterUnlocked() || state.selectedRoom!==roomCode || $("accounts").open)return;
+        const store=data.rooms.find(room=>room.code===roomCode)?.storeNumber;
+        if(!store)throw Error("Missing store assignment");
+        const codes=new Set(data.rooms.filter(room=>room.storeNumber===store).map(room=>room.code));
+        if(hasStoreLead(data.accounts,codes))return;
+        if(!confirm(`Store ${store} has no active Store Lead. Create a Store Lead account now?`))return;
+        pendingLead={data,codes,store};
+        setControlTab("accounts");
+      }catch(error){
+        showToast("Room saved. Could not verify Store Lead access. Check Accounts.","err");
+      }
+    }
+
+    async function loadAccounts(message="",room=state.selectedRoom,lead=null){
       const generation=++userGeneration;
       clearTimeout(statusTimer);
       accountPending(true);
       $("userMessage").textContent="Loading accounts…";
       try{
-        const {data}=await accountApi({action:"list"});
+        const data=lead?.data ?? (await accountApi({action:"list"})).data;
         if(generation!==userGeneration||!isMasterUnlocked())return;
         directory=data;
         directory.accounts.sort((a,b)=>a.username.localeCompare(b.username,undefined,{numeric:true}));
@@ -974,6 +1004,13 @@
         },Math.min(2147483647,next-Date.now()+50));
         }
         watchExpiry();
+        if(lead){
+          showEditor("");
+          $("editHeading").textContent="Create Store Lead for store "+lead.store;
+          $("userRole").value="admin";
+          renderRights();
+          for(const box of $("userRooms").querySelectorAll("input"))box.checked=lead.codes.has(box.value);
+        }
       }catch(e){
         if(generation!==userGeneration)return;
         closeAccounts();
@@ -1000,7 +1037,12 @@
         }
       }
     }
-    $("accounts").ontoggle=()=>{if($("accounts").open)loadAccounts();else closeAccounts()};
+    $("accounts").ontoggle=()=>{
+      const lead=pendingLead;
+      pendingLead=null;
+      if($("accounts").open && isMasterUnlocked())loadAccounts("",state.selectedRoom,lead);
+      else closeAccounts();
+    };
     $("addUser").onclick=()=>showEditor("");
     $("refreshUsers").onclick=()=>loadAccounts();
     $("findUser").oninput=$("filterRole").onchange=$("filterStatus").onchange=drawAccounts;
@@ -1969,6 +2011,7 @@
           await httpsCallable(functions, "setRoomType")({roomCode, roomType, storeNumber});
           await refreshRoomListFromServer();
           showToast(`Room settings saved for ${roomCode}.`, "ok");
+          await offerStoreLead(roomCode);
         } catch (err) {
           showToast(err.message || "Could not save room settings.", "err");
         } finally {
