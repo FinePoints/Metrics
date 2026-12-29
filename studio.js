@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "1.3.14";
+const APP_VERSION = "1.3.16";
 const SCHEDULED_REPLACEMENTS_ENABLED = false;
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
@@ -1016,6 +1016,7 @@ function studioWeekRef(fs, db, room, week) {
 }
 
 async function syncWeekCompletion() {
+  if (studioRoomType === "general") return stopWeekCompletion();
   const room = getActiveRoomCode();
   const week = selectedStudioWeek();
   if (weekCompletionWatch?.room === room && weekCompletionWatch.week === week &&
@@ -1061,6 +1062,10 @@ function readLocalWeekCompletion(room, week) {
 }
 
 function renderWeekCompletion() {
+  if (studioRoomType === "general") {
+    $("slideCompleteNotice").textContent = "";
+    return;
+  }
   const room = getActiveRoomCode();
   const week = selectedStudioWeek();
   const completed = new Set(readLocalWeekCompletion(room, week));
@@ -1089,21 +1094,68 @@ function updateContainerFonts() {
   fitShoutouts();
 }
 
+let studioRoomType = "opd";
+let studioRoom = "";
+
+function studioSlideType() {
+  return studioRoomType === "general" ? "announcement" : currentView();
+}
+
+function drawAnnouncement(canvas, scale = 1) {
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.fillStyle = "#101d37";
+  ctx.fillRect(0, 0, 1920, 1080);
+  ctx.fillStyle = "#5ce2be";
+  ctx.fillRect(112, 112, 152, 12);
+
+  function drawText(value, size, weight, color, top) {
+    ctx.fillStyle = color;
+    ctx.font = `${weight} ${size}px Arial, sans-serif`;
+    ctx.textBaseline = "top";
+    let line = "";
+    for (const word of value.trim().split(/\s+/)) {
+      const next = line ? line + " " + word : word;
+      if (line && ctx.measureText(next).width > 1696) {
+        ctx.fillText(line, 112, top, 1696);
+        top += size * 1.25;
+        line = word;
+      } else {
+        line = next;
+      }
+    }
+    ctx.fillText(line, 112, top, 1696);
+    return top + size * 1.25;
+  }
+  const bodyTop = drawText($("announcementTitle").value || "Announcement", 104, 700, "#ffffff", 192);
+  drawText($("announcementMessage").value, 62, 400, "#e3ecff", bodyTop + 54);
+}
+
+for (const id of ["announcementTitle", "announcementMessage"]) {
+  $(id).addEventListener("input", () => drawAnnouncement($("announcementPreview")));
+}
+
 function toggleView() {
   const view = currentView();
-  const isTitle = view === "title";
+  const general = studioRoomType === "general";
+  const isTitle = !general && view === "title";
+  $("opdStudioOptions").hidden = general;
+  $("generalStudioOptions").hidden = !general;
+  $("announcementPreview").hidden = !general;
+  if (general) drawAnnouncement($("announcementPreview"));
 
   
   Object.entries(VIEWS).forEach(([key, v]) => {
-    $(v.container).hidden = key !== view;
-    $(v.controls).hidden = key !== view;
+    $(v.container).hidden = general || key !== view;
+    $(v.controls).hidden = general || key !== view;
   });
   
   $("titleStoreRow").hidden = !isTitle;
-  refreshBackgrounds();
-  
-  syncFyDateInput();
-  renderLastPushInfo(view);
+  if (!general) {
+    refreshBackgrounds();
+    syncFyDateInput();
+  }
+  renderLastPushInfo();
   renderWeekCompletion();
   updateContainerFonts();
 }
@@ -1112,6 +1164,10 @@ function toggleView() {
 
 /** Returns an error message, or "" if the active view is ready to export. */
 function validateExport(view) {
+  if (view === "announcement") {
+    return $("announcementTitle").value.trim() && $("announcementMessage").value.trim()
+      ? "" : "Enter an announcement title and message.";
+  }
   if(backgroundErrors.has(view))return "Retry the background or select another before exporting.";
   if(jobs.has($(VIEWS[view].bg)))return "Wait for the background to finish loading.";
   if (view !== "title" && view !== "shoutouts" && $("weekInput").value.trim() === "") return "Please enter a Week Number before exporting.";
@@ -1147,6 +1203,7 @@ function sanitizeFilenamePart(str) {
 }
 
 function buildExportName(view) {
+  if (view === "announcement") return "WaltonCast_Announcement.jpg";
   let suffix = "";
   if (view === "title") {
     const storeClean = sanitizeFilenamePart(state.title.store);
@@ -1162,6 +1219,13 @@ function buildExportName(view) {
 }
 
 async function renderSlideCanvas(view) {
+  if (view === "announcement") {
+    const canvas = document.createElement("canvas");
+    canvas.width = EXPORT_SIZE.width * EXPORT_SCALE;
+    canvas.height = EXPORT_SIZE.height * EXPORT_SCALE;
+    drawAnnouncement(canvas, EXPORT_SCALE);
+    return canvas;
+  }
   const container = $(VIEWS[view].container);
   const saved = container.getAttribute("style") || "";
   try {
@@ -1208,7 +1272,7 @@ async function renderSlideCanvas(view) {
 }
 
 async function exportGraphic() {
-  const view = currentView();
+  const view = studioSlideType();
   const error = validateExport(view);
   if (error) return showToast(error);
 
@@ -1244,6 +1308,7 @@ const SLIDESHOW_STORAGE_KEYS = {
 };
 try { localStorage.removeItem("sm_slideshow_pass"); } catch {}
 const SLIDE_EXPORT_MAP = {
+  announcement: { docId: "slide_announcement", fileName: "WaltonCast_Announcement.jpg" },
   fulfillment: { docId: "slide_fulfillment", fileName: "WaltonCast_Fulfillment_Metrics.jpg" },
   department:  { docId: "slide_department",  fileName: "WaltonCast_Department_Metrics.jpg" },
   associate:   { docId: "slide_associate",   fileName: "WaltonCast_Associate_Performance.jpg" },
@@ -1397,10 +1462,10 @@ function updateSlideshowUI() {
     $("slideshowPassInput").type="password";
     $("togglePassBtn").textContent="Show";
     $("togglePassBtn").setAttribute("aria-label","Show password");
-    renderLastPushInfo();
+    toggleView();
     syncWeekCompletion();
-    updateContainerFonts();
-    browseLibrary();
+    if (studioRoomType === "opd") browseLibrary();
+    else stopLibrary();
   } else stopWeekCompletion();
 }
 
@@ -1450,10 +1515,12 @@ async function watchSharedRoomSession(roomCode){
     setSlideshowStatus("Could not verify the room session. Please reconnect.","err");
   }
   try{
-    const {auth,db,fsMod}=await getFirebaseClients();
+    const {auth,db,fsMod,functions,fnMod}=await getFirebaseClients();
     if(!current())return;
+    let snapshotVersion = 0;
     const ref=fsMod.doc(db,"artifacts",SLIDESHOW_APP_ID,"public","data","rooms",room,"adminSessions",auth.currentUser.uid);
-    roomSessionUnsub=fsMod.onSnapshot(ref,{includeMetadataChanges:true},snap=>{
+    roomSessionUnsub=fsMod.onSnapshot(ref,{includeMetadataChanges:true},async snap=>{
+      const version = ++snapshotVersion;
       if(!current()||!navigator.onLine)return;
       if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){
         connectionState("checking");
@@ -1471,7 +1538,23 @@ async function watchSharedRoomSession(roomCode){
       if(signedAccount.username&&!signedAccount.rights?.includes("generate")){
         location.replace("display.html?room="+encodeURIComponent(room));return;
       }
-      const changed=!verifiedConnection.unlocked;
+      let type;
+      try {
+        const status = await fnMod.httpsCallable(functions, "checkRoomStatus")({roomCode: room});
+        if (!current() || version !== snapshotVersion || !navigator.onLine) return;
+        if (!status.data.unlocked) return failed();
+        type = status.data.roomType === "general" ? "general" : "opd";
+      } catch {
+        if (version === snapshotVersion) failed();
+        return;
+      }
+      const changed = !verifiedConnection.unlocked || studioRoomType !== type;
+      if (studioRoom !== room) {
+        $("announcementTitle").value = "";
+        $("announcementMessage").value = "";
+        studioRoom = room;
+      }
+      studioRoomType = type;
       $("slideshowRemember").checked=rememberedLogin();
       connectionState("ready",room,expiresAt);
       if(changed){
@@ -1703,7 +1786,7 @@ function loadLastPushMap(room = getActiveRoomCode()) {
   return {};
 }
 
-function renderLastPushInfo(view = currentView()) {
+function renderLastPushInfo(view = studioSlideType()) {
   const el = $("slideshowLastPush");
   if (!el) return;
   const room = getActiveRoomCode();
@@ -1720,7 +1803,7 @@ function saveLastPushInfo(view, timestamp, label = "", room = getActiveRoomCode(
   try {
     localStorage.setItem(`${SLIDESHOW_STORAGE_KEYS.lastPush}_${room}`, JSON.stringify(map));
   } catch {}
-  renderLastPushInfo(currentView());
+  renderLastPushInfo();
 }
 
 async function syncLastPushFromFirestore() {
@@ -1729,7 +1812,8 @@ async function syncLastPushFromFirestore() {
     const { db, fsMod } = await getFirebaseClients();
     const map = loadLastPushMap(room);
     const initial = {...map};
-    const entries = Object.entries(SLIDE_EXPORT_MAP);
+    const entries = Object.entries(SLIDE_EXPORT_MAP).filter(([view]) =>
+      (view === "announcement") === (studioRoomType === "general"));
 
     await Promise.all(entries.map(async ([view, cfg]) => {
       try {
@@ -1759,13 +1843,14 @@ async function syncLastPushFromFirestore() {
     try {
       localStorage.setItem(`${SLIDESHOW_STORAGE_KEYS.lastPush}_${room}`, JSON.stringify(map));
     } catch {}
-    if (room === getActiveRoomCode()) renderLastPushInfo(currentView());
+    if (room === getActiveRoomCode()) renderLastPushInfo();
   } catch {
     // Keep cached localStorage map if offline
   }
 }
 
 function buildSlideCaption(view) {
+  if (view === "announcement") return $("announcementTitle").value.trim();
   const labelMap = {
     fulfillment: "Fulfillment Metrics",
     department: "Department Metrics",
@@ -1823,10 +1908,10 @@ function warnBeforeLeavingDuringSend(event) {
 async function sendToSlideshow() {
   const btn = $("sendSlideBtn");
   if (btn.disabled) return;
-  const scheduling=SCHEDULED_REPLACEMENTS_ENABLED&&$("replaceMode").checked;
+  const scheduling=studioRoomType === "opd" && SCHEDULED_REPLACEMENTS_ENABLED&&$("replaceMode").checked;
   const replaceAt=scheduling?Date.parse($("replaceTime").value):0;
   if(scheduling&&!(replaceAt>Date.now()))return showToast("Choose a future replacement time.");
-  const view = currentView();
+  const view = studioSlideType();
   const validationErr = validateExport(view);
   if (validationErr) return showToast(validationErr);
 
@@ -1840,7 +1925,8 @@ async function sendToSlideshow() {
   }
 
   const exportBtn = $("exportBtn");
-  const completionWeek = selectedStudioWeek();
+  const completionWeek = view === "announcement" ? "" : selectedStudioWeek();
+  const caption = buildSlideCaption(view);
   toggleCalendar(false);
   $("weekInput").disabled=$("fyDateInput").disabled=$("calBtn").disabled=true;
   $("replaceMode").disabled=$("replaceTime").disabled=$("viewSelect").disabled=true;
@@ -1850,7 +1936,7 @@ async function sendToSlideshow() {
   btn.textContent = "Rendering Slide...";
   window.addEventListener("beforeunload", warnBeforeLeavingDuringSend);
   setSendProgress(0, "Preparing slide");
-  setSlideshowStatus(`Rendering ${buildSlideCaption(view)}...`);
+  setSlideshowStatus(`Rendering ${caption}...`);
 
   try {
     const canvas = await renderSlideCanvas(view);
@@ -1867,6 +1953,10 @@ async function sendToSlideshow() {
       throw new Error("Session expired.");
     }
 
+    if ((st.data.roomType === "general") !== (view === "announcement")) {
+      watchSharedRoomSession(room);
+      throw Object.assign(Error("The room type changed. Review the new Studio before sending."), {schedule:true});
+    }
     const exportMeta = SLIDE_EXPORT_MAP[view] || { docId: `slide_${view}`, fileName: `${VIEWS[view].file}.jpg` };
     const photoDocRef = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "rooms", room, "photos", exportMeta.docId);
     const checked=(await fsMod.getDocFromServer(photoDocRef)).data();
@@ -1877,7 +1967,7 @@ async function sendToSlideshow() {
       if(problem)throw Object.assign(new Error(problem),{schedule:true});
     }
     validateSlot(checked);
-    const caption=buildSlideCaption(view);
+
     const fileId = `${crypto.randomUUID()}_${exportMeta.fileName}`;
     const storagePath = `artifacts/${SLIDESHOW_APP_ID}/public/rooms/${room}/${fileId}`;
     const publicationRef = fsMod.doc(db, "artifacts", SLIDESHOW_APP_ID, "public", "data", "rooms", room, "studioUploads", fileId);

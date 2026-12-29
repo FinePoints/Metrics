@@ -544,3 +544,20 @@ test("master recovery rotates the password and revokes only master sessions whil
   await assert.rejects(call("unlockMasterAdmin","owner",{password:"original-password",code}),denied);
   await call("unlockMasterAdmin","owner",{password:"replacement-password",code});
 });
+
+test("Master Admin can select a room generator and Studio defaults legacy rooms to OPD",async()=>{
+  const {call,legacy,seed,now}=fixture();
+  legacy(master,"master");
+  legacy("roomMeta/AA","roompass");
+  seed("rooms/AA/adminSessions/editor",{expiresAt:now()+60000});
+  const status = () => call("checkRoomStatus","editor",{roomCode:"AA"});
+  assert.equal((await status()).roomType,"opd");
+  await assert.rejects(call("setRoomType","editor",{roomCode:"AA",roomType:"general"}),denied);
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  await assert.rejects(call("setRoomType","owner",{roomCode:"AA",roomType:"unknown"}),invalid);
+  await call("setRoomType","owner",{roomCode:"AA",roomType:"general"});
+  assert.equal((await status()).roomType,"general");
+  await call("createRoom","owner",{roomCode:"BB",password:"roompass",roomType:"general"});
+  const {rooms}=await call("listRooms","owner");
+  assert.equal(rooms.find(room=>room.id==="BB").roomType,"general");
+});

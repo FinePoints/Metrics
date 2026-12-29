@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.3.14";
+    const APP_VERSION = "1.3.16";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -481,6 +481,7 @@
       if($("desk").open)desk();
       $("selectedRoomHeading").textContent = `Room: ${roomCode}`;
       if ($("renameRoomInput")) $("renameRoomInput").value = roomCode;
+      $("roomType").value = state.rooms.find(room => room.id === roomCode)?.roomType || "opd";
       const dispHref = `display.html?room=${encodeURIComponent(roomCode)}`;
       const kioskHref = `display.html?room=${encodeURIComponent(roomCode)}&kiosk=1`;
       $("roomDisplayLink").href = dispHref;
@@ -494,7 +495,7 @@
       if (roomCode) { monitor(roomCode); subscribeToRoomSlides(roomCode); }
     }
 
-    async function createRoom(roomCode, password) {
+    async function createRoom(roomCode, password, roomType) {
       const code = normalizeRoomCode(roomCode);
       if (!code || code.length < 2) {
         return showToast("Room code must be at least 2 letters/numbers.", "err");
@@ -504,7 +505,7 @@
       }
 
       try {
-        await httpsCallable(functions, "createRoom")({ roomCode: code, password });
+        await httpsCallable(functions, "createRoom")({ roomCode: code, password, roomType });
         $("newRoomCodeInput").value = "";
         $("newRoomPassInput").value = $("confirmRoom").value = "";
         await refreshRoomListFromServer(code, true);
@@ -1948,7 +1949,23 @@
         e.preventDefault();
         if ($("newRoomPassInput").value.trim() !== $("confirmRoom").value.trim())
           return showToast("Room passwords do not match.", "err");
-        await createRoom($("newRoomCodeInput").value, $("newRoomPassInput").value.trim());
+        await createRoom($("newRoomCodeInput").value, $("newRoomPassInput").value.trim(), $("newRoomType").value);
+      });
+      $("saveRoomType").addEventListener("click", async () => {
+        const roomCode = state.selectedRoom;
+        if (!roomCode || !isMasterUnlocked()) return;
+        const roomType = $("roomType").value;
+        const button = $("saveRoomType");
+        button.disabled = true;
+        try {
+          await httpsCallable(functions, "setRoomType")({roomCode, roomType});
+          await refreshRoomListFromServer();
+          showToast(`Room type saved for ${roomCode}.`, "ok");
+        } catch (err) {
+          showToast(err.message || "Could not save room type.", "err");
+        } finally {
+          button.disabled = false;
+        }
       });
       $("renameRoomBtn").addEventListener("click", renameSelectedRoom);
       $("resetRoomPassBtn").addEventListener("click", resetSelectedRoomPassword);

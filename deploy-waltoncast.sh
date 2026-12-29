@@ -12,7 +12,7 @@ targets=(
   firestore:rules storage
   functions:getMasterStatus functions:unlockMasterAdmin functions:changeMasterPassword
   functions:lockMasterAdmin functions:configureSecurity functions:emailAccess functions:accessDesk
-  functions:manageAccounts functions:accountLogin functions:roomAccounts functions:listRooms functions:createRoom functions:resetRoomPassword
+  functions:manageAccounts functions:accountLogin functions:roomAccounts functions:listRooms functions:createRoom functions:setRoomType functions:resetRoomPassword
   functions:renameRoom functions:deleteRoom functions:unlockRoom functions:checkRoomStatus
   functions:changeRoomPassword functions:lockRoom functions:manageTrustedKiosk
 )
