@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.3.19";
+    const APP_VERSION = "1.3.20";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -288,6 +288,7 @@ async function signIntoRoom(room,password,remember){
       $("raForm").reset();
       $("raForm").hidden=true;
       $("raDirectory").hidden=false;
+      $("leadRooms").hidden=!storeRooms.length;
       editingUser=null;
       assigning=false;
       $("raRooms").replaceChildren();
@@ -296,6 +297,9 @@ async function signIntoRoom(room,password,remember){
       accountRequest++;
       accountPanel.open=false;
       storeRooms=[];
+      $("leadRooms").hidden=true;
+      $("leadRooms").open=false;
+      $("leadRoomForm").reset();
       roomUsers=[];
       $("raSearch").value=$("raStatus").textContent="";
       $("raList").replaceChildren();
@@ -356,6 +360,7 @@ async function signIntoRoom(room,password,remember){
       }
       $("raDisable").parentElement.hidden=!!pickRooms;
       $("raDirectory").hidden=true;
+      $("leadRooms").hidden=true;
       $("raStatus").textContent="";
       $("raForm").hidden=false;
       $("raName").value=user?.username||"";
@@ -394,7 +399,13 @@ async function signIntoRoom(room,password,remember){
       let saved=false;
       try{
         if(changed){
-          await api({...fields,action});
+          const result=await api({...fields,action});
+          if(action==="createRoom" && signedAccount?.username && isAdminUnlocked()){
+            refreshRoomSelector();
+            $("leadRoomForm").reset();
+            $("leadRooms").open=false;
+            showToast("Created "+result.data.roomCode+". Choose it in the room selector.","ok");
+          }
           if(ticket!==accountRequest)return;
           saved=true;
           closeEditor();
@@ -405,6 +416,7 @@ async function signIntoRoom(room,password,remember){
         const {data}=await api({action:signedAccount.username?"listStore":"list"});
         if(ticket!==accountRequest)return;
         storeRooms=data.rooms||[];
+        $("leadRooms").hidden=!data.storeNumber;
         if(data.storeNumber)$("raScope").textContent="Store "+data.storeNumber+" · Choose Assign rooms to change room access. Choose Manage to edit permissions in "+ROOM_CODE+".";
         roomCutoff=data.adminUntil;
         roomUsers=data.accounts.sort((a,b)=>a.username.localeCompare(b.username));
@@ -418,6 +430,10 @@ async function signIntoRoom(room,password,remember){
       if(!accountPanel.open||accountPanel.hidden)return clearRoomUsers();
       $("raScope").textContent="Manage individual access for "+ROOM_CODE+" only.";
       roomRequest("list");
+    };
+    $("leadRoomForm").onsubmit=e=>{
+      e.preventDefault();
+      roomRequest("createRoom",{newRoomCode:$("leadRoomCode").value.trim().toUpperCase(),roomType:$("leadRoomType").value});
     };
     $("raAdd").onclick=()=>editRoomUser(null);
     $("raCancel").onclick=()=>{closeEditor();$("raStatus").textContent=""};
@@ -2023,6 +2039,21 @@ async function signIntoRoom(room,password,remember){
       if(left<=0){lockDisplay();return;}
       expiryTimer=setTimeout(checkExpiry,Math.min(left,86400000));
     }
+    function refreshRoomSelector(){
+        WaltonCast.roomSelector({
+          room:ROOM_CODE,username:signedAccount.username,call:httpsCallable(functions,"accountRooms"),
+          commit:code=>commitLogin(code,rememberedLogin()),notify:msg=>showToast(msg,"err"),
+          busy:()=>{
+            if(uploadBusy)showToast("Wait for the upload to finish.","err");
+            return uploadBusy;
+          },
+          switching:value=>{
+            switchingRoom=value;
+            $("lockAdminBtn").disabled=value;
+            if(!value)attachRoomListeners();
+          }
+        });
+    }
     function attachRoomListeners(){
       if(closing || !ROOM_CODE || !state.uid || !db)return;
       if(displayAuthorized && Date.now()>=validUntil){lockDisplay();return;}
@@ -2047,19 +2078,7 @@ async function signIntoRoom(room,password,remember){
         state.roomExists=true;state.adminUnlocked=!trusted;
         const first=!displayAuthorized;
         displayAuthorized=true;
-        if(first && !trusted)WaltonCast.roomSelector({
-          room:ROOM_CODE,username:signedAccount.username,call:httpsCallable(functions,"accountRooms"),
-          commit:code=>commitLogin(code,rememberedLogin()),notify:msg=>showToast(msg,"err"),
-          busy:()=>{
-            if(uploadBusy)showToast("Wait for the upload to finish.","err");
-            return uploadBusy;
-          },
-          switching:value=>{
-            switchingRoom=value;
-            $("lockAdminBtn").disabled=value;
-            if(!value)attachRoomListeners();
-          }
-        });
+        if(first && !trusted)refreshRoomSelector();
         closeModal("adminGateModal");
         $("gatePassInput").value="";
         updateAdminUI();

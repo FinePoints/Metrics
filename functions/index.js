@@ -291,6 +291,21 @@ async function storeDirectory(tx, rooms, store, adminUntil, activeRoom) {
   return {storeNumber:store,rooms:[...rooms.keys()].sort(),adminUntil,accounts};
 }
 
+async function createLeadRoom(tx, username, account, store, code, type, passwordUpdate={}) {
+  if (account.keys.length >= 100)
+    throw new HttpsError("resource-exhausted","Contact Master Admin about the 100-room account limit.");
+  const ref = roomMeta(code);
+  if ((await tx.get(ref)).exists)
+    throw new HttpsError("already-exists","Room code already in use. Choose another code.");
+  await revoke(tx,roomPath(code)+"/adminSessions",roomPath(code)+"/trustedKiosks");
+  const key = randomHex();
+  tx.create(ref,{storeNumber:store,roomType:validateRoomType(type),accountKey:key,
+    sharedDisabled:true,createdAt:timestamp(),kioskEpoch:randomHex()});
+  tx.update(db.doc(accountCollection+"/"+username),{
+    ...passwordUpdate,keys:[...account.keys,key],setupStore:null,revision:randomHex(),updatedAt:timestamp()
+  });
+}
+
 exports.roomAccounts=onCall(async request=>{
   const uid=identity(request);
   const input=request.data||{};
@@ -309,6 +324,14 @@ exports.roomAccounts=onCall(async request=>{
       const current=roomAccess(owner,key);
       if(current.role!=="admin"||current.disabled||(current.until&&current.until<=Date.now()))throw deny();
       adminUntil=current.until;
+      if(action==="createRoom"){
+        if(owner.role!=="admin" || owner.force || owner.overrides?.[key] || input.storeNumber!==undefined || input.password!==undefined)throw deny();
+        const code=roomName(input.newRoomCode);
+        const store=storeOf(meta.data());
+        await createLeadRoom(tx,actor.username,owner,store,code,input.roomType);
+        audit(tx,"Room created",uid,code,actor.username+" · Store "+store);
+        return {ok:true,roomCode:code};
+      }
     }else if(meta.data().sharedDisabled)throw deny();
     let storeRooms, selected;
     if(action==="listStore" || action==="assign" || input.rooms!==undefined){
@@ -440,7 +463,7 @@ exports.manageAccounts = onCall(async request=>{
             const local=d.data().overrides?.[rooms.get(code).accountKey];
             return local?[{code,...local}]:[];
           });
-          return {username:d.id,role,rights,until,disabled,force,revision,rooms:codes,overrides};
+          return {username:d.id,role,rights,until,disabled,force,revision,rooms:codes,overrides,setupStore:d.data().setupStore||null};
         })
       };
     }
@@ -456,7 +479,17 @@ exports.manageAccounts = onCall(async request=>{
       const until=input.until??0;
       if(until!==0 && (!Number.isSafeInteger(until)||until<=Date.now()||until>253402300799000))
         throw new HttpsError("invalid-argument","Choose a future expiration or leave it blank.");
-      if(!Array.isArray(input.rooms)||!input.rooms.length||input.rooms.length>100)
+      const setupStore=input.setupStore ? storeNumber(input.setupStore) : null;
+      if(setupStore){
+        if(input.role!=="admin" || input.rooms?.length || existing?.keys.length)
+          throw new HttpsError("invalid-argument","Store setup requires a Store Lead without room assignments.");
+        if([...rooms.values()].some(meta=>storeOf(meta)===setupStore))
+          throw new HttpsError("failed-precondition","This store already has rooms. Assign an existing room instead.");
+        const pending=await tx.get(db.collection(accountCollection).where("setupStore","==",setupStore));
+        if(pending.docs.some(row=>row.id!==username))
+          throw new HttpsError("already-exists","This store already has a setup account. Check Accounts.");
+      }
+      if(!Array.isArray(input.rooms)||(!setupStore&&!input.rooms.length)||input.rooms.length>100)
         throw new HttpsError("invalid-argument","Select 1–100 rooms.");
       const selected=[...new Set(input.rooms.map(roomName))];
       if(selected.some(code=>!rooms.has(code)))throw new HttpsError("invalid-argument","Refresh the room list.");
@@ -466,7 +499,7 @@ exports.manageAccounts = onCall(async request=>{
       const keys=selected.map(code=>assignmentKey(tx,code,rooms.get(code)));
       const overrides=input.clearOverrides||input.role==="admin"?{}:
         Object.fromEntries(Object.entries(existing?.overrides||{}).filter(([key])=>keys.includes(key)));
-      tx.set(ref,{...existing,...passwordUpdate,keys,overrides,role:input.role,rights,until,disabled:input.disabled===true,
+      tx.set(ref,{...existing,...passwordUpdate,keys,overrides,setupStore,role:input.role,rights,until,disabled:input.disabled===true,
         force:input.force===true,revision:randomHex(),updatedAt:timestamp()});
       if(passwordUpdate.passwordHash)tx.delete(limitRef("account",username));
     }else if(action==="delete")tx.delete(ref);
@@ -522,25 +555,49 @@ exports.accountRooms = onCall(async request => {
 exports.accountLogin = onCall(async request=>{
   const uid=identity(request);
   const input=request.data||{};
-  const username=accountName(input.username),room=roomName(input.roomCode);
+  const username=accountName(input.username);
+  const setup=input.roomCode==="";
+  const room=setup ? "" : roomName(input.roomCode);
   const secret=password(input.password);
   const ref=db.doc(accountCollection+"/"+username);
   const result=await db.runTransaction(async tx=>{
     const [user,meta,personal,shared]=await Promise.all([
-      tx.get(ref),tx.get(roomMeta(room)),tx.get(limitRef("user","accounts",uid)),tx.get(limitRef("account",username))
+      tx.get(ref),setup ? null : tx.get(roomMeta(room)),tx.get(limitRef("user","accounts",uid)),tx.get(limitRef("account",username))
     ]);
-    const now=Date.now(), account=user.data(), key=meta.data()?.accountKey;
+    const now=Date.now(), account=user.data(), key=meta?.data()?.accountKey;
     if(personal.data()?.lockedUntil>now||shared.data()?.lockedUntil>now)
       throw new HttpsError("resource-exhausted","Too many attempts. Try again in ten minutes.");
     const access=account&&roomAccess(account,key);
-    if(!account || access.disabled || (access.until && access.until<=now) ||
-        !key || !account.keys.includes(key) || !await matches(secret,account)){
+    const eligible=setup ? account?.role==="admin" && account.setupStore && !account.keys.length
+      : key && account?.keys.includes(key);
+    if(!eligible || access.disabled || (access.until && access.until<=now) || !await matches(secret,account)){
       noteFailure(tx,personal,now,MAX_ATTEMPTS);
       if(account)noteFailure(tx,shared,now,32);
       audit(tx,"Account login failed",uid,room,username);
       return null;
     }
+    if(setup && !input.firstRoom){
+      return {setupStore:account.setupStore,changeRequired:!!account.force};
+    }
     if(account.force&&!input.newPassword)return {changeRequired:true};
+    if(setup){
+      const code=roomName(input.firstRoom);
+      const all=await tx.get(db.collection(ROOT+"/roomMeta"));
+      if(all.docs.some(row=>storeOf(row.data())===account.setupStore))
+        throw new HttpsError("failed-precondition","This store already has rooms. Ask Master Admin for a room assignment.");
+      let update={};
+      if(input.newPassword){
+        const next=password(input.newPassword,true);
+        if(next===secret)throw new HttpsError("invalid-argument","Choose a different password.");
+        update={...await credentials(next),force:false};
+      }
+      await createLeadRoom(tx,username,account,account.setupStore,code,input.roomType,update);
+      const expiresAt=Math.min(Date.now()+ROOM_SESSION_MS,access.until||Infinity);
+      tx.set(sessionsFor(code).doc(uid),{uid,username,role:access.role,rights:access.rights,expiresAt,unlockedAt:timestamp()});
+      if(personal.exists)tx.delete(personal.ref);
+      audit(tx,"Store setup",uid,code,username+" · Store "+account.setupStore);
+      return {ok:true,username,rights:access.rights,roomCode:code,expiresAt};
+    }
     const changing=!!input.newPassword;
     let prior=[];
     if(changing){

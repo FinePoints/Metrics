@@ -154,13 +154,11 @@
       margin: 20px auto;
       padding: 0 16px 40px;
       display: grid;
-      grid-template-columns: 330px 1fr;
+      grid-template-columns: minmax(0,1fr);
       gap: 18px;
       align-items: start;
     }
-    @media (max-width: 900px) {
-      .workspace { grid-template-columns: 1fr; }
-    }
+
 
     .card {
       background: var(--surface);
@@ -222,42 +220,6 @@
       height: 1px;
       background: var(--border);
       margin: 2px 0;
-    }
-
-    /* Room List */
-    .room-list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .room-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 11px 12px;
-      border-radius: 10px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      cursor: pointer;
-      transition: border-color 0.15s, background 0.15s;
-    }
-    .room-item:hover { background: var(--surface-3); }
-    .room-item.selected {
-      border-color: var(--wm-yellow);
-      box-shadow: inset 0 0 0 1px var(--wm-yellow);
-    }
-    .room-item-title {
-      font-weight: 800;
-      font-size: 14px;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .room-item-sub {
-      font-size: 11.5px;
-      color: var(--muted);
-      margin-top: 2px;
     }
 
     /* Room Detail Sections */
@@ -519,10 +481,7 @@
       background:var(--wm-navy);color:white;border-radius:10px 10px 0 0;font-size:17px}
     .field label{text-transform:none;letter-spacing:0;color:var(--text);font-size:14px}
     input,select,textarea{min-width:0;max-width:100%;font:inherit}
-    .room-list{max-height:260px;overflow:auto}
-    .room-item.selected{background:#eaf5ff;border-color:#0071ce;box-shadow:inset 4px 0 #0071ce}
-    .room-item-title,.card-head,.tools>*{overflow-wrap:anywhere;min-width:0}
-    #selectedRoomHeading{font-size:20px}
+    .card-head,.tools>*{overflow-wrap:anywhere;min-width:0}
     #controlDeck{margin:0;padding:12px;background:white;border-radius:10px}
     #controlDeck>.tools:first-child{margin:-12px -12px 12px;padding:14px;background:var(--wm-navy);border-radius:9px 9px 0 0}
     #controlDeck h3,#controlDeck>.tools:first-child small{color:white}
@@ -545,7 +504,6 @@
       #remote>*{grid-column:span 3}
       #remote select{grid-column:span 4}
       #remote [data-action=reload]{grid-area:1/5/2/7}
-      .room-list{max-height:166px}
       .grid-2{grid-template-columns:minmax(0,1fr)}
     }
     .card-head .pill{background:white;color:var(--wm-navy)}
@@ -567,12 +525,12 @@
     @media(min-width:760px){.recover-row{grid-template-columns:84px minmax(0,1fr) auto}.recover-actions{grid-column:3}}
   
 </style>
-  <!-- const APP_VERSION = "1.3.19"; -->
-  <script defer src="updates.js?v=1.3.19" data-version="1.3.19"></script>
-  <link rel="stylesheet" href="shared.css?v=1.3.19">
-  <link rel="stylesheet" href="operations.css?v=1.3.19">
-  <script defer src="shared.js?v=1.3.19"></script>
-  <script defer src="operations.js?v=1.3.19"></script>
+  <!-- const APP_VERSION = "1.3.20"; -->
+  <script defer src="updates.js?v=1.3.20" data-version="1.3.20"></script>
+  <link rel="stylesheet" href="shared.css?v=1.3.20">
+  <link rel="stylesheet" href="operations.css?v=1.3.20">
+  <script defer src="shared.js?v=1.3.20"></script>
+  <script defer src="operations.js?v=1.3.20"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -625,23 +583,29 @@
     </div>
 
     <div class="nav-links">
-      <a href="index.html" class="btn-link">Studio</a>
-      <a id="topDisplayLink" href="display.html?room=OPD1241" target="_blank" rel="noopener" class="btn-link">Open Display</a>
-      <a id="topKioskLink" href="display.html?room=OPD1241&kiosk=1" target="_blank" rel="noopener" class="btn-yellow">Open Kiosk</a>
       <button id="lockMasterBtn" type="button" class="btn-danger">Lock Admin</button>
     </div>
   </header>
 
   <!-- Main Workspace -->
   <main class="workspace" id="workspace" hidden>
-    <!-- Left Column: Sticky Rooms Sidebar -->
-    <aside class="card cc-sidebar">
-      <div class="card-head">
-        <h2>Slideshow Rooms (<span id="roomCount">0</span>)</h2>
+    <section class="card room-switcher" aria-label="Store and room selection">
+      <div class="room-selection">
+        <div class="field">
+          <label for="storePicker">Store <span id="storeCount"></span></label>
+          <select id="storePicker" disabled><option>Loading…</option></select>
+        </div>
+        <div class="field">
+          <label for="roomPicker">Room <span id="roomCount"></span></label>
+          <select id="roomPicker" disabled><option>Loading…</option></select>
+        </div>
+        <div class="room-actions">
+          <button type="button" id="addRoom" aria-expanded="false" aria-controls="createRoomForm">+ Add room</button>
+          <a id="roomDisplayLink" target="_blank" rel="noopener" class="btn-link" hidden>Display</a>
+          <a id="roomKioskLink" target="_blank" rel="noopener" class="btn-yellow" hidden>Open Kiosk</a>
+        </div>
       </div>
-
-      <details><summary>+ Create a room</summary>
-      <form id="createRoomForm" style="display:flex; flex-direction:column; gap:10px; margin-top:8px;">
+      <form id="createRoomForm" hidden>
         <div class="field">
           <label for="newRoomCodeInput">New Room Code</label>
           <input type="text" id="newRoomCodeInput" placeholder="e.g. OPD1241 or BREAKROOM" maxlength="24" style="text-transform:uppercase;" required>
@@ -656,27 +620,10 @@
         </div>
         <small>Assign individual logins in Accounts after creating the room.</small>
         <button type="submit" class="btn-primary">+ Create Room</button>
-      </form></details>
+      </form>
+    </section>
 
-      <div id="roomList" class="room-list">
-        <div class="helper-text">Loading rooms…</div>
-      </div>
-    </aside>
-
-    <!-- Right Column: Tabbed Control Center Workspace -->
     <section class="main-stack" id="roomDetailPanel">
-      <!-- Active Room Banner -->
-      <div class="cc-room-bar" id="roomHeaderBanner">
-        <div>
-          <h2 id="selectedRoomHeading">Room: OPD1241</h2>
-          <div id="selectedRoomSub" class="helper-text">Manage live TVs, alerts, slides, and room settings.</div>
-        </div>
-        <div class="row-actions">
-          <a id="roomDisplayLink" href="display.html?room=OPD1241" target="_blank" rel="noopener" class="btn-link">Display</a>
-          <a id="roomKioskLink" href="display.html?room=OPD1241&kiosk=1" target="_blank" rel="noopener" class="btn-yellow">Open Kiosk</a>
-        </div>
-      </div>
-
       <!-- Segmented Navigation Tabs -->
       <div class="cc-tabs" role="tablist" aria-label="Control Center sections">
         <div class="cc-tab-group">
@@ -833,6 +780,7 @@
           <p id="unusedImageStatus" role="status"></p>
         </div>
         <div class="card">
+          <div class="card-head cc-card-head"><h2>Room access</h2><span class="helper-text" id="roomAccessStatus"></span></div>
           <div class="grid-2" style="align-items:end;">
             <div class="field">
               <label for="roomStore">Store number</label>
@@ -905,7 +853,7 @@
           </div>
           <p id="userMessage" role="status"></p>
           <div id="accountDirectory">
-            <div class="cast-row"><button id="addUser" class="btn-primary" disabled>Create account</button><button id="refreshUsers">Refresh</button></div>
+            <div class="cast-row"><button id="addUser" class="btn-primary" disabled>Create account</button><button type="button" id="newStoreLead">Add store</button><button id="refreshUsers">Refresh</button></div>
             <div class="cast-grid">
               <label>Search accounts<input id="findUser" type="search" placeholder="Username or room" autocomplete="off"></label>
               <label>Role<select id="filterRole"><option value="">All roles</option><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Store Lead</option><option value="custom">Custom</option></select></label>
@@ -930,7 +878,11 @@
                 <label><input type="checkbox" value="approve"> Approve or hold slides</label>
                 <label><input type="checkbox" value="displays"> Manage displays and announcements</label>
               </div>
-              <h3>Assigned rooms</h3>
+              <div id="setupStoreFields" hidden>
+                <label>New store number<input id="setupStore" inputmode="numeric" pattern="[0-9]{1,6}" maxlength="6"></label>
+                <small>Give the Store Lead their username and password. They can leave the room code blank at sign-in to create the first room.</small>
+              </div>
+              <h3 id="assignmentTitle">Assigned rooms</h3>
               <div id="userRooms" class="cast-checks"></div>
               <div id="localAccess" hidden>
                 <h3>Room permissions</h3>
@@ -1056,6 +1008,6 @@
     </section>
   </main>
 
-  <script type="module" src="admin.js?v=1.3.19"></script>
+  <script type="module" src="admin.js?v=1.3.20"></script>
 </body>
 </html>
