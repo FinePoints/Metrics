@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.3.16";
+    const APP_VERSION = "1.3.17";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -448,7 +448,7 @@
 
         const sub = document.createElement("div");
         sub.className = "room-item-sub";
-        sub.textContent = room.hasPassword ? "Password Active" : "No Password Set";
+        sub.textContent = "Store " + room.storeNumber + " · " + (room.hasPassword ? "Password Active" : "No Password Set");
 
         left.append(title, sub);
 
@@ -481,7 +481,9 @@
       if($("desk").open)desk();
       $("selectedRoomHeading").textContent = `Room: ${roomCode}`;
       if ($("renameRoomInput")) $("renameRoomInput").value = roomCode;
-      $("roomType").value = state.rooms.find(room => room.id === roomCode)?.roomType || "opd";
+      const selected = state.rooms.find(room => room.id === roomCode);
+      $("roomType").value = selected?.roomType || "opd";
+      $("roomStore").value = selected?.storeNumber || "";
       const dispHref = `display.html?room=${encodeURIComponent(roomCode)}`;
       const kioskHref = `display.html?room=${encodeURIComponent(roomCode)}&kiosk=1`;
       $("roomDisplayLink").href = dispHref;
@@ -505,7 +507,7 @@
       }
 
       try {
-        await httpsCallable(functions, "createRoom")({ roomCode: code, password, roomType });
+        await httpsCallable(functions, "createRoom")({ roomCode: code, password, roomType, storeNumber:$("newStore").value });
         $("newRoomCodeInput").value = "";
         $("newRoomPassInput").value = $("confirmRoom").value = "";
         await refreshRoomListFromServer(code, true);
@@ -843,11 +845,11 @@
         $("localGrants").append(li);
       }
       $("userRooms").replaceChildren();
-      for(const {code} of directory.rooms){
+      for(const {code,storeNumber} of directory.rooms){
         const label=document.createElement("label"),check=document.createElement("input");
         check.type="checkbox";check.value=code;
         check.checked=user?user.rooms.includes(code):code===state.selectedRoom;
-        label.append(check,code);
+        label.append(check,code+" · Store "+storeNumber);
         $("userRooms").append(label);
       }
       $("userPass").value=$("userRepeat").value="";
@@ -865,7 +867,7 @@
       $("toggleShared").disabled=!room;
       $("toggleShared").textContent=room?(room.shared?"Disable":"Enable")+" shared login for "+room.code:"Create a room first";
     }
-    const roleNames={viewer:"Viewer",editor:"Editor",admin:"Room Admin",custom:"Custom"};
+    const roleNames={viewer:"Viewer",editor:"Editor",admin:"Store Lead",custom:"Custom"};
     const rightNames={generate:"Studio",edit:"Upload & edit",delete:"Delete",approve:"Approve",displays:"Displays"};
     let accountDirty=false,accountBusy=false,statusTimer;
     function accountStatus(user){
@@ -1955,14 +1957,20 @@
         const roomCode = state.selectedRoom;
         if (!roomCode || !isMasterUnlocked()) return;
         const roomType = $("roomType").value;
+        const storeNumber = $("roomStore").value.trim();
+        if (!/^[0-9]{1,6}$/.test(storeNumber) || Number(storeNumber)===0)
+          return showToast("Enter a store number with 1–6 digits.", "err");
+        const previous = state.rooms.find(r=>r.id===roomCode)?.storeNumber;
+        if (previous !== String(Number(storeNumber)) &&
+            !confirm(`Move ${roomCode} to store ${storeNumber}? Existing room logins will retain access. The new store’s leads will manage assignments.`)) return;
         const button = $("saveRoomType");
         button.disabled = true;
         try {
-          await httpsCallable(functions, "setRoomType")({roomCode, roomType});
+          await httpsCallable(functions, "setRoomType")({roomCode, roomType, storeNumber});
           await refreshRoomListFromServer();
-          showToast(`Room type saved for ${roomCode}.`, "ok");
+          showToast(`Room settings saved for ${roomCode}.`, "ok");
         } catch (err) {
-          showToast(err.message || "Could not save room type.", "err");
+          showToast(err.message || "Could not save room settings.", "err");
         } finally {
           button.disabled = false;
         }

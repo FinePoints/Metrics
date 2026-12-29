@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "1.3.16";
+const APP_VERSION = "1.3.17";
 const SCHEDULED_REPLACEMENTS_ENABLED = false;
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
@@ -1462,7 +1462,8 @@ function updateSlideshowUI() {
   $("studioLogin").hidden=valid;
   $("studioEditor").hidden=!valid;
   $("studioUsername").textContent=valid?(signedAccount?.username||room):"";
-  $("studioUsername").nextElementSibling.textContent=signedAccount?.username?room+" · "+signedAccount.role:"Room Admin";
+  $("studioRole").textContent = signedAccount?.username ? WaltonCast.roleLabel(signedAccount.role) : "Room Admin";
+  $("studioRoomName").textContent = signedAccount?.username ? " · "+room : "";
   if(valid){
     sessionStart.finish();
     $("slideshowPassInput").value="";
@@ -1565,6 +1566,20 @@ async function watchSharedRoomSession(roomCode){
       $("slideshowRemember").checked=rememberedLogin();
       connectionState("ready",room,expiresAt);
       if(changed){
+        WaltonCast.roomSelector({
+          room,username:signedAccount.username,studio:true,call:fnMod.httpsCallable(functions,"accountRooms"),
+          commit:code=>commitLogin(code,rememberedLogin()),notify:msg=>showToast(msg),
+          busy:()=>{
+            if ($("disconnectSlideshowBtn").disabled) return true;
+            const edited = studioRoomType==="general"
+              ? $("announcementTitle").value || $("announcementMessage").value : state.dirty;
+            return edited && !confirm("Switch rooms and discard the current slide draft?");
+          },
+          switching:value=>{
+            $("disconnectSlideshowBtn").disabled=value;
+            $("sendSlideBtn").disabled=value;
+          }
+        });
         setSlideshowStatus("Connected to Room "+room+".","ok");
         syncLastPushFromFirestore();
       }

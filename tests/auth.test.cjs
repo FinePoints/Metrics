@@ -580,3 +580,47 @@ test("midnight cleanup deletes only old unreferenced Studio images",async()=>{
   assert.deepEqual(deletedFiles,[path("Old")]);
   assert.equal(get("system/imageCleanup"),undefined);
 });
+
+test("Master Admin assigns legacy rooms to 1241 and shared sessions stay local",async()=>{
+  const {call,legacy,get}=fixture();
+  legacy(master,"master");
+  legacy("roomMeta/AA","roompass");
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  await call("createRoom","owner",{roomCode:"BB",storeNumber:"5678",password:"roompass"});
+  const {rooms}=await call("listRooms","owner");
+  assert.equal(rooms.find(room=>room.id==="AA").storeNumber,"1241");
+  assert.equal(get("roomMeta/AA").storeNumber,"1241");
+  assert.equal(get("roomMeta/BB").storeNumber,"5678");
+  await call("unlockRoom","desk",{roomCode:"AA",password:"roompass"});
+  await assert.rejects(call("roomAccounts","desk",{action:"listStore",roomCode:"AA"}),denied);
+  const settings={roomCode:"BB",roomType:"general",storeNumber:"1241"};
+  await assert.rejects(call("setRoomType","desk",settings),denied);
+  await assert.rejects(call("setRoomType","owner",{...settings,storeNumber:""}),invalid);
+  await call("setRoomType","owner",settings);
+  assert.equal(get("roomMeta/BB").storeNumber,"1241");
+});
+
+test("room selector uses active named grants and the destination role",async()=>{
+  const {call,get,legacy,seed,now}=fixture();
+  legacy(master,"master");
+  for(const room of ["AA","BB","CC"])legacy("roomMeta/"+room,"roompass");
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  await call("manageAccounts","owner",{action:"create",username:"member",password:"initial",
+    rooms:["AA","BB","CC"],role:"editor"});
+  await call("unlockRoom","desk",{roomCode:"BB",password:"roompass"});
+  const local=(roomCode,uid,action,data={})=>call("roomAccounts",uid,{roomCode,action,...data});
+  await call("unlockRoom","desk",{roomCode:"CC",password:"roompass"});
+  for(const room of ["BB","CC"]){
+    const [user]=(await local(room,"desk","list")).accounts;
+    await local(room,"desk","update",{...user,role:"viewer",until:now()+60000,disabled:room==="CC"});
+  }
+  await call("accountLogin","phone",{username:"member",password:"initial",roomCode:"AA"});
+  const switchTo=target=>call("accountRooms","phone",{roomCode:"AA",target});
+  await assert.rejects(call("accountRooms","desk",{roomCode:"BB"}),denied);
+  assert.equal((await switchTo()).rooms.join(","),"AA,BB");
+  await assert.rejects(switchTo("CC"),denied);
+  assert.equal((await switchTo("BB")).canGenerate,false);
+  assert.equal(get("rooms/BB/adminSessions/phone").role,"viewer");
+  assert.equal(get("rooms/BB/adminSessions/phone").expiresAt,now()+60000);
+  assert(!get("rooms/AA/adminSessions/phone"));
+});

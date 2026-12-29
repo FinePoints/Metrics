@@ -220,3 +220,38 @@ button.slide-preview-trigger{
 .slide-preview img:not([hidden]){
   display:block;width:100%;height:auto;max-height:calc(100vh - 108px);max-height:calc(100dvh - 108px);object-fit:contain
 }
+
+/* Keep the signed-in account together at the right edge of the room header. */
+#studioAccount, #displayAccount { justify-content:flex-end; }
+#studioAccount .identity, #displayAccount .identity {
+  min-width:0;
+  overflow-wrap:anywhere;
+  line-height:1.25;
+}
+#accountRooms {
+  min-width:0;
+  max-width:min(34%, 18rem);
+  padding:9px 6px;
+  font:600 14px var(--cast-font);
+  background:#fff;
+  color:#003ba3;
+  border:1px solid #a9bddb;
+  border-radius:8px;
+  text-overflow:ellipsis;
+}
+#accountRooms[hidden] { display:none !important; }
+#displayAccount:has(#accountRooms:not([hidden])) #toolsTitle {
+  position:absolute;
+  clip-path:inset(50%);
+  width:1px;
+  height:1px;
+  overflow:hidden;
+}
+#displayAccount #connPill { margin-right:auto; }
+#displayAccount #toolsTitle { margin-right:auto; }
+@media(max-width:480px) {
+  #displayAccount.disp-room-bar { padding:10px 8px; gap:6px; }
+  #displayAccount .identity, #studioAccount .identity { font-size:14px; }
+  #accountRooms { max-width:30%; font-size:13px; }
+}
+#studioAccount #accountRooms:not([hidden]) ~ .identity #studioRoomName { display:none; }

@@ -566,12 +566,12 @@
     @media(min-width:760px){.recover-row{grid-template-columns:84px minmax(0,1fr) auto}.recover-actions{grid-column:3}}
   
 </style>
-  <!-- const APP_VERSION = "1.3.16"; -->
-  <script defer src="updates.js?v=1.3.16" data-version="1.3.16"></script>
-  <link rel="stylesheet" href="shared.css?v=1.3.16">
-  <link rel="stylesheet" href="operations.css?v=1.3.16">
-  <script defer src="shared.js?v=1.3.16"></script>
-  <script defer src="operations.js?v=1.3.16"></script>
+  <!-- const APP_VERSION = "1.3.17"; -->
+  <script defer src="updates.js?v=1.3.17" data-version="1.3.17"></script>
+  <link rel="stylesheet" href="shared.css?v=1.3.17">
+  <link rel="stylesheet" href="operations.css?v=1.3.17">
+  <script defer src="shared.js?v=1.3.17"></script>
+  <script defer src="operations.js?v=1.3.17"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -644,6 +644,10 @@
         <div class="field">
           <label for="newRoomCodeInput">New Room Code</label>
           <input type="text" id="newRoomCodeInput" placeholder="e.g. OPD1241 or BREAKROOM" maxlength="24" style="text-transform:uppercase;" required>
+        </div>
+        <div class="field">
+          <label for="newStore">Store number</label>
+          <input id="newStore" inputmode="numeric" pattern="[0-9]{1,6}" required maxlength="6" placeholder="1241">
         </div>
         <div class="field">
           <label for="newRoomType">Room Type</label>
@@ -837,10 +841,14 @@
         <div class="card">
           <div class="grid-2" style="align-items:end;">
             <div class="field">
+              <label for="roomStore">Store number</label>
+              <input id="roomStore" inputmode="numeric" required maxlength="6">
+            </div>
+            <div class="field">
               <label for="roomType">Room Type</label>
               <select id="roomType"><option value="opd">OPD</option><option value="general">General</option></select>
             </div>
-            <button type="button" id="saveRoomType" class="btn-primary">Save Room Type</button>
+            <button type="button" id="saveRoomType" class="btn-primary">Save room settings</button>
           </div>
         </div>
 
@@ -906,7 +914,7 @@
             <div class="cast-row"><button id="addUser" class="btn-primary" disabled>Create account</button><button id="refreshUsers">Refresh</button></div>
             <div class="cast-grid">
               <label>Search accounts<input id="findUser" type="search" placeholder="Username or room" autocomplete="off"></label>
-              <label>Role<select id="filterRole"><option value="">All roles</option><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Room Admin</option><option value="custom">Custom</option></select></label>
+              <label>Role<select id="filterRole"><option value="">All roles</option><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Store Lead</option><option value="custom">Custom</option></select></label>
               <label>Status<select id="filterStatus"><option value="">All statuses</option><option>Active</option><option>Disabled</option><option>Expired</option><option>Unassigned</option></select></label>
             </div>
             <div class="directory-meta"><strong id="userCount" role="status"></strong><button id="clearFilters" hidden>Clear filters</button></div>
@@ -918,7 +926,7 @@
             <fieldset id="userFields" disabled>
               <div class="cast-grid">
                 <label>Username<input id="userName" required autocapitalize="none" spellcheck="false" maxlength="40" placeholder="e.g. casey.s"></label>
-                <label>Role<select id="userRole"><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Room Admin</option><option value="custom">Custom</option></select></label>
+                <label>Role<select id="userRole"><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Store Lead</option><option value="custom">Custom</option></select></label>
               </div>
               <small>Every account can view slides in its assigned rooms. Choose a role or check individual permissions to create a custom role.</small>
               <div id="rights" class="cast-checks">
@@ -932,7 +940,7 @@
               <div id="userRooms" class="cast-checks"></div>
               <div id="localAccess" hidden>
                 <h3>Room permissions</h3>
-                <p>These settings take priority in the rooms below. Global account limits still apply. Promotion to Room Admin clears all room settings.</p>
+                <p>These settings take priority in the rooms below. Global account limits still apply. Promotion to Store Lead clears all room settings.</p>
                 <ul id="localGrants"></ul>
                 <label><input id="clearOverrides" type="checkbox"> Replace all room settings with the account defaults on save</label>
               </div>
@@ -1054,6 +1062,6 @@
     </section>
   </main>
 
-  <script type="module" src="admin.js?v=1.3.16"></script>
+  <script type="module" src="admin.js?v=1.3.17"></script>
 </body>
 </html>

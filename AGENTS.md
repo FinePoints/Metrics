@@ -6,7 +6,7 @@ WaltonCast is a static website with a Firebase backend. GitHub repository: FineP
 
 - `index.html` is Studio. Preserve the alignment of generated text and artwork on existing static slide backgrounds. Keep legacy themes and backgrounds available during migration.
 - `display.html` is room administration and kiosk playback. Keep the slideshow in kiosk mode. Preserve room isolation, TV pairing, offline playback and existing schedules.
-- `admin.html` is Control Center. Master Admin manages all rooms. Room Admin permissions stay scoped to the assigned room.
+- `admin.html` is Control Center. Master Admin manages all rooms. Named Store Leads can assign individual logins within their store. Shared room passwords stay scoped to their room.
 - `operations.js` and `operations.css` contain shared behavior and styles. `sw.js`, `updates.js` and the web manifests control installed app updates.
 - `functions/index.js`, `firestore.rules` and `storage.rules` enforce backend permissions. Keep email-based sign-in and recovery disabled. Confirm through the UI before deleting user content or accounts.
 
