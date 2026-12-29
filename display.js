@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.3.16";
+    const APP_VERSION = "1.3.17";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -282,16 +282,20 @@ async function signIntoRoom(room,password,remember){
 
     const accountPanel=$("roomAccounts");
     const roomChecks=[...$("raRights").querySelectorAll("input")];
+    let storeRooms=[], assigning=false;
     let roomUsers=[],editingUser=null,roomCutoff=0,accountRequest=0;
     function closeEditor(){
       $("raForm").reset();
       $("raForm").hidden=true;
       $("raDirectory").hidden=false;
       editingUser=null;
+      assigning=false;
+      $("raRooms").replaceChildren();
     }
     function clearRoomUsers(){
       accountRequest++;
       accountPanel.open=false;
+      storeRooms=[];
       roomUsers=[];
       $("raSearch").value=$("raStatus").textContent="";
       $("raList").replaceChildren();
@@ -304,17 +308,25 @@ async function signIntoRoom(room,password,remember){
         if(!user.username.includes(filter))continue;
         const row=document.createElement("div"),label=document.createElement("span");
         row.className="cast-row";
-        const role={viewer:"Viewer",editor:"Editor",custom:"Custom",admin:"Room Admin"}[user.role];
+        const role={viewer:"Viewer",editor:"Editor",custom:"Custom",admin:"Store Lead"}[user.role];
         const status=user.disabled?"Disabled":user.until?(user.until<=Date.now()?"Expired":"Until "+new Date(user.until).toLocaleString()):"Active";
         label.textContent=[user.username,role,status].join(" · ");
+        if(user.assigned)label.append(" · "+user.assigned.join(", "));
         row.append(label);
-        if(user.locked)label.append(user.protectedReviewer?" · Requires a named admin":" · Master Admin only");
+        if(user.locked)label.append(user.protectedReviewer?" · Requires a Store Lead":" · Master Admin only");
         else{
           const edit=document.createElement("button");
           edit.type="button";edit.textContent="Manage";
           edit.setAttribute("aria-label","Manage "+user.username);
           edit.onclick=()=>editRoomUser(user);
-          row.append(edit);
+          if(!user.assigned || user.assigned.includes(ROOM_CODE))row.append(edit);
+          if(user.assigned){
+            const rooms=document.createElement("button");
+            rooms.type="button";
+            rooms.textContent="Assign rooms";
+            rooms.onclick=()=>editRoomUser(user,true);
+            row.append(rooms);
+          }
         }
         list.append(row);
       }
@@ -325,9 +337,24 @@ async function signIntoRoom(room,password,remember){
       $("raRights").hidden=role!=="custom";
       $("raHint").textContent={viewer:"View slides only.",editor:"View, generate and edit slides.",custom:"View slides and use the selected permissions."}[role];
     }
-    function editRoomUser(user){
+    function editRoomUser(user,chooseRooms=false){
       closeEditor();
       editingUser=user;
+      assigning=chooseRooms;
+      const pickRooms=storeRooms.length && (!user || assigning);
+      $("raAssignments").hidden=!pickRooms;
+      if(pickRooms){
+        for(const code of storeRooms){
+          const label=document.createElement("label");
+          const box=document.createElement("input");
+          box.type="checkbox";
+          box.value=code;
+          box.checked=user?user.assigned.includes(code):code===ROOM_CODE;
+          label.append(box,code);
+          $("raRooms").append(label);
+        }
+      }
+      $("raDisable").parentElement.hidden=!!pickRooms;
       $("raDirectory").hidden=true;
       $("raStatus").textContent="";
       $("raForm").hidden=false;
@@ -345,13 +372,13 @@ async function signIntoRoom(room,password,remember){
       $("raUntil").max=localTime(max);
       $("raUntil").required=!!max;
       $("raUntil").value=localTime(max?Math.min(user?.until||max,max):user?.until);
-      $("raDisable").checked=!!user?.disabled;
+      $("raDisable").checked=!assigning && !!user?.disabled;
       const multi=user&&!user.exclusive;
-      $("raPasswords").hidden=$("raPass").disabled=$("raRepeat").disabled=!!multi;
+      $("raPasswords").hidden=$("raPass").disabled=$("raRepeat").disabled=assigning || !!multi;
       $("raPass").required=$("raRepeat").required=!user;
-      $("raNote").textContent=multi?"Only Master Admin can reset a password used in multiple rooms.":
+      $("raNote").textContent=assigning?"Role and expiration apply to newly checked rooms. Unchecking a room revokes access and signs the user out there.":multi?"Only Master Admin can reset a password used in multiple rooms.":
         (user?"Leave both fields blank to keep the current password. ":"")+"Temporary passwords require at least six characters and must be changed at sign-in.";
-      $("raLogout").hidden=$("raRemove").hidden=!user;
+      $("raLogout").hidden=$("raRemove").hidden=assigning || !user;
       $("raRemove").textContent=multi?"Remove from room":"Delete account";
       $("raSave").textContent=user?"Save changes":"Create account";
       $(user?"raRole":"raName").focus();
@@ -375,8 +402,10 @@ async function signIntoRoom(room,password,remember){
         }
         $("raList").replaceChildren();
         roomUsers=[];
-        const {data}=await api({action:"list"});
+        const {data}=await api({action:signedAccount.username?"listStore":"list"});
         if(ticket!==accountRequest)return;
+        storeRooms=data.rooms||[];
+        if(data.storeNumber)$("raScope").textContent="Store "+data.storeNumber+" · Choose Assign rooms to change room access. Choose Manage to edit permissions in "+ROOM_CODE+".";
         roomCutoff=data.adminUntil;
         roomUsers=data.accounts.sort((a,b)=>a.username.localeCompare(b.username));
         drawRoomUsers();
@@ -401,8 +430,15 @@ async function signIntoRoom(room,password,remember){
       if(!$("raRepeat").disabled&&password!==$("raRepeat").value){
         $("raStatus").textContent="Passwords do not match.";return;
       }
-      if(editingUser&&!confirm("Save changes for "+editingUser.username+" and sign them out of "+ROOM_CODE+"?"))return;
-      roomRequest(editingUser?"update":"create",{
+      const rooms=[...$("raRooms").querySelectorAll("input:checked")].map(box=>box.value);
+      const selectRooms=!!signedAccount.username && (!editingUser || assigning);
+      if(selectRooms && !rooms.length){
+        $("raStatus").textContent="Select at least one room.";return;
+      }
+      if(assigning && !confirm("Save room assignments for "+editingUser.username+"?"))return;
+      if(!assigning && editingUser&&!confirm("Save changes for "+editingUser.username+" and sign them out of "+ROOM_CODE+"?"))return;
+      roomRequest(assigning?"assign":editingUser?"update":"create",{
+        ...(selectRooms?{rooms}:{}),
         username:editingUser?.username||$("raName").value,revision:editingUser?.revision||"",
         role:$("raRole").value,rights:roomChecks.filter(c=>c.checked).map(c=>c.value),
         password,disabled:$("raDisable").checked,until:Date.parse($("raUntil").value)||0
@@ -418,6 +454,10 @@ async function signIntoRoom(room,password,remember){
     }
 
     function updateAdminUI() {
+      const accountTitle=signedAccount?.username?"Store Accounts":"Room Accounts";
+      $("dispTabAccounts").textContent=accountTitle;
+      accountPanel.querySelector("summary").textContent=accountTitle;
+      accountPanel.querySelector("h3").textContent=accountTitle;
       accountPanel.hidden=!isAdminUnlocked()||trusted||!signedAccount||
         (!!signedAccount.username&&signedAccount.role!=="admin");
       if(accountPanel.hidden)clearRoomUsers();
@@ -426,7 +466,7 @@ async function signIntoRoom(room,password,remember){
       const controls=allowed("displays");
       $("alertStop").hidden=!unlocked||!controls;
       $("toolsRoom").nextElementSibling.textContent=signedAccount?.username?
-        signedAccount.username+" · "+({viewer:"Viewer",admin:"Room Admin",editor:"Editor",custom:"Custom"}[signedAccount.role]):"Room Admin";
+        signedAccount.username+" · "+({viewer:"Viewer",admin:"Store Lead",editor:"Editor",custom:"Custom"}[signedAccount.role]):"Room Admin";
       for(const id of ["transport","kioskBtn","remote"])$(id).hidden=!controls;
       for(const id of ["announce","durationSelect","dispTrustedSection"])$(id).closest(".room-section").hidden=!controls;
       if($("dispTabSettings"))$("dispTabSettings").hidden=!controls;

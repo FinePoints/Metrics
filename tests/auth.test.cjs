@@ -580,3 +580,22 @@ test("midnight cleanup deletes only old unreferenced Studio images",async()=>{
   assert.deepEqual(deletedFiles,[path("Old")]);
   assert.equal(get("system/imageCleanup"),undefined);
 });
+
+test("Master Admin assigns legacy rooms to 1241 and shared sessions stay local",async()=>{
+  const {call,legacy,get}=fixture();
+  legacy(master,"master");
+  legacy("roomMeta/AA","roompass");
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  await call("createRoom","owner",{roomCode:"BB",storeNumber:"5678",password:"roompass"});
+  const {rooms}=await call("listRooms","owner");
+  assert.equal(rooms.find(room=>room.id==="AA").storeNumber,"1241");
+  assert.equal(get("roomMeta/AA").storeNumber,"1241");
+  assert.equal(get("roomMeta/BB").storeNumber,"5678");
+  await call("unlockRoom","desk",{roomCode:"AA",password:"roompass"});
+  await assert.rejects(call("roomAccounts","desk",{action:"listStore",roomCode:"AA"}),denied);
+  const settings={roomCode:"BB",roomType:"general",storeNumber:"1241"};
+  await assert.rejects(call("setRoomType","desk",settings),denied);
+  await assert.rejects(call("setRoomType","owner",{...settings,storeNumber:""}),invalid);
+  await call("setRoomType","owner",settings);
+  assert.equal(get("roomMeta/BB").storeNumber,"1241");
+});
