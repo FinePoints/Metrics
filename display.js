@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.3.17";
+    const APP_VERSION = "1.3.18";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -465,6 +465,8 @@ async function signIntoRoom(room,password,remember){
 
       const controls=allowed("displays");
       $("alertStop").hidden=!unlocked||!controls;
+      $("roomAccountDetails").textContent = signedAccount?.username
+        ? signedAccount.username + " · " + WaltonCast.roleLabel(signedAccount.role) : "Room Admin";
       $("displayIdentity").hidden=!unlocked;
       $("displayUser").textContent=signedAccount?.username || "Room Admin";
       $("displayRole").textContent=signedAccount?.username ? WaltonCast.roleLabel(signedAccount.role) : "";
