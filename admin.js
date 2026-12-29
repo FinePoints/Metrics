@@ -448,7 +448,7 @@
 
         const sub = document.createElement("div");
         sub.className = "room-item-sub";
-        sub.textContent = "Store " + room.storeNumber + " · " + (room.hasPassword ? "Password Active" : "No Password Set");
+        sub.textContent = "Store " + room.storeNumber + " · " + (room.hasPassword ? "Shared password set" : "Individual accounts only");
 
         left.append(title, sub);
 
@@ -484,6 +484,7 @@
       const selected = state.rooms.find(room => room.id === roomCode);
       $("roomType").value = selected?.roomType || "opd";
       $("roomStore").value = selected?.storeNumber || "";
+      $("roomPasswordSettings").hidden = !selected?.hasPassword;
       const dispHref = `display.html?room=${encodeURIComponent(roomCode)}`;
       const kioskHref = `display.html?room=${encodeURIComponent(roomCode)}&kiosk=1`;
       $("roomDisplayLink").href = dispHref;
@@ -497,19 +498,14 @@
       if (roomCode) { monitor(roomCode); subscribeToRoomSlides(roomCode); }
     }
 
-    async function createRoom(roomCode, password, roomType) {
+    async function createRoom(roomCode, roomType) {
       const code = normalizeRoomCode(roomCode);
       if (!code || code.length < 2) {
         return showToast("Room code must be at least 2 letters/numbers.", "err");
       }
-      if (!password || Array.from(password).length < 6) {
-        return showToast("Room password must be at least 6 characters.", "err");
-      }
-
       try {
-        await httpsCallable(functions, "createRoom")({ roomCode: code, password, roomType, storeNumber:$("newStore").value });
+        await httpsCallable(functions, "createRoom")({ roomCode: code, roomType, storeNumber:$("newStore").value });
         $("newRoomCodeInput").value = "";
-        $("newRoomPassInput").value = $("confirmRoom").value = "";
         await refreshRoomListFromServer(code, true);
         showToast(`Created room "${code}"!`, "ok");
         await offerStoreLead(code);
@@ -864,6 +860,7 @@
     }
     function renderShared(){
       const room=directory.rooms.find(r=>r.code===$("sharedRoom").value);
+      $("sharedControls").hidden=!room;
       $("toggleShared").disabled=!room;
       $("toggleShared").textContent=room?(room.shared?"Disable":"Enable")+" shared login for "+room.code:"Create a room first";
     }
@@ -936,7 +933,7 @@
       $("accountDirectory").hidden=false;
       $("accountForm").hidden=true;
       $("accountDirectory").before($("userMessage"));
-      $("sharedControls").hidden=false;
+      $("sharedControls").hidden=!$("sharedRoom").options.length;
       renderAccount();
     }
     function accountPending(busy){
@@ -993,8 +990,9 @@
         if(generation!==userGeneration||!isMasterUnlocked())return;
         directory=data;
         directory.accounts.sort((a,b)=>a.username.localeCompare(b.username,undefined,{numeric:true}));
-        $("sharedRoom").replaceChildren(...data.rooms.map(r=>new Option(r.code,r.code)));
-        if(data.rooms.some(r=>r.code===room))$("sharedRoom").value=room;
+        const sharedRooms=data.rooms.filter(r=>r.hasPassword);
+        $("sharedRoom").replaceChildren(...sharedRooms.map(r=>new Option(r.code,r.code)));
+        if(sharedRooms.some(r=>r.code===room))$("sharedRoom").value=room;
         showDirectory();accountPending(false);renderShared();drawAccounts();
         $("userMessage").textContent=message;
         function watchExpiry(){
@@ -1991,9 +1989,7 @@
       // Rooms
       $("createRoomForm").addEventListener("submit", async e => {
         e.preventDefault();
-        if ($("newRoomPassInput").value.trim() !== $("confirmRoom").value.trim())
-          return showToast("Room passwords do not match.", "err");
-        await createRoom($("newRoomCodeInput").value, $("newRoomPassInput").value.trim(), $("newRoomType").value);
+        await createRoom($("newRoomCodeInput").value, $("newRoomType").value);
       });
       $("saveRoomType").addEventListener("click", async () => {
         const roomCode = state.selectedRoom;

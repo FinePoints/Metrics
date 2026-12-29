@@ -12,9 +12,14 @@ const roomCode="TEST68", password="testpassword";
 const root="artifacts/opdslide/public/data/";
 const call=(name,uid,data={})=>api[name].run({auth:{uid,token:{bootstrapMaster:uid==="owner"}},data});
 
+async function seedLegacyRoom(code) {
+  const {credentials}=require("../functions/password-credentials.cjs");
+  await db.doc(root+"roomMeta/"+code).set({...await credentials(password),kioskEpoch:"legacy"});
+}
+
 (async()=>{
   await call("unlockMasterAdmin","owner",{password});
-  await call("createRoom","owner",{password,roomCode});
+  await seedLegacyRoom(roomCode);
   await assert.rejects(call("emailAccess","user",{roomCode,action:"login"}));
   await call("unlockRoom","user",{roomCode,password});
   const read=()=>call("accessDesk","owner",{roomCode,action:"list"});
@@ -38,7 +43,7 @@ const call=(name,uid,data={})=>api[name].run({auth:{uid,token:{bootstrapMaster:u
   const first=await login("phone",roomCode,account.password,"personal");
   assert(first.rights.includes("edit")&&!first.rights.includes("delete"));
   await assert.rejects(login("old",roomCode,account.password));
-  await call("createRoom","owner",{roomCode:"OTHER",password});
+  await seedLegacyRoom("OTHER");
   await assert.rejects(login("phone","OTHER"));
   const current=async()=>(await manage({action:"list"})).accounts[0];
   assert(!(await current()).passwordHash);
@@ -61,7 +66,7 @@ const call=(name,uid,data={})=>api[name].run({auth:{uid,token:{bootstrapMaster:u
   await assert.rejects(login("phone",roomCode));
   assert((await login("phone",roomCode,"changed")).expiresAt<=Date.now()+60000);
   await call("renameRoom","owner",{oldCode:"OTHER",newCode:"RENAMED"});
-  await call("createRoom","owner",{roomCode:"OTHER",password});
+  await call("createRoom","owner",{roomCode:"OTHER"});
   await assert.rejects(login("phone","OTHER","changed"));
   await login("phone","RENAMED","changed");
   await manage({...await current(),action:"delete"});
@@ -97,7 +102,7 @@ const call=(name,uid,data={})=>api[name].run({auth:{uid,token:{bootstrapMaster:u
     await assert.rejects(sign(roomCode));
     assert(await live("OTHER"));
     assert.deepEqual((await masterRow()).rooms,["OTHER"]);
-    await call("createRoom","owner",{roomCode:"REMOTE",storeNumber:"2000",password});
+    await call("createRoom","owner",{roomCode:"REMOTE",storeNumber:"2000"});
     const directory=()=>local("listStore");
     const store=await directory();
     assert.equal(store.storeNumber,"1241");
@@ -112,6 +117,8 @@ const call=(name,uid,data={})=>api[name].run({auth:{uid,token:{bootstrapMaster:u
       {roomCode,username:spec.username,password:secret,newPassword});
     await loginStaff(roomCode,password,"changed-secret");
     await loginStaff("OTHER","changed-secret");
+    const studio=await call("checkRoomStatus","local-OTHER",{roomCode:"OTHER"});
+    assert(studio.unlocked && studio.canGenerate);
     const currentStaff=await staff();
     await assert.rejects(local("assign",{...currentStaff,rooms:["REMOTE"]}));
     await assert.rejects(local("assign",{...created,rooms:["OTHER"]}));

@@ -415,7 +415,7 @@ exports.manageAccounts = onCall(async request=>{
     if(action==="shared"){
       const room=roomName(input.roomCode);
       const ref=roomMeta(room);
-      if(!(await tx.get(ref)).exists || typeof input.enabled!=="boolean")
+      if(!(await tx.get(ref)).data()?.passwordHash || typeof input.enabled!=="boolean")
         throw new HttpsError("invalid-argument","Select a room and login setting.");
       if(!input.enabled){
         const sessions=await tx.get(sessionsFor(room));
@@ -432,7 +432,7 @@ exports.manageAccounts = onCall(async request=>{
     if(action==="list"){
       const users=await tx.get(db.collection(accountCollection));
       return {
-        rooms:[...rooms].map(([code,r])=>({code,storeNumber:storeOf(r),shared:!r.sharedDisabled})),
+        rooms:[...rooms].map(([code,r])=>({code,storeNumber:storeOf(r),hasPassword:!!r.passwordHash,shared:!!r.passwordHash && !r.sharedDisabled})),
         accounts:users.docs.map(d=>{
           const {role,rights,until,disabled,force,revision}=d.data();
           const codes=assigned(d.data());
@@ -651,15 +651,15 @@ exports.listRooms = onCall(async request => {
 exports.createRoom = onCall(async request => {
   const uid = identity(request);
   const room = roomName(request.data?.roomCode);
-  const secret = password(request.data?.password, true);
+  if (request.data.password !== undefined)
+    throw new HttpsError("invalid-argument","New rooms use individual accounts. Refresh Control Center to create a room.");
   const roomType = validateRoomType(request.data?.roomType ?? "opd");
   return db.runTransaction(async tx => {
     await requireActiveMasterSession(uid, tx);
     const ref = roomMeta(room);
     if ((await tx.get(ref)).exists) throw new HttpsError("already-exists", "Room already exists.");
-    const record = await credentials(secret);
     await revoke(tx, roomPath(room) + "/adminSessions", roomPath(room) + "/trustedKiosks");
-    tx.create(ref, { ...record, roomType, storeNumber:storeNumber(request.data.storeNumber ?? "1241"), createdAt: timestamp(), kioskEpoch: randomHex() });
+    tx.create(ref, { sharedDisabled:true, roomType, storeNumber:storeNumber(request.data.storeNumber ?? "1241"), createdAt: timestamp(), kioskEpoch: randomHex() });
     return { ok: true, roomCode: room };
   });
 });
@@ -691,6 +691,8 @@ exports.resetRoomPassword = onCall(async request => {
     const ref = roomMeta(room);
     const account = await tx.get(ref);
     if (!account.exists) throw new HttpsError("not-found", "Room unavailable.");
+    if (!account.data().passwordHash)
+      throw new HttpsError("failed-precondition","This room uses individual accounts only.");
     if (await matches(next, account.data()))
       throw new HttpsError("invalid-argument", "Choose a different room password.");
     const update = await credentials(next);
@@ -983,7 +985,7 @@ exports.checkRoomStatus = onCall(async request => {
   const room = roomName(request.data?.roomCode);
   const session = await db.doc(roomPath(room) + "/adminSessions/" + uid).get();
   const meta = active(session) ? (await roomMeta(room).get()).data() : null;
-  const unlocked = Boolean(meta?.passwordHash);
+  const unlocked = Boolean(meta && (session.data().username || (meta.passwordHash && !meta.sharedDisabled)));
   const review = unlocked && !!(await db.doc(roomPath(room)+"/broadcast/policy").get()).data()?.review;
   return { exists: unlocked, unlocked, review, ...(unlocked ? {roomType: normalizeRoomType(meta.roomType)} : {}), canGenerate:unlocked && (!session.data().username || (Array.isArray(session.data().rights) && session.data().rights.includes("generate"))) };
 });

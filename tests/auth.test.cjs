@@ -125,7 +125,7 @@ test("initial setup requires a trusted claim and cannot overwrite an existing ma
   await assert.rejects(setup("different",claim),denied);
   assert.equal(get(master).iterations,220000);
   await assert.rejects(call("createRoom","owner",{roomCode:"AA",password:"12345"}),invalid);
-  await call("createRoom","owner",{roomCode:"AA",password:"123456"});
+  await call("createRoom","owner",{roomCode:"AA"});
   await assert.rejects(call("unlockRoom",null,{roomCode:"AA",password:"123456"}),{code:"unauthenticated"});
 });
 
@@ -558,7 +558,7 @@ test("Master Admin can select a room generator and Studio defaults legacy rooms 
   await assert.rejects(call("setRoomType","owner",{roomCode:"AA",roomType:"unknown"}),invalid);
   await call("setRoomType","owner",{roomCode:"AA",roomType:"general"});
   assert.equal((await status()).roomType,"general");
-  await call("createRoom","owner",{roomCode:"BB",password:"roompass",roomType:"general"});
+  await call("createRoom","owner",{roomCode:"BB",roomType:"general"});
   const {rooms}=await call("listRooms","owner");
   assert.equal(rooms.find(room=>room.id==="BB").roomType,"general");
 });
@@ -586,7 +586,7 @@ test("Master Admin assigns legacy rooms to 1241 and shared sessions stay local",
   legacy(master,"master");
   legacy("roomMeta/AA","roompass");
   await call("unlockMasterAdmin","owner",{password:"master"});
-  await call("createRoom","owner",{roomCode:"BB",storeNumber:"5678",password:"roompass"});
+  await call("createRoom","owner",{roomCode:"BB",storeNumber:"5678"});
   const {rooms}=await call("listRooms","owner");
   assert.equal(rooms.find(room=>room.id==="AA").storeNumber,"1241");
   assert.equal(get("roomMeta/AA").storeNumber,"1241");
@@ -623,4 +623,24 @@ test("room selector uses active named grants and the destination role",async()=>
   assert.equal(get("rooms/BB/adminSessions/phone").role,"viewer");
   assert.equal(get("rooms/BB/adminSessions/phone").expiresAt,now()+60000);
   assert(!get("rooms/AA/adminSessions/phone"));
+});
+
+test("new rooms accept named logins only and existing room passwords still work",async()=>{
+  const {call,legacy,get}=fixture();
+  legacy(master,"master");
+  legacy("roomMeta/OLD","sharedpass");
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  const roomCode="NEW";
+  await assert.rejects(call("createRoom","owner",{roomCode,password:"sharedpass"}),invalid);
+  await call("createRoom","owner",{roomCode});
+  assert(!get("roomMeta/NEW").passwordHash);
+  await assert.rejects(call("manageAccounts","owner",{action:"shared",roomCode,enabled:true}),invalid);
+  await assert.rejects(call("resetRoomPassword","owner",{roomCode,currentPassword:"master",newPassword:"newpass"}),{code:"failed-precondition"});
+  await assert.rejects(call("unlockRoom","desk",{roomCode,password:"newpass"}),denied);
+  await call("unlockRoom","desk",{roomCode:"OLD",password:"sharedpass"});
+  assert((await call("checkRoomStatus","desk",{roomCode:"OLD"})).unlocked);
+  const user={username:"member",password:"initial"};
+  await call("manageAccounts","owner",{...user,action:"create",role:"editor",rooms:[roomCode]});
+  await call("accountLogin","staff",{...user,roomCode});
+  assert((await call("checkRoomStatus","staff",{roomCode})).canGenerate);
 });

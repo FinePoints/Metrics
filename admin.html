@@ -654,14 +654,7 @@
           <label for="newRoomType">Room Type</label>
           <select id="newRoomType"><option value="opd">OPD</option><option value="general">General</option></select>
         </div>
-        <div class="field">
-          <label for="newRoomPassInput">Room Admin Password</label>
-          <input type="password" id="newRoomPassInput" placeholder="Min 6 characters" maxlength="256" autocomplete="new-password" required>
-        </div>
-          <div class="field">
-            <label for="confirmRoom">Confirm Room Password</label>
-            <input type="password" id="confirmRoom" maxlength="256" autocomplete="new-password" required>
-          </div>
+        <small>Assign individual logins in Accounts after creating the room.</small>
         <button type="submit" class="btn-primary">+ Create Room</button>
       </form></details>
 
@@ -869,7 +862,7 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" id="roomPasswordSettings" hidden>
           <div class="card-head cc-card-head">
             <h2>Reset Room Admin Password</h2>
           </div>
@@ -960,7 +953,7 @@
             </fieldset>
           </form>
 
-          <div id="sharedControls" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
+          <div id="sharedControls" hidden style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
             <h3>Shared room login</h3>
             <small>Turning this off signs out shared-password admins in the selected room. Individual accounts and paired TVs keep working.</small>
             <div class="cast-grid"><label>Room<select id="sharedRoom"></select></label></div>
