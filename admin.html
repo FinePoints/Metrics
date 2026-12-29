@@ -566,12 +566,12 @@
     @media(min-width:760px){.recover-row{grid-template-columns:84px minmax(0,1fr) auto}.recover-actions{grid-column:3}}
   
 </style>
-  <!-- const APP_VERSION = "1.3.14"; -->
-  <script defer src="updates.js?v=1.3.14" data-version="1.3.14"></script>
-  <link rel="stylesheet" href="shared.css?v=1.3.14">
-  <link rel="stylesheet" href="operations.css?v=1.3.14">
-  <script defer src="shared.js?v=1.3.14"></script>
-  <script defer src="operations.js?v=1.3.14"></script>
+  <!-- const APP_VERSION = "1.3.16"; -->
+  <script defer src="updates.js?v=1.3.16" data-version="1.3.16"></script>
+  <link rel="stylesheet" href="shared.css?v=1.3.16">
+  <link rel="stylesheet" href="operations.css?v=1.3.16">
+  <script defer src="shared.js?v=1.3.16"></script>
+  <script defer src="operations.js?v=1.3.16"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -644,6 +644,10 @@
         <div class="field">
           <label for="newRoomCodeInput">New Room Code</label>
           <input type="text" id="newRoomCodeInput" placeholder="e.g. OPD1241 or BREAKROOM" maxlength="24" style="text-transform:uppercase;" required>
+        </div>
+        <div class="field">
+          <label for="newRoomType">Room Type</label>
+          <select id="newRoomType"><option value="opd">OPD</option><option value="general">General</option></select>
         </div>
         <div class="field">
           <label for="newRoomPassInput">Room Admin Password</label>
@@ -812,7 +816,7 @@
           <div class="card-subhead">
             <h3>History &amp; Recovery</h3>
           </div>
-          <details><summary>Version History · <span id="versionCount">0</span></summary><p class="helper-text">Up to five versions per slide, available for two months.</p><div id="versionList"></div></details>
+          <details><summary>Version History · <span id="versionCount">0</span></summary><p class="helper-text">Studio keeps the latest version from the previous week. OPD uses the reporting week and General uses the publication week. Other slides keep up to five versions for two months.</p><div id="versionList"></div></details>
           <details style="border-top:1px solid var(--border);padding-top:6px;"><summary>Archived Slides · <span id="archiveCount">0</span></summary><div id="archivedSlides"></div></details>
           <details style="border-top:1px solid var(--border);padding-top:6px;"><summary>Expired Slides · <span id="expiredCount">0</span></summary><div id="expiredSlides"></div></details>
           <details style="border-top:1px solid var(--border);padding-top:6px;"><summary>Recycle Bin · <span id="recoveryCount">0</span></summary><div id="recovery"></div></details>
@@ -830,6 +834,17 @@
           </div>
           <p id="unusedImageStatus" role="status"></p>
         </div>
+        <div class="card">
+          <div class="grid-2" style="align-items:end;">
+            <div class="field">
+              <label for="roomType">Room Type</label>
+              <select id="roomType"><option value="opd">OPD</option><option value="general">General</option></select>
+            </div>
+            <button type="button" id="saveRoomType" class="btn-primary">Save Room Type</button>
+          </div>
+        </div>
+
+
         <div class="card">
           <div class="card-head cc-card-head">
             <h2>Rename Room</h2>
@@ -1039,6 +1054,6 @@
     </section>
   </main>
 
-  <script type="module" src="admin.js?v=1.3.14"></script>
+  <script type="module" src="admin.js?v=1.3.16"></script>
 </body>
 </html>

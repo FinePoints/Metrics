@@ -33,6 +33,28 @@ const Cast = (()=>{
     const {history=[],id,updatedAt,replacement,...old}=slide;
     return retainedHistory([{...old,saved},...retainedHistory(history,now)],now);
   }
+  function studioHistory(slide,now,priorFile,week) {
+    const {history=[],id,updatedAt,replacement,...old}=slide;
+    const versions=[{...old,saved:now},...retainedHistory(history,now)];
+    const manual=versions.filter(v=>v.source!=="slide-metrics");
+    // Prefer the publication marker. Older rooms and undated slides may
+    // have only the original publication timestamp.
+    let start=new Date(now);
+    if(week){
+      const [year,num]=week.split("-").map(Number);
+      start=new Date(year,1,1);
+      start.setDate(1-((start.getDay()+1)%7)+7*(num-1));
+    }else{
+      start.setHours(0,0,0,0);
+      start.setDate(start.getDate()-((start.getDay()+1)%7));
+    }
+    const end=+start;
+    start.setDate(start.getDate()-7);
+    const previous=versions.find(v=>v.source==="slide-metrics" && (priorFile
+      ? v.storagePath?.split("/").pop()===priorFile
+      : v.timestamp>=+start && v.timestamp<end));
+    return previous?[previous,...manual.slice(0,4)]:manual.slice(0,5);
+  }
   function promotion(slide,now=Date.now()){
     if(!due(slide,now))return {};
     const {url,storagePath,caption,at}=slide.replacement;
@@ -320,6 +342,6 @@ const Cast = (()=>{
     return playTornadoTone();
   }
 
-  return {due,archive,retainedHistory,versionSaved,promotion,effective,queueError,replacementPanel,changeQueue,watchSlideChanges,status,options,duration,between,time,countdown,alerts,health,notifications,pickWeatherAlert,lookupZip,fetchWeatherAlerts,unlockWeatherAudio,playTornadoTone,playLiveTornadoTone};
+  return {due,archive,studioHistory,retainedHistory,versionSaved,promotion,effective,queueError,replacementPanel,changeQueue,watchSlideChanges,status,options,duration,between,time,countdown,alerts,health,notifications,pickWeatherAlert,lookupZip,fetchWeatherAlerts,unlockWeatherAudio,playTornadoTone,playLiveTornadoTone};
 })();
 if(typeof module!=="undefined")module.exports=Cast;

@@ -58,6 +58,15 @@ service cloud.firestore {
         allow list: if master() || (knownRoom(room) && can(room, "displays"));
         allow get: if master() || (knownRoom(room) && can(room, "displays")) || (owner(uid) && (resource == null || sameRoom(room,resource.data.epoch)));
       }
+      function studioSlot(room, photo) {
+        let meta = /databases/$(database)/documents/artifacts/$(appId)/public/data/roomMeta/$(room);
+        return get(meta).data.get("roomType","opd") == "general"
+          ? photo == "slide_announcement"
+          : opdSlot(photo);
+      }
+      function opdSlot(photo) {
+        return photo in ["slide_fulfillment","slide_department","slide_associate","slide_shoutouts","slide_title"];
+      }
       function validStudioWeek(week) {
         return week is string && week.matches("[0-9]{4}-(0[1-9]|[1-4][0-9]|5[0-3])");
       }
@@ -77,7 +86,7 @@ service cloud.firestore {
         allow create: if signed() && knownRoom(room) && can(room,"generate")
           && request.resource.data.keys().hasOnly(["uid","photoId","week"])
           && request.resource.data.uid == request.auth.uid
-          && request.resource.data.photoId in ["slide_fulfillment","slide_department","slide_associate","slide_shoutouts","slide_title"]
+          && studioSlot(room, request.resource.data.photoId)
           && (!("week" in request.resource.data) || validStudioWeek(request.resource.data.week))
           && matchesImage(publishedPhoto());
       }
@@ -92,7 +101,7 @@ service cloud.firestore {
           let data = request.resource.data;
           return knownRoom(room) && can(room,"generate") && validStudioWeek(week) &&
             data.keys().hasOnly(["slides","photoId","file"]) &&
-            data.photoId in ["slide_fulfillment","slide_department","slide_associate","slide_shoutouts","slide_title"] &&
+            opdSlot(data.photoId) && studioSlot(room, data.photoId) &&
             data.file is string && data.file.matches("[a-f0-9-]+_WaltonCast_[A-Za-z_]+[.]jpg") &&
             data.slides is map && data.slides[data.photoId] == data.file &&
             matchesNewPublication(data);
@@ -109,7 +118,7 @@ service cloud.firestore {
           return exists(policy) && get(policy).data.review == true;
         }
         function generated() {
-          return photo in ["slide_fulfillment","slide_department","slide_associate","slide_shoutouts","slide_title"]
+          return studioSlot(room, photo)
             && request.resource.data.get("source","") == "slide-metrics";
         }
         function publishable(isMaster) {

@@ -501,6 +501,16 @@ exports.slideActivity = onDocumentWrittenWithAuthContext(ROOT+"/rooms/{room}/pho
     action,room,detail,uid,username});
 });
 
+function normalizeRoomType(type) {
+  return type === "general" ? "general" : "opd";
+}
+
+function validateRoomType(type) {
+  if (type !== "opd" && type !== "general")
+    throw new HttpsError("invalid-argument", "Choose OPD or General.");
+  return type;
+}
+
 exports.listRooms = onCall(async request => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Sign-in required.");
   await requireActiveMasterSession(request.auth.uid);
@@ -508,6 +518,7 @@ exports.listRooms = onCall(async request => {
   const snap = await db.collection(`artifacts/${APP_ID}/public/data/roomMeta`).get();
   const rooms = snap.docs.map(d => ({
     id: d.id,
+    roomType: normalizeRoomType(d.data()?.roomType),
     hasPassword: Boolean(d.data() && d.data().passwordHash)
   }));
   rooms.sort((a, b) => a.id.localeCompare(b.id));
@@ -518,14 +529,28 @@ exports.createRoom = onCall(async request => {
   const uid = identity(request);
   const room = roomName(request.data?.roomCode);
   const secret = password(request.data?.password, true);
+  const roomType = validateRoomType(request.data?.roomType ?? "opd");
   return db.runTransaction(async tx => {
     await requireActiveMasterSession(uid, tx);
     const ref = roomMeta(room);
     if ((await tx.get(ref)).exists) throw new HttpsError("already-exists", "Room already exists.");
     const record = await credentials(secret);
     await revoke(tx, roomPath(room) + "/adminSessions", roomPath(room) + "/trustedKiosks");
-    tx.create(ref, { ...record, createdAt: timestamp(), kioskEpoch: randomHex() });
+    tx.create(ref, { ...record, roomType, createdAt: timestamp(), kioskEpoch: randomHex() });
     return { ok: true, roomCode: room };
+  });
+});
+
+exports.setRoomType = onCall(async request => {
+  const uid = identity(request);
+  const room = roomName(request.data?.roomCode);
+  const roomType = validateRoomType(request.data?.roomType);
+  const ref = roomMeta(room);
+  return db.runTransaction(async tx => {
+    await requireActiveMasterSession(uid, tx);
+    if (!(await tx.get(ref)).exists) throw new HttpsError("not-found", "Room unavailable.");
+    tx.update(ref, { roomType });
+    return { roomType };
   });
 });
 
@@ -827,9 +852,10 @@ exports.checkRoomStatus = onCall(async request => {
   const uid = identity(request);
   const room = roomName(request.data?.roomCode);
   const session = await db.doc(roomPath(room) + "/adminSessions/" + uid).get();
-  const unlocked = active(session) && Boolean((await roomMeta(room).get()).data()?.passwordHash);
+  const meta = active(session) ? (await roomMeta(room).get()).data() : null;
+  const unlocked = Boolean(meta?.passwordHash);
   const review = unlocked && !!(await db.doc(roomPath(room)+"/broadcast/policy").get()).data()?.review;
-  return { exists: unlocked, unlocked, review, canGenerate:unlocked && (!session.data().username || (Array.isArray(session.data().rights) && session.data().rights.includes("generate"))) };
+  return { exists: unlocked, unlocked, review, ...(unlocked ? {roomType: normalizeRoomType(meta.roomType)} : {}), canGenerate:unlocked && (!session.data().username || (Array.isArray(session.data().rights) && session.data().rights.includes("generate"))) };
 });
 
 // Replace the previously deployed callable so old clients cannot bypass Control Center.
@@ -846,6 +872,46 @@ exports.lockRoom = onCall(async request => {
 });
 
 // Check only display heartbeats. Missing room parent documents are valid in Firestore.
+const { unusedStudioImage } = require("./studio-cleanup.cjs");
+
+// Inspect one page per day. Only block writes if a deletion is likely,
+// then recheck all rooms under the same lock as manual image cleanup.
+async function cleanStudioImages() {
+  const prefix = `artifacts/${APP_ID}/public/rooms/`;
+  const bucket = getStorage().bucket();
+  const cursor = db.doc(ROOT + "/system/studioCleanup");
+  const pageToken = (await cursor.get()).data()?.pageToken || undefined;
+  const [files, next] = await bucket.getFiles({ prefix, pageToken, autoPaginate:false, maxResults:500 });
+  const used = await referencedRoomImages(prefix);
+  const candidates = files.filter(file => unusedStudioImage(file, prefix, used, Date.now()));
+  if (candidates.length) {
+    const id = randomHex(), until = Date.now() + 120000;
+    await db.runTransaction(async tx => {
+      await requireSlideWritesOpen(tx);
+      tx.set(imageCleanupLock, { id, until });
+    });
+    try {
+      const live = await referencedRoomImages(prefix);
+      for (const file of candidates.slice(0, CLEANUP_BATCH_SIZE)) {
+        if (Date.now() >= until - 65000) return;
+        if (live.has(file.name)) continue;
+        try {
+          await bucket.file(file.name, {
+            preconditionOpts: { ifGenerationMatch: file.metadata.generation }
+          }).delete();
+        } catch (error) {
+          if (![404, 412].includes(Number(error.code))) console.warn("Studio cleanup failed", error.code);
+        }
+      }
+    } finally {
+      await db.runTransaction(async tx => {
+        if ((await tx.get(imageCleanupLock)).data()?.id === id) tx.delete(imageCleanupLock);
+      });
+    }
+  }
+  await cursor.set({ pageToken: next?.pageToken || "" });
+}
+
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 exports.purgeOfflineDisplays = onSchedule({
   schedule: "0 0,12 * * *",
@@ -853,7 +919,7 @@ exports.purgeOfflineDisplays = onSchedule({
   maxInstances: 1,
   concurrency: 1,
   timeoutSeconds: 120
-}, async () => {
+}, async event => {
   const cutoff = Timestamp.fromMillis(Date.now() - 100000 - 30 * 60000);
   const rooms = await db.collection(`artifacts/${APP_ID}/public/data/rooms`).listDocuments();
   let removed = 0;
@@ -883,6 +949,7 @@ exports.purgeOfflineDisplays = onSchedule({
     await Promise.all(rooms.slice(i, i + 5).map(cleanRoom));
   }
   if (removed) console.log("Expired display records removed", removed);
+  if (new Date(event.scheduleTime).getUTCHours() === 0) await cleanStudioImages();
 });
 
 // A TV has its own Firebase identity. Device grants never mint admin sessions.
