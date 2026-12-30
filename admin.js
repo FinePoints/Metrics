@@ -747,9 +747,9 @@
         $("review").checked=!!snap.data()?.review;
         $("review").disabled=false;
       },()=>showToast("Review settings unavailable.","err")));
-      const link=new URL("tv/?room="+encodeURIComponent(code),location.href);
-      $("tvLink").href=link.href;
-      $("tvLink").textContent=link.href;
+      const shortUrl=new URL("tv",location.href).href+"?"+encodeURIComponent(code);
+      $("tvLink").href=shortUrl;
+      $("tvLink").textContent=shortUrl;
       monitors.push(onSnapshot(collection(db,...roomPath(code),"trustedKiosks"),snap=>{
         const list=$("pairedTVs");
         list.replaceChildren();

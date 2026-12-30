@@ -1820,9 +1820,9 @@ async function signIntoRoom(room,password,remember){
       }
       monitors.push(onSnapshot(doc(db,...roomPath(),"broadcast","notice"),s=>{notice=s.data();showNotice()},error));
       if(allowed("displays") && $("tvLink") && $("pairedTVs")){
-        const link=new URL("tv/?room="+encodeURIComponent(ROOM_CODE),location.href);
-        $("tvLink").href=link.href;
-        $("tvLink").textContent=link.href;
+        const shortUrl=new URL("tv",location.href).href+"?"+encodeURIComponent(ROOM_CODE);
+        $("tvLink").href=shortUrl;
+        $("tvLink").textContent=shortUrl;
         monitors.push(onSnapshot(collection(db,...roomPath(),"trustedKiosks"),snap=>{
           const list=$("pairedTVs");
           list.replaceChildren();

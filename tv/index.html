@@ -6,8 +6,10 @@
   <title>WaltonCast TV</title>
   <script>
     (function(){
+      function dec(s){ try { return decodeURIComponent(s); } catch (e) { return s; } }
       var p = new URLSearchParams(location.search);
-      var room = (p.get("room") || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+      var raw = p.get("room") || (location.search.indexOf("=") === -1 ? dec(location.search.slice(1)) : "") || dec(location.hash.slice(1));
+      var room = raw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
       location.replace("../display.html?trusted=1" + (room ? "&room=" + encodeURIComponent(room) : ""));
     })();
   </script>
