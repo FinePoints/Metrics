@@ -115,6 +115,23 @@ async function seedLegacyRoom(code) {
     assert(await live("OTHER"));
     assert.deepEqual((await masterRow()).rooms,["OTHER"]);
     await call("createRoom","owner",{roomCode:"REMOTE",storeNumber:"2000"});
+    await seedLegacyRoom("1241OPD");
+    await db.doc(root+"roomMeta/1241OPD").update({storeNumber:1241});
+    await seedLegacyRoom("LEGACY");
+    await db.doc(root+"roomMeta/LEGACY").update({storeNumber:""});
+    await seedLegacyRoom("ORIGINAL");
+    const listLead=()=>call("accountRooms","chief-device",{roomCode});
+    const originalCodes=["1241OPD","LEGACY","ORIGINAL"];
+    const before=await listLead();
+    for(const code of originalCodes)assert(before.rooms.includes(code));
+    assert(!before.rooms.includes("REMOTE"));
+    const masterRooms=(await call("listRooms","owner")).rooms;
+    for(const code of originalCodes){
+      assert.equal(masterRooms.find(row=>row.id===code).storeNumber,"1241");
+      assert.equal((await db.doc(root+"roomMeta/"+code).get()).get("storeNumber"),"1241");
+    }
+    assert.deepEqual((await listLead()).rooms,before.rooms);
+    await call("unlockRoom","legacy-shared",{roomCode:"1241OPD",password});
     const directory=()=>local("listStore");
     const store=await directory();
     assert.equal(store.storeNumber,"1241");
@@ -189,6 +206,13 @@ async function seedLegacyRoom(code) {
   await call("accountRooms","backup",{roomCode:grant.roomCode,target:"5000-PICKUP"});
   const settings={roomCode:"5000-PICKUP",action:"updateRoom",name:"Staging",roomType:"general"};
   await call("roomAccounts","backup",settings);
+  const currentType=async()=> (await call("checkRoomStatus","backup",{roomCode:settings.roomCode})).roomType;
+  const activeSession=db.doc(root+"rooms/5000-PICKUP/adminSessions/backup");
+  assert.equal(await currentType(),"general");
+  assert.equal((await activeSession.get()).get("roomType"),"general");
+  await call("setRoomType","owner",{roomCode:settings.roomCode,roomType:"opd"});
+  assert.equal(await currentType(),"opd");
+  assert.equal((await activeSession.get()).get("roomType"),"opd");
   await assert.rejects(call("roomAccounts","backup",{...settings,roomCode:"6000-OPD"}));
   await call("setRoomType","owner",{roomCode:"5000-PICKUP",storeNumber:"6000",roomType:"general"});
   await assert.rejects(call("roomAccounts","backup",settings));

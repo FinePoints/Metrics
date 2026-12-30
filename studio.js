@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "1.3.24";
+const APP_VERSION = "1.3.25";
 const SCHEDULED_REPLACEMENTS_ENABLED = false;
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
@@ -1550,7 +1550,7 @@ async function watchSharedRoomSession(roomCode){
       try {
         const status = await fnMod.httpsCallable(functions, "checkRoomStatus")({roomCode: room});
         if (!current() || version !== snapshotVersion || !navigator.onLine) return;
-        if (!status.data.unlocked) return failed();
+        if (!status.data.unlocked || (status.data.roomCode && status.data.roomCode!==room)) return failed();
         type = status.data.roomType === "general" ? "general" : "opd";
       } catch {
         if (version === snapshotVersion) failed();
@@ -1562,8 +1562,21 @@ async function watchSharedRoomSession(roomCode){
         $("announcementMessage").value = "";
         studioRoom = room;
       }
+      if(studioRoomType!==type && verifiedConnection.unlocked){
+        showToast(type==="general" ? "Room changed to General announcements." : "Room changed to OPD metrics.","success");
+      }
       studioRoomType = type;
       $("slideshowRemember").checked=rememberedLogin();
+      if(changed){
+        const url=new URL(location.href);
+        if(normalizeRoomCode(url.searchParams.get("room"))===room){
+          try{
+            commitLogin(room,rememberedLogin());
+            url.searchParams.delete("room");
+            history.replaceState(history.state,"",url);
+          }catch{}
+        }
+      }
       connectionState("ready",room,expiresAt);
       if(changed){
         WaltonCast.roomSelector({
@@ -1719,6 +1732,12 @@ function initSlideshowControls() {
   } catch {
     roomInput.value = tabRoom() || DEFAULT_ROOM_CODE;
   }
+
+  // A link from Display or the account picker identifies this navigation's room.
+  // Verify that exact room before replacing any remembered login.
+  const url=new URL(location.href);
+  const requestedRoom=normalizeRoomCode(url.searchParams.get("room"));
+  if(requestedRoom)roomInput.value=requestedRoom;
 
   roomInput.addEventListener("input", () => {
     editingRoom=true;

@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.3.24";
+    const APP_VERSION = "1.3.25";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -530,6 +530,11 @@ async function signIntoRoom(room,password,remember){
       if((activeDisplayTab==="settings"&&!controls)||(activeDisplayTab==="accounts"&&accountPanel.hidden))setDisplayTab("live");
       const studio=document.querySelector('.cast-nav a[href^="index"]');
       if(studio)studio.hidden=!allowed("generate");
+      if(unlocked && !trusted && allowed("generate")){
+        for(const link of document.querySelectorAll('a[href^="index.html"]')){
+          link.href="index.html?room="+encodeURIComponent(ROOM_CODE);
+        }
+      }
       if(!unlocked && !$("roomTools").hidden)closeModal("roomTools");
       $("uploadOpenBtn").hidden = !unlocked||!allowed("edit");
       $("lockAdminBtn").hidden = !unlocked;

@@ -112,7 +112,8 @@ $("login").onsubmit=async e=>{
     }
     localStorage.setItem("sm_slideshow_remember",remember?"1":"0");
     localStorage.setItem("sm_room_login_v3",remember?"1":"0");
-    location.replace(display||!canGenerate?"display.html?room="+encodeURIComponent(roomCode):"index.html");
+    const page=display||!canGenerate ? "display.html" : "index.html";
+    location.replace(page+"?room="+encodeURIComponent(roomCode));
   }catch(err){
     error.textContent=err.code?.startsWith("functions/")?err.message:"Could not sign in. Check your connection and browser storage.";
   }finally{$("send").disabled=false}
