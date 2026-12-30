@@ -645,7 +645,7 @@
     body.trusted #adminGateModal .helper-text, body.trusted #exitKioskBtn,
     body.trusted #welcomeQrBox,body.trusted .welcome-actions,
     body.trusted #welcomeCard p,body.trusted .topbar,body.trusted .controlbar {display:none!important}
-    body.room-locked > :not(#adminGateModal,#ncAbout,#ncNotice){display:none!important}
+    body.room-locked > :not(#adminGateModal,#approveTvModal,#ncAbout,#ncNotice){display:none!important}
     body.room-locked #adminGateModal{background:#001e3c}
     body.room-locked #adminGateModal .modal{overflow:auto}
   
@@ -793,12 +793,12 @@
 #roomAccounts #raRemove{color:#a10d22;background:#fff0f2}
 #raStatus:not(:empty){font-weight:600;margin:10px 0}
 </style>
-  <!-- const APP_VERSION = "1.3.31"; -->
-  <script defer src="updates.js?v=1.3.31" data-version="1.3.31"></script>
-  <link rel="stylesheet" href="shared.css?v=1.3.31">
-  <link rel="stylesheet" href="operations.css?v=1.3.31">
-  <script defer src="shared.js?v=1.3.31"></script>
-  <script defer src="operations.js?v=1.3.31"></script>
+  <!-- const APP_VERSION = "1.3.32"; -->
+  <script defer src="updates.js?v=1.3.32" data-version="1.3.32"></script>
+  <link rel="stylesheet" href="shared.css?v=1.3.32">
+  <link rel="stylesheet" href="operations.css?v=1.3.32">
+  <script defer src="shared.js?v=1.3.32"></script>
+  <script defer src="operations.js?v=1.3.32"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -1171,6 +1171,7 @@
         <div class="field">
           <label for="approveTvRoom">Room</label>
           <select id="approveTvRoom" required></select>
+          <a id="approveTvSwitch" href="access.html?to=display" class="helper-text" style="margin-top:4px;color:#005fae;font-weight:600;text-decoration:none;">Sign in to a different account or room</a>
         </div>
         <div class="field">
           <label for="approveTvName">Kiosk Name</label>
@@ -1279,6 +1280,6 @@
     <div class="nws-foot">This test clears automatically</div>
   </aside>
   <aside id="alertScreen" hidden role="alert"><strong>IMPORTANT ANNOUNCEMENT</strong><div id="alertBody"></div><button id="alertStop" hidden>End announcement</button></aside>
-  <script type="module" src="display.js?v=1.3.31"></script>
+  <script type="module" src="display.js?v=1.3.32"></script>
 </body>
 </html>

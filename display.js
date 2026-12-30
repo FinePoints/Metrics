@@ -1,6 +1,6 @@
     window.__opdDisplayBooted = true;
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { initializeAuth, browserLocalPersistence, browserSessionPersistence, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getAuth, initializeAuth, browserLocalPersistence, browserSessionPersistence, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import {
       getFirestore, runTransaction, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
       collection, onSnapshot, serverTimestamp, writeBatch, getDocsFromServer, query, limit
@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.3.31";
+    const APP_VERSION = "1.3.32";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -2336,30 +2336,58 @@ async function signIntoRoom(room,password,remember){
         }
       },()=>{});
     }
-    function openApproveTvModal(){
-      if(!pendingApproveTv || !$("approveTvModal"))return;
+    let masterApp=null, masterApproveFns=null, approveViaMaster=false;
+    async function loadMasterRooms(){
+      try{
+        if(!masterApp)masterApp=initializeApp(FIREBASE_CONFIG);
+        const mAuth=getAuth(masterApp);
+        await mAuth.authStateReady();
+        if(!mAuth.currentUser)return null;
+        const fns=getFunctions(masterApp);
+        const {data}=await httpsCallable(fns,"listRooms")();
+        if(!Array.isArray(data?.rooms)||!data.rooms.length)return null;
+        masterApproveFns=fns;
+        return data.rooms
+          .map(r=>({code:r.id,name:(r.name||r.id).trim()||r.id}))
+          .sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:"base"}));
+      }catch{return null;}
+    }
+    function populateApproveTvRooms(rooms,preferred){
       const sel=$("approveTvRoom");
-      if(sel){
-        sel.replaceChildren();
-        const opt=document.createElement("option");
-        opt.value=ROOM_CODE;opt.textContent=ROOM_CODE;
-        sel.append(opt);
-        sel.value=ROOM_CODE;
-        if(signedAccount?.username){
-          httpsCallable(functions,"accountRooms")({roomCode:ROOM_CODE}).then(({data})=>{
-            if(!Array.isArray(data?.rooms)||!data.rooms.length)return;
-            const prev=sel.value||ROOM_CODE;
-            sel.replaceChildren();
-            data.rooms.forEach(code=>{
-              const o=document.createElement("option");
-              o.value=code;
-              const label=data.roomNames?.[code];
-              o.textContent=label && label!==code ? `${code} — ${label}` : code;
-              sel.append(o);
-            });
-            if(data.rooms.includes(prev))sel.value=prev;
-          }).catch(()=>{});
-        }
+      if(!sel||!rooms.length)return;
+      const prev=preferred||sel.value||ROOM_CODE;
+      sel.replaceChildren();
+      rooms.forEach(({code,name})=>{
+        const o=document.createElement("option");
+        o.value=code;
+        o.textContent=name||code;
+        sel.append(o);
+      });
+      if(rooms.some(r=>r.code===prev))sel.value=prev;
+    }
+    function openApproveTvModal(masterRooms=null){
+      if(!pendingApproveTv || !$("approveTvModal"))return;
+      approveViaMaster=Boolean(Array.isArray(masterRooms) && masterRooms.length);
+      if(approveViaMaster){
+        populateApproveTvRooms(masterRooms,ROOM_CODE);
+      }else{
+        populateApproveTvRooms(ROOM_CODE ? [{code:ROOM_CODE,name:ROOM_CODE}] : [],ROOM_CODE);
+        loadMasterRooms().then(rooms=>{
+          if(rooms){
+            approveViaMaster=true;
+            populateApproveTvRooms(rooms,ROOM_CODE);
+            return;
+          }
+          if(signedAccount?.username){
+            httpsCallable(functions,"accountRooms")({roomCode:ROOM_CODE}).then(({data})=>{
+              if(!Array.isArray(data?.rooms)||!data.rooms.length)return;
+              const items=data.rooms
+                .map(code=>({code,name:(data.roomNames?.[code]||code).trim()||code}))
+                .sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:"base"}));
+              populateApproveTvRooms(items,ROOM_CODE);
+            }).catch(()=>{});
+          }
+        });
       }
       $("approveTvDesc").textContent=`Approving TV ${pendingApproveTv.slice(-6)}. Choose the room and give it a friendly name so you can recognize it in Live Displays.`;
       $("approveTvName").value="";
@@ -2395,11 +2423,20 @@ async function signIntoRoom(room,password,remember){
             if(/^[A-Za-z0-9_-]{4,128}$/.test(saved))pendingApproveTv=saved;
           }catch{}
         }
+        if(pendingApproveTv){
+          loadMasterRooms().then(rooms=>{
+            if(rooms && pendingApproveTv && !$("approveTvModal")?.classList.contains("open")){
+              openApproveTvModal(rooms);
+            }
+          });
+        }
         $("approveTvModal")?.querySelector('[data-close-modal="approveTvModal"]')?.addEventListener("click",()=>setPendingApproveTv(""));
         if($("approveTvForm")){
           $("approveTvForm").addEventListener("submit",async e=>{
             e.preventDefault();
-            const targetRoom=normalizeRoomCode($("approveTvRoom")?.value || ROOM_CODE);
+            const sel=$("approveTvRoom");
+            const targetRoom=normalizeRoomCode(sel?.value || ROOM_CODE);
+            const targetLabel=sel?.selectedOptions?.[0]?.textContent || targetRoom;
             if(!pendingApproveTv || !targetRoom)return;
             const label=$("approveTvName").value.trim();
             if(!label){$("approveTvName").focus();return;}
@@ -2407,15 +2444,19 @@ async function signIntoRoom(room,password,remember){
             $("approveTvErr").hidden=true;
             let switched=false;
             try{
-              if(targetRoom!==ROOM_CODE){
-                switchingRoom=true;
-                await httpsCallable(functions,"accountRooms")({roomCode:ROOM_CODE,target:targetRoom});
-                switched=true;
+              if(approveViaMaster && masterApproveFns){
+                await httpsCallable(masterApproveFns,"manageTrustedKiosk")({action:"approve",roomCode:targetRoom,deviceId:pendingApproveTv,label});
+              }else{
+                if(targetRoom!==ROOM_CODE){
+                  switchingRoom=true;
+                  await httpsCallable(functions,"accountRooms")({roomCode:ROOM_CODE,target:targetRoom});
+                  switched=true;
+                }
+                await httpsCallable(functions,"manageTrustedKiosk")({action:"approve",roomCode:targetRoom,deviceId:pendingApproveTv,label});
               }
-              await httpsCallable(functions,"manageTrustedKiosk")({action:"approve",roomCode:targetRoom,deviceId:pendingApproveTv,label});
               setPendingApproveTv("");
               closeModal("approveTvModal");
-              showToast(`Approved "${label}" for ${targetRoom}!`,"ok");
+              showToast(`Approved "${label}" for ${targetLabel}!`,"ok");
               if(switched){
                 commitLogin(targetRoom,rememberedLogin());
                 finishRoomLogin(targetRoom);
