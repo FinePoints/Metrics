@@ -115,6 +115,23 @@ async function seedLegacyRoom(code) {
     assert(await live("OTHER"));
     assert.deepEqual((await masterRow()).rooms,["OTHER"]);
     await call("createRoom","owner",{roomCode:"REMOTE",storeNumber:"2000"});
+    await seedLegacyRoom("1241OPD");
+    await db.doc(root+"roomMeta/1241OPD").update({storeNumber:1241});
+    await seedLegacyRoom("LEGACY");
+    await db.doc(root+"roomMeta/LEGACY").update({storeNumber:""});
+    await seedLegacyRoom("ORIGINAL");
+    const listLead=()=>call("accountRooms","chief-device",{roomCode});
+    const originalCodes=["1241OPD","LEGACY","ORIGINAL"];
+    const before=await listLead();
+    for(const code of originalCodes)assert(before.rooms.includes(code));
+    assert(!before.rooms.includes("REMOTE"));
+    const masterRooms=(await call("listRooms","owner")).rooms;
+    for(const code of originalCodes){
+      assert.equal(masterRooms.find(row=>row.id===code).storeNumber,"1241");
+      assert.equal((await db.doc(root+"roomMeta/"+code).get()).get("storeNumber"),"1241");
+    }
+    assert.deepEqual((await listLead()).rooms,before.rooms);
+    await call("unlockRoom","legacy-shared",{roomCode:"1241OPD",password});
     const directory=()=>local("listStore");
     const store=await directory();
     assert.equal(store.storeNumber,"1241");

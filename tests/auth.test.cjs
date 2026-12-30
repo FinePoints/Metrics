@@ -785,3 +785,33 @@ test("Master Admin can rename a lead without replacing credentials or store acce
     role:"viewer",rooms:["AA"]});
   assert.equal((await login("staff")).rights.length,0);
 });
+
+test("1241 leads see legacy rooms before and after Master Admin opens the directory",async()=>{
+  const {call,legacy,seed,get}=fixture();
+  legacy(master,"master");
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  await call("createRoom","owner",{roomCode:"1241-NEW",storeNumber:"1241"});
+  for(const [code,storeNumber] of [["1241OPD",1241],["BREAK"," "],["OLD",undefined],["REMOTE",5678]]){
+    legacy("roomMeta/"+code,"sharedpass");
+    if(storeNumber!==undefined)seed("roomMeta/"+code,{...get("roomMeta/"+code),storeNumber});
+  }
+  const lead={username:"lead",password:"initial"};
+  await call("manageAccounts","owner",{...lead,action:"create",role:"admin",rooms:["1241-NEW"]});
+  const expected="1241-NEW,1241OPD,BREAK,OLD";
+  const login=await call("accountLogin","phone",lead);
+  assert.equal(login.rooms.map(row=>row.code).sort().join(","),expected);
+  const select=target=>call("accountRooms","phone",{roomCode:login.roomCode,target});
+  assert.equal((await select()).rooms.join(","),expected);
+  await assert.rejects(select("REMOTE"),denied);
+  await select("1241OPD");
+  const directory=await call("roomAccounts","phone",{roomCode:"1241OPD",action:"listStore"});
+  assert.equal(directory.rooms.join(","),expected);
+  await call("listRooms","owner");
+  for(const code of expected.split(","))assert.equal(get("roomMeta/"+code).storeNumber,"1241");
+  assert.equal(get("roomMeta/REMOTE").storeNumber,"5678");
+  assert.equal((await call("accountRooms","phone",{roomCode:"1241OPD"})).rooms.join(","),expected);
+  await call("unlockRoom","shared",{roomCode:"1241OPD",password:"sharedpass"});
+  await call("manageAccounts","owner",{action:"create",username:"staff",password:"initial",role:"editor",rooms:["1241-NEW"]});
+  const staff=await call("accountLogin","staff",{username:"staff",password:"initial"});
+  assert.equal(staff.rooms.length,1);
+});

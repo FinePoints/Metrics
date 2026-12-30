@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.3.24";
+    const APP_VERSION = "1.3.25";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -63,11 +63,20 @@
       return Boolean(state.masterInitialized && state.masterUnlocked);
     }
 
+    // The room and account directories may come from different function versions.
+    function normalizeStoreRooms(rooms) {
+      return rooms.map(room=>{
+        const number=String(room.storeNumber ?? "").trim();
+        const storeNumber=/^[0-9]{1,6}$/.test(number) ? String(Number(number)) : number || "1241";
+        return {...room,storeNumber};
+      });
+    }
+
     async function refreshRoomListFromServer(preferredRoom = null, forceSelect = false) {
       if (!functions || !isMasterUnlocked()) return;
       try {
         const res = await httpsCallable(functions, "listRooms")({});
-        state.rooms = (res.data && Array.isArray(res.data.rooms)) ? res.data.rooms : [];
+        state.rooms = (res.data && Array.isArray(res.data.rooms)) ? normalizeStoreRooms(res.data.rooms) : [];
         const target = preferredRoom && state.rooms.some(r => r.id === preferredRoom)
           ? preferredRoom
           : (state.rooms.some(r => r.id === state.selectedRoom) ? state.selectedRoom : (state.rooms[0]?.id || ""));
@@ -1017,9 +1026,10 @@
       try{
         const {data}=await accountApi({action:"list"});
         if(!isMasterUnlocked() || state.selectedRoom!==roomCode || $("accounts").open)return;
-        const store=data.rooms.find(room=>room.code===roomCode)?.storeNumber;
+        const rooms=normalizeStoreRooms(data.rooms);
+        const store=rooms.find(room=>room.code===roomCode)?.storeNumber;
         if(!store)throw Error("Missing store assignment");
-        const codes=new Set(data.rooms.filter(room=>room.storeNumber===store).map(room=>room.code));
+        const codes=new Set(rooms.filter(room=>room.storeNumber===store).map(room=>room.code));
         if(hasStoreLead(data.accounts,codes))return;
         if(!confirm(`Store ${store} has no active Store Lead. Create a Store Lead account now?`))return;
         pendingLead={data,codes,store};
@@ -1037,7 +1047,7 @@
       try{
         const data=lead?.data ?? (await accountApi({action:"list"})).data;
         if(generation!==userGeneration||!isMasterUnlocked())return;
-        directory=data;
+        directory={...data,rooms:normalizeStoreRooms(data.rooms)};
         directory.accounts.sort((a,b)=>a.username.localeCompare(b.username,undefined,{numeric:true}));
         const sharedRooms=data.rooms.filter(r=>r.hasPassword);
         $("sharedRoom").replaceChildren(...sharedRooms.map(r=>new Option(r.code,r.code)));

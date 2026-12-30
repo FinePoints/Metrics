@@ -254,8 +254,15 @@ function roomAccess(account,key){
   };
 }
 
-// Rooms created before store assignments belong to store 1241.
-const storeOf = meta => meta.storeNumber ?? "1241";
+// Older rooms used numeric IDs or had no store assignment. Keep unrelated
+// invalid IDs separate so they cannot grant access to the default store.
+function storeOf(meta) {
+  const value=meta.storeNumber;
+  if (value==null || (typeof value==="string" && !value.trim())) return "1241";
+  if (typeof value!=="string" && typeof value!=="number") return value;
+  const digits=String(value).trim();
+  return /^[0-9]{1,6}$/.test(digits) && Number(digits)>0 ? String(Number(digits)) : value;
+}
 
 function storeNumber(value) {
   const number = String(value ?? "").trim();
@@ -283,7 +290,7 @@ async function storeDirectory(tx, rooms, store, adminUntil, activeRoom) {
     if (!users.has(row.id)) users.set(row.id,{row,assigned:[]});
     users.get(row.id).assigned.push(code);
   }
-  const leads=await tx.get(db.collection(accountCollection).where("leadStore","==",store));
+  const leads=await tx.get(db.collection(accountCollection).where("leadStore","in",[store,Number(store)]));
   for(const row of leads.docs) users.set(row.id,{row,assigned:[...rooms.keys()]});
   const accounts = [...users.values()].map(({row,assigned}) => {
     const data = row.data();
@@ -329,7 +336,7 @@ async function assignedRoomMetadata(tx, keys) {
 // Older leads were assigned by room key. Expand only an unambiguous store.
 function storeForLead(account, metadata) {
   if (account.role!=="admin") return null;
-  if (account.leadStore || account.setupStore) return account.leadStore || account.setupStore;
+  if (account.leadStore || account.setupStore) return storeNumber(account.leadStore || account.setupStore);
   const stores = new Set(metadata.filter(meta=>meta.accountKey && account.keys.includes(meta.accountKey)).map(storeOf));
   return stores.size===1 ? [...stores][0] : null;
 }
@@ -337,7 +344,7 @@ function storeForLead(account, metadata) {
 async function leadScope(tx, account) {
   if (account.role!=="admin") return null;
   const stored=account.leadStore || account.setupStore;
-  if (stored) return stored;
+  if (stored) return storeNumber(stored);
   const assigned=await assignedRoomMetadata(tx,account.keys);
   return storeForLead(account,assigned.map(row=>row.data()));
 }
@@ -346,7 +353,7 @@ async function accessibleRooms(tx, account, store) {
   if (!store) return assignedRoomMetadata(tx,account.keys);
   const rooms=db.collection(ROOT+"/roomMeta");
   // Legacy rooms with no store field belong to 1241.
-  const result=await tx.get(store==="1241" ? rooms : rooms.where("storeNumber","==",store));
+  const result=await tx.get(store==="1241" ? rooms : rooms.where("storeNumber","in",[store,Number(store)]));
   return result.docs.filter(row=>storeOf(row.data())===store);
 }
 
@@ -823,14 +830,15 @@ exports.listRooms = onCall(async request => {
   await requireActiveMasterSession(request.auth.uid);
 
   const snap = await db.collection(`artifacts/${APP_ID}/public/data/roomMeta`).get();
-  // Persist the legacy default once. Recheck each room in case another
+  // Persist normalized store numbers once. Recheck each room in case another
   // Master Admin moved or renamed it after the directory was read.
-  const legacy = snap.docs.filter(row=>row.data().storeNumber == null);
+  const needsStoreUpdate = row=>row.data().storeNumber!==storeOf(row.data());
+  const legacy = snap.docs.filter(needsStoreUpdate);
   for (let i=0; i<legacy.length; i+=100) {
     await db.runTransaction(async tx=>{
       const batch = await Promise.all(legacy.slice(i,i+100).map(row=>tx.get(row.ref)));
       for (const row of batch) {
-        if (row.exists && row.data().storeNumber == null)
+        if (row.exists && needsStoreUpdate(row))
           tx.update(row.ref,{storeNumber:storeOf(row.data())});
       }
     });
