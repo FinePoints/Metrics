@@ -450,39 +450,56 @@ const WaltonCast = (() => {
   }
 
   let roomRequest = 0;
-  function roomSelector({room, username, call, busy, commit, studio, notify, switching}) {
+  async function roomSelector(options) {
+    const {room, username, call, busy, commit, studio, notify, switching} = options;
     const select = document.getElementById("accountRooms");
     const request = ++roomRequest;
-    select.hidden = true;
     select.onchange = null;
+    select.hidden = !username;
+    select.replaceChildren();
     if (!username) return;
-    call({roomCode:room}).then(({data})=>{
-      if (request !== roomRequest || data.rooms.length < 2) return;
+
+    // Keep the signed-in room visible while Firebase checks the assignments.
+    select.replaceChildren(new Option(room, room));
+    select.dataset.single = "true";
+    select.disabled = true;
+    let refreshLabel = "Refresh rooms";
+    try {
+      const {data} = await call({roomCode:room});
+      if (request !== roomRequest) return;
+      if (!Array.isArray(data.rooms) || !data.rooms.includes(room)) throw Error("Room unavailable");
       select.replaceChildren(...data.rooms.map(code=>{
-        const name=data.roomNames?.[code];
-        return new Option(name && name!==code ? name+" · "+code : code,code);
+        const name = data.roomNames?.[code];
+        return new Option(name && name!==code ? name+" · "+code : code, code);
       }));
+      select.dataset.single = String(data.rooms.length === 1);
+    } catch {
+      if (request !== roomRequest) return;
+      refreshLabel = "Retry loading rooms";
+      notify("Could not load rooms. Choose Retry loading rooms in the room selector.");
+    }
+
+    select.add(new Option(refreshLabel, ""));
+    select.value = room;
+    select.disabled = false;
+    select.onchange = async () => {
+      const target = select.value;
       select.value = room;
-      select.hidden = false;
-      select.disabled = false;
-      select.onchange = async () => {
-        const target = select.value;
-        select.value = room;
-        if (target === room || busy()) return;
-        select.disabled = true;
-        switching(true);
-        try {
-          const {data} = await call({roomCode:room,target});
-          commit(data.roomCode);
-          location.replace(studio && data.canGenerate ? "index.html" :
-            "display.html?room="+encodeURIComponent(data.roomCode));
-        } catch (error) {
-          switching(false);
-          select.disabled = false;
-          notify(error.message || "Could not switch rooms.");
-        }
-      };
-    }).catch(()=>notify("Could not load assigned rooms. Refresh to retry."));
+      if (!target) return roomSelector(options);
+      if (target === room || busy()) return;
+      select.disabled = true;
+      switching(true);
+      try {
+        const {data} = await call({roomCode:room,target});
+        commit(data.roomCode);
+        location.replace(studio && data.canGenerate ? "index.html" :
+          "display.html?room="+encodeURIComponent(data.roomCode));
+      } catch (error) {
+        switching(false);
+        select.disabled = false;
+        notify(error.message || "Could not switch rooms.");
+      }
+    };
   }
 
   return { roleLabel, roomSelector, APP_ID, FIREBASE_CONFIG, normalizeRoomCode, initSessionStart, createRecoveryTools, slidePreviewButton, closeSlidePreview, qrSvg, formatPairCode };

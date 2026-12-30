@@ -242,6 +242,14 @@ button.slide-preview-trigger{
   text-overflow:ellipsis;
 }
 #accountRooms[hidden] { display:none !important; }
+#accountRooms[data-single="true"]:not([hidden]) + .identity {
+  order:-1;
+  margin-right:auto;
+}
+#displayAccount:has(#accountRooms[data-single="true"]:not([hidden])) #connPill {
+  order:-2;
+  margin-right:0;
+}
 #displayAccount:has(#accountRooms:not([hidden])) #toolsTitle {
   position:absolute;
   clip-path:inset(50%);
