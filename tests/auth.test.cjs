@@ -832,7 +832,7 @@ test("libraryAccess tracks active room and master sessions and clears on sign-ou
   legacy(master,"master");
   await call("unlockMasterAdmin","owner",{password:"master"});
   assert(get("libraryAccess/owner")?.expiresAt > Date.now());
-  await call("createRoom","owner",{roomCode:"AA",password:"roompass"});
+  legacy("roomMeta/AA","roompass");
   await call("unlockRoom","shared",{roomCode:"AA",password:"roompass"});
   assert(get("libraryAccess/shared")?.expiresAt > Date.now());
   await call("lockRoom","shared",{roomCode:"AA"});

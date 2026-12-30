@@ -23,6 +23,7 @@ WaltonCast is a static website with a Firebase backend. GitHub repository: FineP
 - Leave production deployment and PR merge to the user unless they explicitly ask you to perform them.
 - Check the Firebase diff before giving deployment instructions. Distinguish new functions from updates to existing functions. Whenever Firebase deployment is required, include a copyable Google Cloud Shell command in both the final chat response and the PR, including for updated functions, rules, or other Firebase targets. Omit deployment commands when no deployment is needed.
 - Use a fenced bash block pinned to the exact release commit and deploy only the changed Firebase targets. Follow the release order in `ROLLOUT.md`, then have the user verify one online kiosk before refreshing the rest.
+- **Live kiosk impact.** Explicitly alert the user in both the PR description (`Rollout`) and final chat response whenever a change could cause currently running kiosks to crash, reload, lose pairing, or stop working (such as changes to `trustedKiosks`, `kioskEpoch`, rules/session checks, or cached asset/service-worker contracts). State clearly when a change is safe for running kiosks.
 
 ## Write on GitHub
 
