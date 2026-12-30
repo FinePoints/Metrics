@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.3.21";
+    const APP_VERSION = "1.3.22";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -288,7 +288,7 @@ async function signIntoRoom(room,password,remember){
       $("raForm").reset();
       $("raForm").hidden=true;
       $("raDirectory").hidden=false;
-      $("leadRooms").hidden=!storeRooms.length;
+      $("leadSettings").hidden=$("leadRooms").hidden=!storeRooms.length;
       editingUser=null;
       assigning=false;
       $("raRooms").replaceChildren();
@@ -297,9 +297,11 @@ async function signIntoRoom(room,password,remember){
       accountRequest++;
       accountPanel.open=false;
       storeRooms=[];
-      $("leadRooms").hidden=true;
+      $("leadSettings").hidden=$("leadRooms").hidden=true;
       $("leadRooms").open=false;
       $("leadRoomForm").reset();
+      $("leadSettings").open=false;
+      $("leadSettingsForm").reset();
       roomUsers=[];
       $("raSearch").value=$("raStatus").textContent="";
       $("raList").replaceChildren();
@@ -360,7 +362,7 @@ async function signIntoRoom(room,password,remember){
       }
       $("raDisable").parentElement.hidden=!!pickRooms;
       $("raDirectory").hidden=true;
-      $("leadRooms").hidden=true;
+      $("leadSettings").hidden=$("leadRooms").hidden=true;
       $("raStatus").textContent="";
       $("raForm").hidden=false;
       $("raName").value=user?.username||"";
@@ -400,6 +402,10 @@ async function signIntoRoom(room,password,remember){
       try{
         if(changed){
           const result=await api({...fields,action});
+          if(action==="updateRoom" && ticket===accountRequest){
+            refreshRoomSelector();
+            $("leadSettings").open=false;
+          }
           if(action==="createRoom" && signedAccount?.username && isAdminUnlocked()){
             refreshRoomSelector();
             $("leadRoomForm").reset();
@@ -416,12 +422,14 @@ async function signIntoRoom(room,password,remember){
         const {data}=await api({action:signedAccount.username?"listStore":"list"});
         if(ticket!==accountRequest)return;
         storeRooms=data.rooms||[];
-        $("leadRooms").hidden=!data.storeNumber;
+        $("currentRoomName").value=data.roomName||ROOM_CODE;
+        $("currentRoomType").value=data.roomType||"opd";
+        $("leadSettings").hidden=$("leadRooms").hidden=!data.storeNumber;
         if(data.storeNumber)$("raScope").textContent="Store "+data.storeNumber+" · Choose Assign rooms to change room access. Choose Manage to edit permissions in "+ROOM_CODE+".";
         roomCutoff=data.adminUntil;
         roomUsers=data.accounts.sort((a,b)=>a.username.localeCompare(b.username));
         drawRoomUsers();
-        status.textContent=saved?"Room accounts updated.":"";
+        status.textContent=action==="updateRoom" ? "Room settings saved." : saved?"Room accounts updated.":"";
       }catch(error){
         if(ticket===accountRequest)status.textContent=(saved?"Saved. Refresh to reload. ":"")+error.message;
       }finally{if(ticket===accountRequest)busy(false)}
@@ -430,6 +438,10 @@ async function signIntoRoom(room,password,remember){
       if(!accountPanel.open||accountPanel.hidden)return clearRoomUsers();
       $("raScope").textContent="Manage individual access for "+ROOM_CODE+" only.";
       roomRequest("list");
+    };
+    $("leadSettingsForm").onsubmit=e=>{
+      e.preventDefault();
+      roomRequest("updateRoom",{name:$("currentRoomName").value,roomType:$("currentRoomType").value});
     };
     $("leadRoomForm").onsubmit=e=>{
       e.preventDefault();

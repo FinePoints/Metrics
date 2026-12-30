@@ -525,12 +525,12 @@
     @media(min-width:760px){.recover-row{grid-template-columns:84px minmax(0,1fr) auto}.recover-actions{grid-column:3}}
   
 </style>
-  <!-- const APP_VERSION = "1.3.21"; -->
-  <script defer src="updates.js?v=1.3.21" data-version="1.3.21"></script>
-  <link rel="stylesheet" href="shared.css?v=1.3.21">
-  <link rel="stylesheet" href="operations.css?v=1.3.21">
-  <script defer src="shared.js?v=1.3.21"></script>
-  <script defer src="operations.js?v=1.3.21"></script>
+  <!-- const APP_VERSION = "1.3.22"; -->
+  <script defer src="updates.js?v=1.3.22" data-version="1.3.22"></script>
+  <link rel="stylesheet" href="shared.css?v=1.3.22">
+  <link rel="stylesheet" href="operations.css?v=1.3.22">
+  <script defer src="shared.js?v=1.3.22"></script>
+  <script defer src="operations.js?v=1.3.22"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -884,7 +884,11 @@
               </div>
               <div id="setupStoreFields" hidden>
                 <label>New store number<input id="setupStore" inputmode="numeric" pattern="[0-9]{1,6}" maxlength="6"></label>
-                <small>Give the Store Lead their username and password. They can leave the room code blank at sign-in to create the first room.</small>
+                <small>Give the Store Lead their username and password. They can create the first room when they sign in.</small>
+              </div>
+              <div id="leadScope" hidden>
+                <label>Store<select id="leadStore"></select></label>
+                <small>Store Leads manage every current and future room in their store.</small>
               </div>
               <h3 id="assignmentTitle">Assigned rooms</h3>
               <div id="userRooms" class="cast-checks"></div>
@@ -1012,6 +1016,6 @@
     </section>
   </main>
 
-  <script type="module" src="admin.js?v=1.3.21"></script>
+  <script type="module" src="admin.js?v=1.3.22"></script>
 </body>
 </html>

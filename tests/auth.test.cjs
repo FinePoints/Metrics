@@ -680,3 +680,38 @@ test("store setup grants the first room once and restricts new rooms to named le
   assert.equal(get("roomMeta/NEXT").roomType,"opd");
   assert(!get("roomMeta/NEXT").passwordHash);
 });
+
+test("existing Store Leads manage current and future rooms only in their store",async()=>{
+  const {call,legacy,get,seed}=fixture();
+  legacy(master,"master");
+  legacy("roomMeta/OLD","roompass");
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  const manage=data=>call("manageAccounts","owner",data);
+  const credentials={username:"lead",password:"initial"};
+  await manage({...credentials,action:"create",role:"admin",rooms:["OLD"]});
+  const {leadStore,...oldAccount}=get("accounts/lead");
+  seed("accounts/lead",oldAccount);
+  const add=(roomCode,storeNumber)=>call("createRoom","owner",{roomCode,storeNumber});
+  await add("SECOND","1241");
+  await add("REMOTE","5678");
+  const login=await call("accountLogin","phone",credentials);
+  assert.equal(login.rooms.map(r=>r.code).join(","),"OLD,SECOND");
+  await add("NEW","1241");
+  const select=target=>call("accountRooms","phone",{roomCode:"OLD",target});
+  assert.equal((await select()).rooms.join(","),"NEW,OLD,SECOND");
+  await assert.rejects(select("REMOTE"),denied);
+  await assert.rejects(call("accountLogin","other",{...credentials,roomCode:"REMOTE"}),denied);
+  await select("NEW");
+  assert.deepEqual([...get("rooms/NEW/adminSessions/phone").rights],["generate","edit","delete","approve","displays"]);
+  const edit=fields=>call("roomAccounts","phone",{roomCode:"NEW",action:"updateRoom",name:"Breakroom",roomType:"general",...fields});
+  await assert.rejects(edit({storeNumber:"5678"}),denied);
+  await edit({});
+  assert.equal(get("roomMeta/NEW").name,"Breakroom");
+  await call("setRoomType","owner",{roomCode:"NEW",roomType:"general",storeNumber:"5678"});
+  assert(!get("rooms/NEW/adminSessions/phone"));
+  await assert.rejects(edit({}),denied);
+  await call("accountLogin","second",{...credentials,roomCode:"SECOND"});
+  const user=(await manage({action:"list"})).accounts[0];
+  await manage({...user,action:"update",disabled:true});
+  assert(!get("rooms/SECOND/adminSessions/second"));
+});
