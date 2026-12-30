@@ -525,12 +525,12 @@
     @media(min-width:760px){.recover-row{grid-template-columns:84px minmax(0,1fr) auto}.recover-actions{grid-column:3}}
   
 </style>
-  <!-- const APP_VERSION = "1.3.22"; -->
-  <script defer src="updates.js?v=1.3.22" data-version="1.3.22"></script>
-  <link rel="stylesheet" href="shared.css?v=1.3.22">
-  <link rel="stylesheet" href="operations.css?v=1.3.22">
-  <script defer src="shared.js?v=1.3.22"></script>
-  <script defer src="operations.js?v=1.3.22"></script>
+  <!-- const APP_VERSION = "1.3.23"; -->
+  <script defer src="updates.js?v=1.3.23" data-version="1.3.23"></script>
+  <link rel="stylesheet" href="shared.css?v=1.3.23">
+  <link rel="stylesheet" href="operations.css?v=1.3.23">
+  <script defer src="shared.js?v=1.3.23"></script>
+  <script defer src="operations.js?v=1.3.23"></script>
 </head>
 <body>
   <div id="sessionWait" hidden>
@@ -871,7 +871,7 @@
             <h3 id="editHeading" tabindex="-1"></h3>
             <fieldset id="userFields" disabled>
               <div class="cast-grid">
-                <label>Username<input id="userName" required autocapitalize="none" spellcheck="false" maxlength="40" placeholder="e.g. casey.s"></label>
+                <label>Username<input id="userName" required minlength="3" autocapitalize="none" spellcheck="false" maxlength="40" placeholder="e.g. casey.s"></label>
                 <label>Role<select id="userRole"><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Store Lead</option><option value="custom">Custom</option></select></label>
               </div>
               <small>Every account can view slides in its assigned rooms. Choose a role or check individual permissions to create a custom role.</small>
@@ -1016,6 +1016,6 @@
     </section>
   </main>
 
-  <script type="module" src="admin.js?v=1.3.22"></script>
+  <script type="module" src="admin.js?v=1.3.23"></script>
 </body>
 </html>

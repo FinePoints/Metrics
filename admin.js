@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.3.22";
+    const APP_VERSION = "1.3.23";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -869,7 +869,7 @@
       currentUserRecord=user||null;
       accountDirty=false;
       $("userName").value=user?.username||"";
-      $("userName").readOnly=!!user;
+      settingsDirty=false;
       $("userRole").value=user?.role||"viewer";
       const existingStore=user?.setupStore && directory.rooms.some(room=>room.storeNumber===user.setupStore);
       storeSetupFields(!!user?.setupStore && !existingStore,existingStore?"":user?.setupStore);
@@ -915,7 +915,7 @@
     }
     const roleNames={viewer:"Viewer",editor:"Editor",admin:"Store Lead",custom:"Custom"};
     const rightNames={generate:"Studio",edit:"Upload & edit",delete:"Delete",approve:"Approve",displays:"Displays"};
-    let accountDirty=false,accountBusy=false,statusTimer;
+    let accountDirty=false,settingsDirty=false,accountBusy=false,statusTimer;
     function accountStatus(user){
       if(user.disabled)return "Disabled";
       if(user.until && user.until<=Date.now())return "Expired";
@@ -1074,7 +1074,7 @@
       try{
         await accountApi(input);
         if(generation!==userGeneration||!isMasterUnlocked())return;
-        if(input.action==="create")resetFilters();
+        if(input.action==="create" || input.newUsername)resetFilters();
         await loadAccounts(message,$("sharedRoom").value);
         if($("desk").open)desk();
       }catch(e){
@@ -1106,14 +1106,27 @@
       if(accountDirty&&!confirm("Discard unsaved account changes?"))return;
       showDirectory();drawAccounts();$("findUser").focus();
     };
-    $("accountForm").oninput=()=>accountDirty=true;
+    $("accountForm").oninput=event=>{
+      accountDirty=true;
+      if(event.target!==$("userName"))settingsDirty=true;
+    };
     $("rights").onchange=()=>{$("userRole").value="custom"};
     $("userRole").onchange=renderRights;
     $("sharedRoom").onchange=renderShared;
     $("userPass").oninput=()=>{if($("userPass").value)$("userForce").checked=true};
     $("accountForm").onsubmit=e=>{
       e.preventDefault();
-      const username=$("userName").value.trim().toLowerCase(),password=$("userPass").value;
+      const newUsername=$("userName").value.trim().toLowerCase();
+      const username=currentUserRecord?.username || newUsername;
+      const renaming=username!==newUsername;
+      const password=$("userPass").value;
+      const prompt=renaming ? "Rename "+username+" to "+newUsername+" and sign them out of all rooms?" :
+        "Save changes to "+username+" and sign them out of all rooms?";
+      if(renaming && !settingsDirty && !password){
+        if(confirm(prompt))saveAccount({action:"rename",username,newUsername,revision:currentUserRecord.revision},
+          "Username changed to "+newUsername+".");
+        return;
+      }
       if(password && (!password.trim() || Array.from(password).length<6))return $("userMessage").textContent="Password must be at least 6 non-space characters.";
       if(password!==$("userRepeat").value)return $("userMessage").textContent="Passwords do not match.";
       if($("userUntil").value && !$("userUntil").validity.valid)return $("userMessage").textContent="Enter a valid expiration date and time.";
@@ -1129,8 +1142,8 @@
       }
       if(!setupStore && !rooms.length)return $("userMessage").textContent="Choose at least one room.";
       if(currentUserRecord&&!accountDirty)return $("userMessage").textContent="No changes to save.";
-      if(currentUserRecord&&!confirm("Save changes to "+username+" and sign them out of all rooms?"))return;
-      saveAccount({action:currentUserRecord?"update":"create",revision:currentUserRecord?.revision||"",username,password,rooms,setupStore,leadStore,
+      if(currentUserRecord&&!confirm(prompt))return;
+      saveAccount({action:currentUserRecord?"update":"create",revision:currentUserRecord?.revision||"",username,...(renaming ? {newUsername} : {}),password,rooms,setupStore,leadStore,
         role:$("userRole").value,rights:rightsBoxes.filter(c=>c.checked).map(c=>c.value),force:$("userForce").checked,
         clearOverrides:$("clearOverrides").checked,disabled:$("userDisabled").checked,until:$("userUntil").value?Date.parse($("userUntil").value):0},"Account saved.");
     };

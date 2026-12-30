@@ -561,7 +561,20 @@ exports.manageAccounts = onCall(async request=>{
     if(action==="create" && existing)throw new HttpsError("already-exists","Username already in use.");
     if(action!=="create" && (!existing || input.revision!==existing.revision))
       throw new HttpsError("failed-precondition","Account changed. Refresh and try again.");
+    const nextName=action==="rename" || (action==="update" && input.newUsername!==undefined)
+      ? accountName(input.newUsername) : username;
+    const renaming=nextName!==username;
+    if(action==="rename" && !renaming)
+      throw new HttpsError("invalid-argument","Choose a different username.");
+    const destination=renaming ? db.doc(accountCollection+"/"+nextName) : ref;
+    let attempts;
+    if(renaming){
+      if((await tx.get(destination)).exists)
+        throw new HttpsError("already-exists","Username already in use.");
+      attempts=(await tx.get(limitRef("account",username))).data();
+    }
     const sessions=existing?await assignedSessions(tx,assigned(existing),username):[];
+    let record=existing;
     if(action==="create"||action==="update"){
       const rights=accountRights(input.role,input.rights);
       const until=input.until??0;
@@ -590,13 +603,23 @@ exports.manageAccounts = onCall(async request=>{
       const keys=selected.map(code=>assignmentKey(tx,code,rooms.get(code)));
       const overrides=input.clearOverrides||input.role==="admin"?{}:
         Object.fromEntries(Object.entries(existing?.overrides||{}).filter(([key])=>keys.includes(key)));
-      tx.set(ref,{...existing,...passwordUpdate,keys,overrides,setupStore,leadStore,role:input.role,rights,until,disabled:input.disabled===true,
-        force:input.force===true,revision:randomHex(),updatedAt:timestamp()});
-      if(passwordUpdate.passwordHash)tx.delete(limitRef("account",username));
+      record={...existing,...passwordUpdate,keys,overrides,setupStore,leadStore,role:input.role,rights,until,
+        disabled:input.disabled===true,force:input.force===true};
+      if(passwordUpdate.passwordHash)attempts=null;
+      if(passwordUpdate.passwordHash && !renaming)tx.delete(limitRef("account",username));
     }else if(action==="delete")tx.delete(ref);
-    else if(action!=="logout")throw new HttpsError("invalid-argument","Invalid action.");
+    else if(action!=="logout" && action!=="rename")throw new HttpsError("invalid-argument","Invalid action.");
+    if(renaming){
+      tx.delete(ref);
+      tx.delete(limitRef("account",username));
+      if(attempts)tx.set(limitRef("account",nextName),attempts);
+      else tx.delete(limitRef("account",nextName));
+      audit(tx,"Account renamed",uid,null,username+" → "+nextName);
+    }
+    if(action==="create" || action==="update" || renaming)
+      tx.set(destination,{...record,revision:randomHex(),updatedAt:timestamp()});
     for(const session of sessions)tx.delete(session.ref);
-    audit(tx,"Account "+action,uid,null,username);
+    if(action!=="rename")audit(tx,"Account "+action,uid,null,nextName);
     return {ok:true};
   });
 });
