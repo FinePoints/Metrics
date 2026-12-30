@@ -1166,8 +1166,12 @@
         <h2>Approve Trusted Kiosk</h2>
         <button type="button" data-close-modal="approveTvModal">Cancel</button>
       </div>
-      <p class="helper-text" id="approveTvDesc" style="margin:0;">Give this TV a friendly name so you can recognize it in Live Displays.</p>
+      <p class="helper-text" id="approveTvDesc" style="margin:0;">Choose the room and give this TV a friendly name so you can recognize it in Live Displays.</p>
       <form id="approveTvForm" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="field">
+          <label for="approveTvRoom">Room</label>
+          <select id="approveTvRoom" required></select>
+        </div>
         <div class="field">
           <label for="approveTvName">Kiosk Name</label>
           <input type="text" id="approveTvName" maxlength="40" placeholder="e.g. Backroom TV, Dispense Wall, Breakroom" required>
