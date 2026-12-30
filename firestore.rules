@@ -131,15 +131,6 @@ service cloud.firestore {
         function changedOnly(keys) {
           return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
         }
-        function optStr(m, k, max) {
-          return !(k in m) || m[k] == null || (m[k] is string && m[k].size() <= max);
-        }
-        function optNum(m, k) {
-          return !(k in m) || m[k] == null || m[k] is number;
-        }
-        function optList(m, k, max) {
-          return !(k in m) || m[k] == null || (m[k] is list && m[k].size() <= max);
-        }
         function validSlideUrl(u) {
           return u is string && u.size() <= 2048
             && u.matches('https://firebasestorage\\.googleapis\\.com/v0/b/opdslide\\.(firebasestorage\\.app|appspot\\.com)/o/.*');
@@ -149,8 +140,8 @@ service cloud.firestore {
             && r.keys().hasOnly(['at','url','storagePath','caption','pending'])
             && r.at is int && r.at > 0
             && validSlideUrl(r.url)
-            && optStr(r, 'storagePath', 500)
-            && optStr(r, 'caption', 200)
+            && r.get('storagePath','') is string && r.get('storagePath','').size() <= 500
+            && r.get('caption','') is string && r.get('caption','').size() <= 200
             && r.pending is bool);
         }
         function validHistoryEntry(h) {
@@ -161,30 +152,17 @@ service cloud.firestore {
               'starts','ends','days','from','to','seconds','countdown','saved'
             ])
             && (!('url' in h) || h.url == null || validSlideUrl(h.url))
-            && optStr(h, 'storagePath', 500)
-            && optStr(h, 'fileName', 260)
-            && optStr(h, 'caption', 200)
-            && optStr(h, 'description', 2000)
-            && optStr(h, 'uid', 128)
-            && optStr(h, 'source', 40)
-            && optStr(h, 'slideType', 40)
-            && optStr(h, 'from', 5)
-            && optStr(h, 'to', 5)
-            && optList(h, 'days', 7)
-            && optNum(h, 'saved');
+            && (!('caption' in h) || h.caption == null || (h.caption is string && h.caption.size() <= 200))
+            && (!('description' in h) || h.description == null || (h.description is string && h.description.size() <= 2000))
+            && (!('storagePath' in h) || h.storagePath == null || (h.storagePath is string && h.storagePath.size() <= 500));
         }
         function validHistory(list) {
-          return list == null || (list is list && list.size() <= 10
+          return list == null || (list is list && list.size() <= 5
             && (list.size() < 1 || validHistoryEntry(list[0]))
             && (list.size() < 2 || validHistoryEntry(list[1]))
             && (list.size() < 3 || validHistoryEntry(list[2]))
             && (list.size() < 4 || validHistoryEntry(list[3]))
-            && (list.size() < 5 || validHistoryEntry(list[4]))
-            && (list.size() < 6 || validHistoryEntry(list[5]))
-            && (list.size() < 7 || validHistoryEntry(list[6]))
-            && (list.size() < 8 || validHistoryEntry(list[7]))
-            && (list.size() < 9 || validHistoryEntry(list[8]))
-            && (list.size() < 10 || validHistoryEntry(list[9])));
+            && (list.size() < 5 || validHistoryEntry(list[4])));
         }
         function validPhoto(data) {
           return data.keys().hasOnly([
@@ -193,25 +171,25 @@ service cloud.firestore {
               'replacement','history','starts','ends','days','from','to','seconds','countdown'
             ])
             && ((resource != null && data.url == resource.data.url) || validSlideUrl(data.url))
-            && optStr(data, 'storagePath', 500)
-            && optStr(data, 'fileName', 260)
-            && optStr(data, 'caption', 200)
-            && optStr(data, 'description', 2000)
-            && optStr(data, 'source', 40)
-            && optStr(data, 'slideType', 40)
-            && optNum(data, 'order')
-            && optNum(data, 'timestamp')
+            && data.get('storagePath','') is string && data.get('storagePath','').size() <= 500
+            && data.get('fileName','') is string && data.get('fileName','').size() <= 260
+            && data.get('caption','') is string && data.get('caption','').size() <= 200
+            && data.get('description','') is string && data.get('description','').size() <= 2000
+            && data.get('source','') is string && data.get('source','').size() <= 40
+            && data.get('slideType','') is string && data.get('slideType','').size() <= 40
+            && data.get('order',0) is number
+            && data.get('timestamp',0) is number
             && data.get('pending',false) is bool
-            && (data.get('trashed',0) == null || (data.get('trashed',0) is number && data.get('trashed',0) >= 0))
-            && (data.get('replacedAt',0) == null || (data.get('replacedAt',0) is number && data.get('replacedAt',0) >= 0))
+            && data.get('trashed',0) is number && data.get('trashed',0) >= 0
+            && data.get('replacedAt',0) is number && data.get('replacedAt',0) >= 0
             && ((resource != null && data.get('replacement',null) == resource.data.get('replacement',null)) || validReplacement(data.get('replacement',null)))
             && ((resource != null && data.get('history',[]) == resource.data.get('history',[])) || validHistory(data.get('history',[])))
-            && optNum(data, 'starts') && optNum(data, 'ends')
-            && optList(data, 'days', 7)
-            && optStr(data, 'from', 5)
-            && optStr(data, 'to', 5)
-            && (data.get('seconds',0) == null || (data.get('seconds',0) is number && data.get('seconds',0) >= 0 && data.get('seconds',0) <= 3600))
-            && optNum(data, 'countdown');
+            && data.get('starts',0) is number && data.get('ends',0) is number
+            && data.get('days',[]) is list && data.get('days',[]).size() <= 7
+            && data.get('from','') is string && data.get('from','').size() <= 5
+            && data.get('to','') is string && data.get('to','').size() <= 5
+            && data.get('seconds',0) is number && data.get('seconds',0) >= 0 && data.get('seconds',0) <= 3600
+            && data.get('countdown',0) is number;
         }
         function metadataOnlyUpdate() {
           return resource != null && (
