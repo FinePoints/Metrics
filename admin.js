@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.3.29";
+    const APP_VERSION = "1.3.30";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -747,9 +747,9 @@
         $("review").checked=!!snap.data()?.review;
         $("review").disabled=false;
       },()=>showToast("Review settings unavailable.","err")));
-      const link=new URL("tv/",location.href);
+      const link=new URL("tv/?room="+encodeURIComponent(code),location.href);
       $("tvLink").href=link.href;
-      $("tvLink").textContent=link.href.replace(/\/$/,"");
+      $("tvLink").textContent=link.href;
       monitors.push(onSnapshot(collection(db,...roomPath(code),"trustedKiosks"),snap=>{
         const list=$("pairedTVs");
         list.replaceChildren();

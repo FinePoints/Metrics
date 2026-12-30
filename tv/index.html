@@ -4,7 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>WaltonCast TV</title>
-  <meta http-equiv="refresh" content="0;url=../display.html?trusted=1">
+  <script>
+    (function(){
+      var p = new URLSearchParams(location.search);
+      var room = (p.get("room") || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+      location.replace("../display.html?trusted=1" + (room ? "&room=" + encodeURIComponent(room) : ""));
+    })();
+  </script>
+  <noscript><meta http-equiv="refresh" content="0;url=../display.html?trusted=1"></noscript>
   <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#06132b;color:#fff;font:600 18px system-ui,sans-serif}a{color:#ffc220}</style>
 </head>
 <body>
