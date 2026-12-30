@@ -461,7 +461,6 @@ const WaltonCast = (() => {
 
     // Keep the signed-in room visible while Firebase checks the assignments.
     select.replaceChildren(new Option(room, room));
-    select.dataset.single = "true";
     select.disabled = true;
     let refreshLabel = "Refresh rooms";
     try {
@@ -472,7 +471,6 @@ const WaltonCast = (() => {
         const name = data.roomNames?.[code];
         return new Option(name && name!==code ? name+" · "+code : code, code);
       }));
-      select.dataset.single = String(data.rooms.length === 1);
     } catch {
       if (request !== roomRequest) return;
       refreshLabel = "Retry loading rooms";
