@@ -57,6 +57,18 @@ async function seedLegacyRoom(code) {
   await assert.rejects(call("unlockRoom","guest",{password,roomCode:"OTHER"}));
   assert(!(await db.doc(root+"rooms/OTHER/adminSessions/shared").get()).exists);
   assert((await db.doc(root+"rooms/OTHER/adminSessions/tablet").get()).exists);
+  const rename={...await current(),action:"rename",newUsername:"Casey.New"};
+  const results=await Promise.allSettled([manage(rename),manage({...rename,newUsername:"other.name"})]);
+  assert.equal(results.filter(result=>result.status==="fulfilled").length,1);
+  const renamed=await current();
+  assert(["casey.new","other.name"].includes(renamed.username));
+  await assert.rejects(login("old","OTHER"));
+  for(const path of [roomCode+"/adminSessions/phone","OTHER/adminSessions/tablet"])
+    assert(!(await db.doc(root+"rooms/"+path).get()).exists);
+  await call("accountLogin","phone",{username:renamed.username,password:"personal",roomCode});
+  await manage({...renamed,action:"rename",newUsername:"casey"});
+  await login("phone",roomCode);
+  await login("tablet","OTHER");
   await manage({...await current(),action:"logout"});
   for(const path of [roomCode+"/adminSessions/phone","OTHER/adminSessions/tablet"])
     assert(!(await db.doc(root+"rooms/"+path).get()).exists);

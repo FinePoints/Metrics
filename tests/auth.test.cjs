@@ -753,3 +753,35 @@ test("named leads can create peers and delete their active store room",async()=>
   assert.equal((await signIn("changed")).setupStore,"1241");
   assert.equal((await call("accountLogin","chief",login)).setupStore,"1241");
 });
+
+test("Master Admin can rename a lead without replacing credentials or store access",async()=>{
+  const {call,legacy,get}=fixture();
+  legacy(master,"master");
+  legacy("roomMeta/AA","sharedpass");
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  const manage=input=>call("manageAccounts","owner",input);
+  const create=username=>manage({action:"create",username,role:"admin",rooms:["AA"],password:"initial"});
+  await create("chief");
+  await create("taken");
+  const login=username=>call("accountLogin","phone",{username,password:"initial"});
+  await login("chief");
+  const original=get("accounts/chief");
+  const rename={action:"rename",username:"chief",revision:original.revision,newUsername:"New.Lead"};
+  await assert.rejects(call("manageAccounts","phone",rename),denied);
+  await assert.rejects(manage({...rename,newUsername:"TAKEN"}),{code:"already-exists"});
+  await assert.rejects(manage({...rename,newUsername:"bad/name"}),invalid);
+  await assert.rejects(manage({...rename,revision:"stale"}),{code:"failed-precondition"});
+  assert(get("rooms/AA/adminSessions/phone"));
+  await manage(rename);
+  const renamed=get("accounts/new.lead");
+  assert.equal(renamed.passwordHash,original.passwordHash);
+  assert.equal(renamed.leadStore,"1241");
+  assert.notEqual(renamed.revision,original.revision);
+  assert(!get("accounts/chief"));
+  assert(!get("rooms/AA/adminSessions/phone"));
+  await assert.rejects(login("chief"),denied);
+  assert((await login("NEW.LEAD")).rights.includes("approve"));
+  await manage({action:"update",username:"new.lead",newUsername:"staff",revision:renamed.revision,
+    role:"viewer",rooms:["AA"]});
+  assert.equal((await login("staff")).rights.length,0);
+});
