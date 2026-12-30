@@ -793,12 +793,12 @@
 #roomAccounts #raRemove{color:#a10d22;background:#fff0f2}
 #raStatus:not(:empty){font-weight:600;margin:10px 0}
 </style>
-  <!-- const APP_VERSION = "1.3.21"; -->
-  <script defer src="updates.js?v=1.3.21" data-version="1.3.21"></script>
-  <link rel="stylesheet" href="shared.css?v=1.3.21">
-  <link rel="stylesheet" href="operations.css?v=1.3.21">
-  <script defer src="shared.js?v=1.3.21"></script>
-  <script defer src="operations.js?v=1.3.21"></script>
+  <!-- const APP_VERSION = "1.3.22"; -->
+  <script defer src="updates.js?v=1.3.22" data-version="1.3.22"></script>
+  <link rel="stylesheet" href="shared.css?v=1.3.22">
+  <link rel="stylesheet" href="operations.css?v=1.3.22">
+  <script defer src="shared.js?v=1.3.22"></script>
+  <script defer src="operations.js?v=1.3.22"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -1025,6 +1025,17 @@
           </div>
           <div class="panel-body cast-panel">
             <p id="raScope"></p>
+            <details id="leadSettings" hidden>
+              <summary>Room settings</summary>
+              <form id="leadSettingsForm">
+                <div class="cast-grid">
+                  <label>Room name<input id="currentRoomName" required maxlength="60" autocomplete="off"></label>
+                  <label>Room type<select id="currentRoomType"><option value="opd">OPD</option><option value="general">General</option></select></label>
+                </div>
+                <button type="submit" class="btn-primary">Save room settings</button>
+              </form>
+              <button type="button" id="leadDeleteRoom" class="btn-danger">Delete this room</button>
+            </details>
             <details id="leadRooms" hidden>
               <summary>+ Add room</summary>
               <form id="leadRoomForm">
@@ -1047,7 +1058,7 @@
             <form id="raForm" hidden autocomplete="off">
               <div class="cast-grid">
                 <label>Username<input id="raName" required minlength="3" maxlength="40" autocapitalize="none" spellcheck="false"></label>
-                <label>Role<select id="raRole"><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="custom">Custom</option></select></label>
+                <label>Role<select id="raRole"><option value="viewer">Viewer</option><option id="raLeadRole" value="admin" hidden disabled>Store Lead</option><option value="editor">Editor</option><option value="custom">Custom</option></select></label>
               </div>
               <fieldset id="raAssignments" hidden>
                 <legend>Room access</legend>
@@ -1264,6 +1275,6 @@
     <div class="nws-foot">This test clears automatically</div>
   </aside>
   <aside id="alertScreen" hidden role="alert"><strong>IMPORTANT ANNOUNCEMENT</strong><div id="alertBody"></div><button id="alertStop" hidden>End announcement</button></aside>
-  <script type="module" src="display.js?v=1.3.21"></script>
+  <script type="module" src="display.js?v=1.3.22"></script>
 </body>
 </html>

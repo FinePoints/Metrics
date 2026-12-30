@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.3.21";
+    const APP_VERSION = "1.3.22";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -844,9 +844,14 @@
     const rightsBoxes=[...$("rights").querySelectorAll("input")];
     const presets={viewer:[],editor:["generate","edit"],admin:rightsBoxes.map(c=>c.value)};
     function renderRights(){
+      const lead=$("userRole").value==="admin";
+      const setup=!$("setupStoreFields").hidden;
+      $("leadScope").hidden=!lead || setup;
+      $("leadStore").required=lead && !setup;
+      $("assignmentTitle").hidden=$("userRooms").hidden=lead;
       const preset=presets[$("userRole").value];
       for(const check of rightsBoxes){
-        check.disabled=false;
+        check.disabled=lead;
         if(preset)check.checked=preset.includes(check.value);
       }
     }
@@ -879,6 +884,11 @@
           grant.disabled?"Disabled":"",grant.until?"Ends "+new Date(grant.until).toLocaleString():""].filter(Boolean).join(" · ");
         $("localGrants").append(li);
       }
+      const stores=[...new Set(directory.rooms.map(room=>room.storeNumber))];
+      const assigned=directory.rooms.filter(room=>user ? user.rooms.includes(room.code) : room.code===state.selectedRoom);
+      const selectedStores=new Set(assigned.map(room=>room.storeNumber));
+      $("leadStore").replaceChildren(new Option("Choose a store",""),...stores.map(store=>new Option(store,store)));
+      $("leadStore").value=user?.setupStore || (selectedStores.size===1 ? assigned[0].storeNumber : "");
       $("userRooms").replaceChildren();
       for(const {code,storeNumber} of directory.rooms){
         const label=document.createElement("label"),check=document.createElement("input");
@@ -1046,7 +1056,7 @@
           $("editHeading").textContent="Create Store Lead for store "+lead.store;
           $("userRole").value="admin";
           renderRights();
-          for(const box of $("userRooms").querySelectorAll("input"))box.checked=lead.codes.has(box.value);
+          $("leadStore").value=lead.store;
         }
       }catch(e){
         if(generation!==userGeneration)return;
@@ -1108,11 +1118,19 @@
       if(password!==$("userRepeat").value)return $("userMessage").textContent="Passwords do not match.";
       if($("userUntil").value && !$("userUntil").validity.valid)return $("userMessage").textContent="Enter a valid expiration date and time.";
       const setupStore=$("setupStore").value.trim();
-      const rooms=setupStore?[]:[...$("userRooms").querySelectorAll("input:checked")].map(c=>c.value);
+      const rooms=[];
+      const leadStore=$("userRole").value==="admin" && !setupStore ? $("leadStore").value : null;
+      if(!setupStore && $("userRole").value==="admin"){
+        const anchor=directory.rooms.find(room=>room.storeNumber===leadStore);
+        if(!anchor)return $("userMessage").textContent="Choose a store.";
+        rooms.push(anchor.code);
+      }else if(!setupStore){
+        for(const box of $("userRooms").querySelectorAll("input:checked"))rooms.push(box.value);
+      }
       if(!setupStore && !rooms.length)return $("userMessage").textContent="Choose at least one room.";
       if(currentUserRecord&&!accountDirty)return $("userMessage").textContent="No changes to save.";
       if(currentUserRecord&&!confirm("Save changes to "+username+" and sign them out of all rooms?"))return;
-      saveAccount({action:currentUserRecord?"update":"create",revision:currentUserRecord?.revision||"",username,password,rooms,setupStore,
+      saveAccount({action:currentUserRecord?"update":"create",revision:currentUserRecord?.revision||"",username,password,rooms,setupStore,leadStore,
         role:$("userRole").value,rights:rightsBoxes.filter(c=>c.checked).map(c=>c.value),force:$("userForce").checked,
         clearOverrides:$("clearOverrides").checked,disabled:$("userDisabled").checked,until:$("userUntil").value?Date.parse($("userUntil").value):0},"Account saved.");
     };
@@ -2049,7 +2067,7 @@
           return showToast("Enter a store number with 1–6 digits.", "err");
         const previous = state.rooms.find(r=>r.id===roomCode)?.storeNumber;
         if (previous !== String(Number(storeNumber)) &&
-            !confirm(`Move ${roomCode} to store ${storeNumber}? Existing room logins will retain access. The new store’s leads will manage assignments.`)) return;
+            !confirm(`Move ${roomCode} to store ${storeNumber}? The previous store’s leads will lose access to this room. The new store’s leads will gain access.`)) return;
         const button = $("saveRoomType");
         button.disabled = true;
         try {
