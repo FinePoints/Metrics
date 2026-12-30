@@ -789,7 +789,7 @@ exports.accessDesk = onCall(async request=>{
       sessions(roomSessions,"Room"),db.collection(ROOT+"/events").orderBy("at","desc").limit(100).get()
     ]);
     return {otp:!!master.data().otpSecret,sessions:[...global,...local],
-      events:events.docs.map(d=>({...d.data(),at:d.data().at.toMillis()}))};
+      events:events.docs.map(d=>({...d.data(),at:typeof d.data().at?.toMillis==="function"?d.data().at.toMillis():0}))};
   }
   return db.runTransaction(async tx=>{
     await requireActiveMasterSession(uid,tx);
@@ -862,7 +862,7 @@ exports.createRoom = onCall(async request => {
   const uid = identity(request);
   const label = request.data?.name===undefined ? null : validateRoomLabel(request.data.name);
   const store = storeNumber(request.data?.storeNumber ?? "1241");
-  if (request.data.password !== undefined)
+  if (request.data?.password !== undefined)
     throw new HttpsError("invalid-argument","New rooms use individual accounts. Refresh Control Center to create a room.");
   const roomType = validateRoomType(request.data?.roomType ?? "opd");
   return db.runTransaction(async tx => {
@@ -949,13 +949,15 @@ exports.renameRoom = onCall(async request => {
   return db.runTransaction(async tx => {
     await requireActiveMasterSession(uid, tx);
     await requireSlideWritesOpen(tx);
-    const [old, target, photos, policy, playback, studioWeeks, archive] = await Promise.all([
+    const [old, target, photos, policy, playback, studioWeeks, archive, studioUploads, screens] = await Promise.all([
       tx.get(roomMeta(oldCode)), tx.get(roomMeta(newCode)),
       tx.get(db.collection(roomPath(oldCode) + "/photos")),
       tx.get(db.doc(roomPath(oldCode)+"/broadcast/policy")),
       tx.get(db.doc(roomPath(oldCode)+"/broadcast/playback")),
       tx.get(db.collection(roomPath(oldCode) + "/studioWeeks")),
-      tx.get(db.collection(roomPath(oldCode) + "/archivedSlides"))
+      tx.get(db.collection(roomPath(oldCode) + "/archivedSlides")),
+      tx.get(db.collection(roomPath(oldCode) + "/studioUploads")),
+      tx.get(db.collection(roomPath(oldCode) + "/screens"))
     ]);
     if (!old.exists) throw new HttpsError("not-found", "Room unavailable.");
     if (target.exists) throw new HttpsError("already-exists", "Room already exists.");
@@ -970,6 +972,9 @@ exports.renameRoom = onCall(async request => {
       if (snap.exists) { tx.set(dest,snap.data()); tx.delete(snap.ref); }
       else tx.delete(dest);
     }
+    for (const kind of ["notice","command"]) {
+      tx.delete(db.doc(roomPath(oldCode)+"/broadcast/"+kind));
+    }
     for (const photo of photos.docs) {
       tx.create(db.doc(roomPath(newCode) + "/photos/" + photo.id), photo.data());
       tx.delete(photo.ref);
@@ -982,6 +987,10 @@ exports.renameRoom = onCall(async request => {
       tx.create(db.doc(roomPath(newCode) + "/archivedSlides/" + slide.id), slide.data());
       tx.delete(slide.ref);
     }
+    for (const marker of studioUploads.docs) tx.delete(marker.ref);
+    for (const screen of screens.docs) tx.delete(screen.ref);
+    tx.delete(limitRef("target", oldCode));
+    tx.delete(limitRef("pair", oldCode));
     tx.delete(roomMeta(oldCode));
     audit(tx, "Room renamed", uid, newCode, oldCode + " → " + newCode);
     return { ok: true, roomCode: newCode };
@@ -1128,11 +1137,16 @@ exports.deleteRoom = onCall(async request => {
   const roomCode = roomName(request.data?.roomCode);
   // Hold the room and grant reads through cleanup so a transfer or revocation
   // cannot redirect a confirmed deletion to a different store.
-  return db.runTransaction(tx=>deleteRoomData(tx,uid,roomCode),{maxAttempts:1});
+  const res = await db.runTransaction(tx=>deleteRoomData(tx,uid,roomCode),{maxAttempts:1});
+  // Clean up screens outside the transaction so a concurrent TV heartbeat cannot abort commit.
+  const screensSnap = await db.collection(roomPath(roomCode) + "/screens").get().catch(() => ({ docs: [] }));
+  for (const s of screensSnap.docs) await s.ref.delete().catch(() => {});
+  return res;
 });
 
 async function deleteRoomData(tx,uid,roomCode) {
   const base = roomPath(roomCode);
+  await requireSlideWritesOpen(tx);
   const metaSnap=await tx.get(roomMeta(roomCode));
   let actor;
   if (!active(await tx.get(masterSession(uid)))) {
@@ -1142,7 +1156,7 @@ async function deleteRoomData(tx,uid,roomCode) {
     await requireStoreLead(tx,actor,metaSnap.data());
   }
   if (!metaSnap.exists) throw new HttpsError("not-found","Room unavailable.");
-  const collections=["photos","adminSessions","trustedKiosks","screens","studioWeeks","archivedSlides"];
+  const collections=["photos","adminSessions","trustedKiosks","studioWeeks","archivedSlides","studioUploads"];
   const groups=await Promise.all(collections.map(name=>tx.get(db.collection(base+"/"+name))));
   const accountKey = metaSnap.data().accountKey;
   const accountsSnap = accountKey
@@ -1151,7 +1165,7 @@ async function deleteRoomData(tx,uid,roomCode) {
 
   const prefix = `artifacts/${APP_ID}/public/rooms/${roomCode}/`;
   const paths = new Set();
-  for (const d of [...groups[0].docs, ...groups[5].docs]) {
+  for (const d of [...groups[0].docs, ...groups[4].docs]) {
     const data = d.data() || {};
     const candidates = [
       data.storagePath,
@@ -1248,10 +1262,15 @@ async function cleanStudioImages() {
   const candidates = files.filter(file => unusedStudioImage(file, prefix, used, Date.now()));
   if (candidates.length) {
     const id = randomHex(), until = Date.now() + 120000;
-    await db.runTransaction(async tx => {
-      await requireSlideWritesOpen(tx);
-      tx.set(imageCleanupLock, { id, until });
-    });
+    try {
+      await db.runTransaction(async tx => {
+        await requireSlideWritesOpen(tx);
+        tx.set(imageCleanupLock, { id, until });
+      });
+    } catch (error) {
+      if (error?.code === "unavailable") return;
+      throw error;
+    }
     try {
       const live = await referencedRoomImages(prefix);
       for (const file of candidates.slice(0, CLEANUP_BATCH_SIZE)) {
@@ -1265,11 +1284,15 @@ async function cleanStudioImages() {
           if (![404, 412].includes(Number(error.code))) console.warn("Studio cleanup failed", error.code);
         }
       }
+    } catch (error) {
+      if (error?.code === "resource-exhausted") return;
+      throw error;
     } finally {
       await db.runTransaction(async tx => {
         if ((await tx.get(imageCleanupLock)).data()?.id === id) tx.delete(imageCleanupLock);
       });
     }
+    if (candidates.length > CLEANUP_BATCH_SIZE) return;
   }
   await cursor.set({ pageToken: next?.pageToken || "" });
 }
@@ -1330,14 +1353,18 @@ function generatePairCode() {
   return out;
 }
 
-async function requireTrustedKioskManager(uid, roomCode) {
+async function requireTrustedKioskManager(tx, uid, roomCode, metaSnap) {
   const masterRef = db.doc(`artifacts/${APP_ID}/public/data/system/masterAdmin/sessions/${uid}`);
   const roomSessionRef = db.doc(`artifacts/${APP_ID}/public/data/rooms/${roomCode}/adminSessions/${uid}`);
-  const [masterSnap, roomSnap] = await Promise.all([masterRef.get(), roomSessionRef.get()]);
-  if (active(masterSnap)) return;
+  const [masterSnap, roomSnap] = await Promise.all([tx.get(masterRef), tx.get(roomSessionRef)]);
+  if (active(masterSnap)) return { isMaster: true };
   if (active(roomSnap)) {
     const d = roomSnap.data() || {};
-    if (!d.username || (Array.isArray(d.rights) && d.rights.includes("displays"))) return;
+    if (!d.username) {
+      if (!metaSnap?.data()?.sharedDisabled) return { isMaster: false };
+    } else if (Array.isArray(d.rights) && d.rights.includes("displays")) {
+      return { isMaster: false };
+    }
   }
   throw new HttpsError("permission-denied", "Room Admin or Master Admin access required.");
 }
@@ -1345,27 +1372,33 @@ async function requireTrustedKioskManager(uid, roomCode) {
 exports.manageTrustedKiosk = onCall(async request => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Sign in first.");
-  const {action, roomCode, deviceId, code, label} = request.data || {};
-  if (typeof roomCode !== "string" || !/^[A-Z0-9_-]{2,128}$/.test(roomCode))
-    throw new HttpsError("invalid-argument", "Enter a valid room code.");
+  const {action, deviceId, code, label} = request.data || {};
+  const roomCode = roomName(request.data?.roomCode);
   const cleanLabel = typeof label === "string" ? label.trim().slice(0, 40) : "";
   const root = "artifacts/" + APP_ID + "/public/data";
   const metaRef = db.doc(root + "/roomMeta/" + roomCode);
   const devices = db.collection(root + "/rooms/" + roomCode + "/trustedKiosks");
   if (action === "issue" || action === "revoke" || action === "approve" || action === "rename") {
-    await requireTrustedKioskManager(uid, roomCode);
     if (action === "revoke" || action === "approve" || action === "rename") {
       if (typeof deviceId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(deviceId))
         throw new HttpsError("invalid-argument", "Invalid device.");
     }
     if (action === "revoke") {
-      await devices.doc(deviceId).delete();
+      const assignRef = db.doc(root + "/trustedAssignments/" + deviceId);
+      await db.runTransaction(async tx => {
+        const [meta, assign] = await Promise.all([tx.get(metaRef), tx.get(assignRef)]);
+        await requireTrustedKioskManager(tx, uid, roomCode, meta);
+        tx.delete(devices.doc(deviceId));
+        if (assign.exists && assign.data()?.roomCode === roomCode) tx.delete(assignRef);
+        audit(tx, "TV revoked", uid, roomCode, deviceId.slice(-8));
+      });
       return {ok:true};
     }
     if (action === "rename") {
       const ref = devices.doc(deviceId);
       await db.runTransaction(async tx => {
-        const snap = await tx.get(ref);
+        const [meta, snap] = await Promise.all([tx.get(metaRef), tx.get(ref)]);
+        await requireTrustedKioskManager(tx, uid, roomCode, meta);
         if (!snap.exists) throw new HttpsError("not-found", "Paired TV not found.");
         tx.update(ref, {label: cleanLabel});
       });
@@ -1373,13 +1406,19 @@ exports.manageTrustedKiosk = onCall(async request => {
     }
     if (action === "approve") {
       const now = Date.now();
+      const assignRef = db.doc(root + "/trustedAssignments/" + deviceId);
       await db.runTransaction(async tx => {
-        const meta = await tx.get(metaRef);
+        const [meta, assign] = await Promise.all([tx.get(metaRef), tx.get(assignRef)]);
+        const actor = await requireTrustedKioskManager(tx, uid, roomCode, meta);
         if (!meta.exists) throw new HttpsError("not-found", "Room unavailable.");
+        if (!actor.isMaster && assign.exists && assign.data()?.roomCode &&
+            assign.data().roomCode !== roomCode && assign.data().expiresAt > now) {
+          throw new HttpsError("permission-denied", "This TV was recently assigned to another room.");
+        }
         const epoch = meta.data().kioskEpoch || crypto.randomBytes(16).toString("hex");
         if (!meta.data().kioskEpoch) tx.update(metaRef, {kioskEpoch: epoch});
         tx.set(devices.doc(deviceId), {epoch, renewAt: now + TV_DAY, expiresAt: now + 7 * TV_DAY, label: cleanLabel});
-        tx.set(db.doc(root + "/trustedAssignments/" + deviceId), {roomCode, label: cleanLabel, expiresAt: now + 10 * 60000});
+        tx.set(assignRef, {roomCode, label: cleanLabel, expiresAt: now + 10 * 60000});
         audit(tx, "TV approved", uid, roomCode);
       });
       return {ok:true, label: cleanLabel};
@@ -1388,6 +1427,7 @@ exports.manageTrustedKiosk = onCall(async request => {
     const until = Date.now() + 10*60000;
     await db.runTransaction(async tx => {
       const meta = await tx.get(metaRef);
+      await requireTrustedKioskManager(tx, uid, roomCode, meta);
       if (!meta.exists) throw new HttpsError("not-found","Room unavailable.");
       tx.update(metaRef, {
         kioskEpoch: meta.data().kioskEpoch || crypto.randomBytes(16).toString("hex"),

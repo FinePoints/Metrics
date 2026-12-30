@@ -1,4 +1,4 @@
-const CACHE_NAME = "slide-metrics-v1.3.27";
+const CACHE_NAME = "slide-metrics-v1.3.28";
 const scope = self.registration.scope;
 
 const sdk = ["app","auth","storage","functions","firestore"].map(name =>
@@ -13,7 +13,8 @@ self.addEventListener("install", event => {
       new Request(new URL("operations.js",scope),{cache:"reload"}),
       new Request(new URL("operations.css",scope),{cache:"reload"}),
       new Request(new URL("display.js",scope),{cache:"reload"}),
-      new Request(new URL("display.html",scope),{cache:"reload"})
+      new Request(new URL("display.html",scope),{cache:"reload"}),
+      new Request(new URL("tv/index.html",scope),{cache:"reload"})
     ]);
     await cache.add(new Request(new URL("updates.js",scope),{cache:"reload"})).catch(()=>{});
     await self.skipWaiting();
@@ -67,13 +68,14 @@ self.addEventListener("fetch", event => {
   const url = new URL(request.url);
   const path = url.pathname.slice(new URL(scope).pathname.length);
   const display = path === "display.html";
+  const tvEntry = path === "tv" || path === "tv/" || path === "tv/index.html";
   const asset = /^((shared|operations)\.(js|css)|(studio|display)\.js|figtree\.woff2|updates\.js|favicon\.svg|waltoncast\.svg|facts\.json)$/.test(path);
   // Always revalidate Control Center without saving it for offline use.
   if (path === "admin.html" && request.mode === "navigate") {
     event.respondWith(fetch(request,{cache:"no-cache"}).catch(offlinePage));
     return;
   }
-  if (!display && !asset && path !== "" && path !== "index.html") return;
+  if (!display && !tvEntry && !asset && path !== "" && path !== "index.html") return;
 
   // Only static files use a shared key. Room and timestamp values stay out of storage.
   const allowed = display ? ["room", "kiosk", "trusted", "mode", "v"] : asset ? ["v", "t"] : ["v"];
@@ -81,7 +83,7 @@ self.addEventListener("fetch", event => {
   for (const key of url.searchParams.keys()) if (!allowed.includes(key)) return;
   const applying = request.mode === "navigate" && url.searchParams.has("wcRefresh");
   url.search = "";
-  const key = url.href;
+  const key = tvEntry ? new URL("tv/index.html", scope).href : url.href;
   const network = asset ? fetch(request) : fetch(request,{cache:applying ? "reload" : "no-cache"});
   event.waitUntil(network.then(async response => {
     if (response.status !== 200 || response.type !== "basic" || response.redirected ||

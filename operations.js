@@ -303,10 +303,22 @@ const Cast = (()=>{
       return audioCtx;
     } catch { return null; }
   }
+  async function ensureWeatherAudio() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === "suspended") {
+        await Promise.race([audioCtx.resume().catch(() => {}), new Promise(r => setTimeout(r, 400))]);
+      }
+      return audioCtx;
+    } catch { return null; }
+  }
   function playTornadoTone() {
     try {
       const ctx = unlockWeatherAudio();
-      if (!ctx) return false;
+      if (!ctx || ctx.state === "closed") return false;
+      if (ctx.state !== "running") return false;
       if (ctx.currentTime < toneUntil) return true;
       const start = ctx.currentTime + 0.05;
       const notes = [
@@ -338,10 +350,12 @@ const Cast = (()=>{
   }
 
   function playLiveTornadoTone(alert, now = Date.now()) {
-    if (!alert?.actualTornadoWarning || !(alert.expires > now) || audioCtx?.state !== "running") return false;
+    if (!alert?.actualTornadoWarning || !(alert.expires > now)) return false;
+    if (audioCtx?.state === "suspended") { audioCtx.resume().catch(() => {}); return false; }
+    if (audioCtx?.state !== "running") return false;
     return playTornadoTone();
   }
 
-  return {due,archive,studioHistory,retainedHistory,versionSaved,promotion,effective,queueError,replacementPanel,changeQueue,watchSlideChanges,status,options,duration,between,time,countdown,alerts,health,notifications,pickWeatherAlert,lookupZip,fetchWeatherAlerts,unlockWeatherAudio,playTornadoTone,playLiveTornadoTone};
+  return {due,archive,studioHistory,retainedHistory,versionSaved,promotion,effective,queueError,replacementPanel,changeQueue,watchSlideChanges,status,options,duration,between,time,countdown,alerts,health,notifications,pickWeatherAlert,lookupZip,fetchWeatherAlerts,unlockWeatherAudio,ensureWeatherAudio,playTornadoTone,playLiveTornadoTone};
 })();
 if(typeof module!=="undefined")module.exports=Cast;

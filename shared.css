@@ -266,13 +266,11 @@ button.slide-preview-trigger{
 #accountRooms:focus-visible { outline:2px solid transparent; }
 #accountRooms:disabled { cursor:wait; }
 #accountRooms[hidden] { display:none !important; }
+#displayAccount { position:relative; }
 #displayAccount:has(#accountRooms[hidden]) #connPill { order:-1; }
 #displayAccount:has(#accountRooms:not([hidden])) #connPill {
   align-self:center;
   margin-top:0;
-}
-#displayAccount:has(#accountRooms:not([hidden])) #connPill.live {
-  transform:translateY(-8px);
 }
 #displayAccount:has(#accountRooms:not([hidden])) #toolsTitle {
   position:absolute;

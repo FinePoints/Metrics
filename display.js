@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.3.27";
+    const APP_VERSION = "1.3.28";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -257,11 +257,13 @@ async function signIntoRoom(room,password,remember){
       if(!isAdminUnlocked() || trusted || state.kiosk || loggingOut)return false;
       loggingOut=true;
       $("lockAdminBtn").disabled=true;
+      if($("accountRooms"))$("accountRooms").disabled=true;
       try {
         await httpsCallable(functions,"lockRoom")({roomCode:ROOM_CODE});
       }catch{
         loggingOut=false;
         $("lockAdminBtn").disabled=false;
+        if($("accountRooms"))$("accountRooms").disabled=false;
         showToast("Could not confirm logout. Please retry.","err");return false;
       }
       lockDisplay();
@@ -607,6 +609,7 @@ async function signIntoRoom(room,password,remember){
         const hadSlide = Boolean(lastGoodUrl && img && !img.hidden && img.getAttribute("src"));
         lastGoodUrl = freshUrl;
         clearOutgoing();
+        try { img.getAnimations?.().forEach(a => a.cancel()); } catch {}
         try { pre.getAnimations?.().forEach(a => a.cancel()); } catch {}
         const mode = prefs68.transition || "cut";
         const shouldTrans = Boolean(
@@ -655,9 +658,10 @@ async function signIntoRoom(room,password,remember){
             );
           }
           const done = () => {
+            inAnim.onfinish = inAnim.oncancel = null;
             pre.classList.remove("slide-shadow");
             try { outAnim?.cancel(); } catch {}
-            if (img.parentNode) img.remove();
+            if (img.parentNode && img.id !== "slideImg" && img.classList.contains("slide-outgoing")) img.remove();
           };
           inAnim.onfinish = done;
           inAnim.oncancel = done;
@@ -1163,7 +1167,7 @@ async function signIntoRoom(room,password,remember){
     function closeModal(id) {
       if(id==="uploadModal" && !uploadBusy)clearUploadDraft();
       if(id==="roomTools" && !state.kiosk && displayAuthorized)return;
-      if(id==="adminGateModal" && !displayAuthorized)return;
+      if(id==="adminGateModal" && !displayAuthorized && !state.kiosk)return;
       $(id).hidden = true;
       if(id==="roomTools"){
         stopMonitoring();
@@ -1172,7 +1176,7 @@ async function signIntoRoom(room,password,remember){
     }
     function closeAllModals() {
       WaltonCast.closeSlidePreview();
-      ["adminGateModal", "uploadModal", "roomTools"].forEach(closeModal);
+      ["adminGateModal", "uploadModal", "roomTools", "approveTvModal"].forEach(closeModal);
     }
     function openDrawer() {
       if(!isAdminUnlocked()||state.kiosk)return;
@@ -1393,11 +1397,14 @@ async function signIntoRoom(room,password,remember){
       weatherAlerts=[];
       weatherAlert=null;
     }
+    function validWeatherCoords(lat,lon){
+      return Number.isFinite(lat)&&Number.isFinite(lon)&&(lat!==0||lon!==0)&&lat>=18&&lat<=72&&lon>=-180&&lon<=-64;
+    }
     async function refreshWeather(){
       clearTimeout(weatherTimer);
       weatherTimer=null;
       if(!state.kiosk||!navigator.onLine||!prefs68.weatherZip||weatherRequest||
-        !Number.isFinite(prefs68.weatherLat)||!Number.isFinite(prefs68.weatherLon))return;
+        !validWeatherCoords(prefs68.weatherLat,prefs68.weatherLon))return;
       const delay=weatherNextAt-Date.now();
       if(delay>0){
         weatherTimer=setTimeout(refreshWeather,delay);
@@ -1438,7 +1445,7 @@ async function signIntoRoom(room,password,remember){
       const zip=$("weatherZip").value.trim();
       let weather={weatherZip:"",weatherLat:0,weatherLon:0,weatherLabel:""};
       if(zip){
-        if(zip===prefs68.weatherZip && Number.isFinite(prefs68.weatherLat) && Number.isFinite(prefs68.weatherLon)){
+        if(zip===prefs68.weatherZip && validWeatherCoords(prefs68.weatherLat,prefs68.weatherLon)){
           weather={weatherZip:prefs68.weatherZip,weatherLat:prefs68.weatherLat,weatherLon:prefs68.weatherLon,weatherLabel:prefs68.weatherLabel||""};
         }else{
           $("savePlayback").disabled=true;
@@ -1450,8 +1457,9 @@ async function signIntoRoom(room,password,remember){
       if(confirm("Apply transitions, quiet hours, and weather settings to every TV in "+ROOM_CODE+"?"))
         await sendSignal("playback",{sleepAt,wakeAt,transition:$("transition").value,...weather});
     };
-    $("testTornadoTone").onclick=()=>{
-      if(!Cast.playTornadoTone())showToast("Audio unavailable on this device.","err");
+    $("testTornadoTone").onclick=async()=>{
+      const audio=await Cast.ensureWeatherAudio();
+      if(!(audio?.state==="running" && Cast.playTornadoTone()))showToast("Audio unavailable on this device.","err");
     };
     function watchPlayback(){
       return onSnapshot(doc(db,...roomPath(),"broadcast","playback"),snap=>{
@@ -1692,8 +1700,10 @@ async function signIntoRoom(room,password,remember){
           updatePlayback();
           const audioHint=$("kioskTestAudioHint");
           if(!test.hidden && (!wasVisible || !audioHint.hidden)){
-            const audio=Cast.unlockWeatherAudio();
-            audioHint.hidden=audio?.state==="running" && Cast.playTornadoTone();
+            Promise.resolve(Cast.ensureWeatherAudio ? Cast.ensureWeatherAudio() : Cast.unlockWeatherAudio()).then(audio=>{
+              if(test.hidden)return;
+              audioHint.hidden=audio?.state==="running" && Cast.playTornadoTone();
+            });
           }
         }
         if(cmd.action==="reload"&&remembered)return location.reload();
@@ -1902,10 +1912,10 @@ async function signIntoRoom(room,password,remember){
     $("clearNotice").onclick=()=>sendSignal("notice",{message:"",until:0});
 
     function queuedControls(slide){
-      const room=recoveryRoom();
+      const room=ROOM_CODE;
       return Cast.replacementPanel(slide,allowed("edit")||allowed("generate"),allowed("approve"),async approve=>{
-        if(room!==recoveryRoom())return;
-        const ref=doc(db,...roomPath(room),"photos",slide.id);
+        if(room!==ROOM_CODE)return;
+        const ref=doc(db,...roomPath(),"photos",slide.id);
         try{
           await runTransaction(db,tx=>Cast.changeQueue(tx,ref,slide,state.uid,approve));
           showToast(approve?"Replacement approved.":"Replacement canceled.","ok");
@@ -2045,7 +2055,10 @@ async function signIntoRoom(room,password,remember){
       state.adminUnlocked=false;
       if(!displayAuthorized && state.kiosk && !closing){
         state.kiosk=false;
+        lastPlayed="";sleeping=false;weatherTakeover=false;kioskTestUntil=0;notice=null;
         stopWeatherPolling();
+        clearOutgoing();
+        $("castSleep").hidden=$("castCountdown").hidden=$("weatherScreen").hidden=$("kioskTestAlert").hidden=$("alertScreen").hidden=true;
         stopPlaybackTimers();
         clearTimeout(imageRetryTimer);
         clearTimeout(kioskIdleTimer);
@@ -2082,12 +2095,13 @@ async function signIntoRoom(room,password,remember){
       expiryTimer=setTimeout(checkExpiry,Math.min(left,86400000));
     }
     function refreshRoomSelector(){
+        if(!signedAccount?.username)return;
         WaltonCast.roomSelector({
           room:ROOM_CODE,username:signedAccount.username,call:httpsCallable(functions,"accountRooms"),
           commit:code=>commitLogin(code,rememberedLogin()),notify:msg=>showToast(msg,"err"),
           busy:()=>{
             if(uploadBusy)showToast("Wait for the upload to finish.","err");
-            return uploadBusy;
+            return uploadBusy || loggingOut;
           },
           switching:value=>{
             switchingRoom=value;
@@ -2326,9 +2340,11 @@ async function signIntoRoom(room,password,remember){
         $("pairTV").hidden=false;
         $("pairTV").onsubmit=e=>e.preventDefault();
         if($("changeRoomBtn")){
-          $("changeRoomBtn").addEventListener("click",()=>{
+          $("changeRoomBtn").addEventListener("click",async()=>{
             if(!confirm("Switch this TV to a different room? You will need an Admin to approve it for the new room."))return;
             try{localStorage.removeItem(TRUSTED_ROOM_KEY);}catch{}
+            try{tvAssignUnsub?.();tvAssignUnsub=null;}catch{}
+            try{if(auth?.currentUser)await auth.signOut();}catch{}
             const next=new URL(location.pathname,location.origin);
             next.searchParams.set("trusted","1");
             location.href=next.href;
@@ -2578,7 +2594,7 @@ async function signIntoRoom(room,password,remember){
     });
 
     async function kioskWatchdog() {
-      if (!displayAuthorized || !ROOM_CODE || !state.kiosk || document.visibilityState !== "visible") return;
+      if (!ROOM_CODE || !state.kiosk || document.visibilityState !== "visible") return;
       requestWakeLock();
       updateFullscreenUI();
       if (!sleeping && !weatherTakeover && $("alertScreen").hidden && state.playing && (state.photos.length > 1 || !lastGoodUrl) && Date.now() - lastRenderAt > Math.max(90000, Cast.duration(state.photos[state.currentIndex],state.durationMs) + 45000)) {
@@ -2586,6 +2602,7 @@ async function signIntoRoom(room,password,remember){
       }
       if (!navigator.onLine || probePending || fbInitializing) return;
       if (!state.uid || !db) { initFirebase(); return; }
+      if (!displayAuthorized) return;
       if (Date.now() - lastServerSync < 120000) return;
       probePending = true;
       let timeout;
@@ -2612,7 +2629,7 @@ async function signIntoRoom(room,password,remember){
         const cached=readLocal(playlistKey);
         if(Array.isArray(cached) && cached.length){
           document.body.classList.remove("room-locked");
-          closeModal("adminGateModal");
+          $("adminGateModal").hidden = true;
           sessionStart.finish(true);
           setConn("Offline (Cached)","warn");
           enterKiosk(false,true);
