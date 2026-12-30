@@ -8,6 +8,7 @@ const root="artifacts/opdslide/public/data/";
 const room=root+"rooms/AA/";
 const photo=room+"photos/slide";
 const policy=room+"broadcast/policy";
+const bucket="https://firebasestorage.googleapis.com/v0/b/opdslide.firebasestorage.app/o/";
 (async()=>{
   if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_STORAGE_EMULATOR_HOST) throw Error("Local emulators required");
   const env=await initializeTestEnvironment({projectId:"demo-waltoncast",
@@ -16,17 +17,23 @@ const policy=room+"broadcast/policy";
   try {
     await env.withSecurityRulesDisabled(async ctx=>{
       const db=ctx.firestore();
-      for (const path of [root+"system/masterAdmin/sessions/boss",room+"adminSessions/user"])
+      for (const path of [root+"system/masterAdmin/sessions/boss",room+"adminSessions/user",root+"libraryAccess/user"])
         await setDoc(doc(db,path),{expiresAt:Date.now()+120000});
       for(const [username,rights] of Object.entries({reader:[],writer:["edit","generate"],manager:["edit","generate","delete","approve","displays"],creator:["generate"]}))
         await setDoc(doc(db,room+"adminSessions/"+username),{username,rights,expiresAt:Date.now()+120000});
       await setDoc(doc(db,root+"roomMeta/AA"),{kioskEpoch:"test"});
       await setDoc(doc(db,room+"trustedKiosks/tv"),{epoch:"test",expiresAt:Date.now()+120000});
+      await setDoc(doc(db,root+"backgroundThemes/everyday"),{name:"Everyday",images:{}});
     });
     const boss=env.authenticatedContext("boss").firestore();
     const user=env.authenticatedContext("user");
     const editor=user.firestore(), tv=env.authenticatedContext("tv").firestore();
-    await assertSucceeds(setDoc(doc(editor,photo),{uid:"user",caption:"OK",url:"https://example.test/current"}));
+    await assertFails(setDoc(doc(editor,photo),{uid:"user",caption:"Bad URL",url:"https://example.test/evil.jpg"}));
+    await assertSucceeds(setDoc(doc(editor,photo),{uid:"user",caption:"OK",url:bucket+"current"}));
+    await assertFails(updateDoc(doc(editor,photo),{uid:"user",history:[{url:"https://example.test/evil.jpg",caption:"Bad"}]}));
+    await assertFails(updateDoc(doc(editor,photo),{uid:"user",history:[{url:bucket+"old",caption:"x".repeat(201)}]}));
+    await assertFails(updateDoc(doc(editor,photo),{uid:"user",history:[{url:bucket+"old",injected:"nope"}]}));
+    await assertSucceeds(updateDoc(doc(editor,photo),{uid:"user",history:[{url:bucket+"old",caption:"Old",saved:Date.now()}]}));
     await assertFails(setDoc(doc(editor,policy),{review:true}));
     await assertSucceeds(setDoc(doc(boss,policy),{review:true}));
     await assertFails(updateDoc(doc(editor,photo),{caption:"Hold"}));
@@ -56,36 +63,37 @@ const policy=room+"broadcast/policy";
     await assertFails(updateDoc(doc(w,photo),{uid:"writer",trashed:1,pending:true}));
     await assertSucceeds(updateDoc(doc(m,photo),{uid:"manager",pending:false}));
     await assertSucceeds(updateDoc(doc(m,photo),{uid:"manager",trashed:1}));
-    await assertSucceeds(setDoc(doc(c,room+"photos/slide_title"),{uid:"creator",pending:true,source:"slide-metrics",url:"https://example.test/current"}));
-    await assertFails(setDoc(doc(c,room+"photos/custom"),{uid:"creator",pending:true,source:"slide-metrics",url:"https://example.test/current"}));
+    await assertSucceeds(setDoc(doc(c,room+"photos/slide_title"),{uid:"creator",pending:true,source:"slide-metrics",url:bucket+"current"}));
+    await assertFails(setDoc(doc(c,room+"photos/custom"),{uid:"creator",pending:true,source:"slide-metrics",url:bucket+"current"}));
     const target=room+"photos/slide_title";
     const archived = room+"archivedSlides/saved";
     await env.withSecurityRulesDisabled(async ctx=>{
-      await setDoc(doc(ctx.firestore(),archived),{url:"https://example.test/archived"});
+      await setDoc(doc(ctx.firestore(),archived),{url:bucket+"archived"});
       await setDoc(doc(ctx.firestore(),root+"system/imageCleanup"),{until:Date.now()+120000});
     });
     await assertSucceeds(getDoc(doc(r,archived)));
     await assertFails(getDoc(doc(tv,archived)));
-    await assertFails(setDoc(doc(c,archived),{url:"https://example.test/overwrite"}));
+    await assertFails(setDoc(doc(c,archived),{url:bucket+"overwrite"}));
     await assertFails(updateDoc(doc(c,target),{uid:"creator",caption:"Blocked during cleanup"}));
     await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),root+"system/imageCleanup"),{until:0}));
-    const queued={url:"https://example.test/next",storagePath:"next.jpg",caption:"Next",at:Date.now()-1000,pending:true};
-    await assertSucceeds(updateDoc(doc(boss,target),{url:"https://example.test/current",uid:"boss",pending:false}));
+    const queued={url:bucket+"next",storagePath:"next.jpg",caption:"Next",at:Date.now()-1000,pending:true};
+    await assertSucceeds(updateDoc(doc(boss,target),{url:bucket+"current",uid:"boss",pending:false}));
+    await assertFails(updateDoc(doc(c,target),{uid:"creator",replacement:{...queued,url:"https://example.test/evil.jpg"}}));
     await assertFails(updateDoc(doc(r,target),{uid:"reader",replacement:queued}));
     await assertFails(updateDoc(doc(c,target),{uid:"creator",replacement:{...queued,pending:false}}));
     await assertSucceeds(updateDoc(doc(c,target),{uid:"creator",replacement:queued}));
     await assertFails(updateDoc(doc(editor,target),{uid:"user","replacement.pending":false}));
     await assertFails(updateDoc(doc(w,target),{uid:"writer","replacement.pending":false}));
-    await assertFails(updateDoc(doc(m,target),{uid:"manager","replacement.pending":false,"replacement.url":"different"}));
+    await assertFails(updateDoc(doc(m,target),{uid:"manager","replacement.pending":false,"replacement.url":bucket+"different"}));
     await assertSucceeds(updateDoc(doc(m,target),{uid:"manager","replacement.pending":false}));
     const next={uid:"creator",url:queued.url,storagePath:queued.storagePath,caption:queued.caption,replacedAt:queued.at,history:[],replacement:{...queued,at:Date.now()+60000}};
-    await assertFails(updateDoc(doc(c,target),{...next,url:"https://example.test/different"}));
+    await assertFails(updateDoc(doc(c,target),{...next,url:bucket+"different"}));
     await assertSucceeds(updateDoc(doc(c,target),next));
     await assertSucceeds(updateDoc(doc(w,target),{uid:"writer",replacement:null}));
     await assertFails(updateDoc(doc(c,target),{uid:"creator",pending:true,replacement:{...queued,pending:false}}));
     await assertSucceeds(setDoc(doc(boss,policy),{review:false}));
     await assertSucceeds(updateDoc(doc(c,target),{uid:"creator",replacement:{...queued,pending:false}}));
-    await assertSucceeds(updateDoc(doc(c,target),{uid:"creator",url:"https://example.test/instant",replacement:null,history:[],pending:false}));
+    await assertSucceeds(updateDoc(doc(c,target),{uid:"creator",url:bucket+"instant",replacement:null,history:[],pending:false}));
     await assertSucceeds(setDoc(doc(boss,policy),{review:true}));
     const playback={transition:"cut",sleepAt:"",wakeAt:"",sent:serverTimestamp()};
     await assertFails(setDoc(doc(w,room+"broadcast/playback"),playback));
@@ -132,7 +140,7 @@ const policy=room+"broadcast/policy";
     const publishForWeek = (db, uid, photoId, file, extra = {}) => {
       const shipment = writeBatch(db);
       shipment.set(doc(db,room+"photos/"+photoId),{uid,pending:true,source:"slide-metrics",
-        url:"https://example.test/slide",storagePath:"artifacts/opdslide/public/rooms/AA/"+file},{merge:true});
+        url:bucket+"slide",storagePath:"artifacts/opdslide/public/rooms/AA/"+file},{merge:true});
       shipment.set(doc(db,room+"studioUploads/"+file),{uid,photoId,week});
       shipment.set(doc(db,weekPath),{photoId,file,slides:{[photoId]:file,...extra}},{merge:true});
       return shipment.commit();
@@ -152,7 +160,7 @@ const policy=room+"broadcast/policy";
     const publishAnnouncement = (file = announcement) => {
       const shipment = writeBatch(c);
       shipment.set(doc(c,room+"photos/slide_announcement"),{uid:"creator",pending:true,
-        source:"slide-metrics",url:"https://example.test/announcement",
+        source:"slide-metrics",url:bucket+"announcement",
         storagePath:"artifacts/opdslide/public/rooms/AA/"+file});
       shipment.set(doc(c,room+"studioUploads/"+file),{uid:"creator",photoId:"slide_announcement"});
       return shipment.commit();
@@ -166,6 +174,17 @@ const policy=room+"broadcast/policy";
     await assertSucceeds(publishAnnouncement("a5-b2_WaltonCast_Announcement.jpg"));
     await assertFails(publishForWeek(c,"creator","slide_title","a5-b2_WaltonCast_Title_Slide.jpg"));
     await assertSucceeds(getDoc(doc(tv,room+"photos/slide_announcement")));
+    const outsider = env.authenticatedContext("outsider");
+    await assertSucceeds(getDoc(doc(boss,root+"backgroundThemes/everyday")));
+    await assertSucceeds(getDoc(doc(editor,root+"backgroundThemes/everyday")));
+    await assertFails(getDoc(doc(outsider.firestore(),root+"backgroundThemes/everyday")));
+    await assertFails(getDoc(doc(tv,root+"backgroundThemes/everyday")));
+    const bgRef = ctx => ref(ctx.storage(),"artifacts/opdslide/public/backgrounds/everyday/bg.jpg");
+    await assertSucceeds(uploadBytes(bgRef(env.authenticatedContext("boss")),new Uint8Array([1,2,3]),{contentType:"image/jpeg"}));
+    await assertSucceeds(getMetadata(bgRef(env.authenticatedContext("boss"))));
+    await assertSucceeds(getMetadata(bgRef(user)));
+    await assertFails(getMetadata(bgRef(outsider)));
+    await assertFails(getMetadata(bgRef(env.authenticatedContext("tv"))));
     console.log("Shared Studio completion passed atomic publication, merged updates and room access checks.");
     console.log("Unpublished Studio cleanup and published image protection passed.");
     console.log("Rules passed for approval, access, kiosk, health and immutable uploads.");

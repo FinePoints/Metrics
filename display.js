@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.3.28";
+    const APP_VERSION = "1.3.29";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -2074,6 +2074,7 @@ async function signIntoRoom(room,password,remember){
         $("slideImg").removeAttribute("src");
         lastGoodUrl="";
         leaveFullscreen();
+        if(trusted && !tvAssignUnsub)watchTvAssignment();
         openModal("adminGateModal");
         return;
       }
@@ -2134,6 +2135,7 @@ async function signIntoRoom(room,password,remember){
         state.roomExists=true;state.adminUnlocked=!trusted;
         const first=!displayAuthorized;
         displayAuthorized=true;
+        if(trusted && tvAssignUnsub){tvAssignUnsub();tvAssignUnsub=null;}
         if(first && !trusted)refreshRoomSelector();
         closeModal("adminGateModal");
         $("gatePassInput").value="";
@@ -2309,10 +2311,10 @@ async function signIntoRoom(room,password,remember){
       if($("tvDeviceTag"))$("tvDeviceTag").textContent="Device ID: TV "+state.uid.slice(-6)+(ROOM_CODE?" · Room "+ROOM_CODE:"");
     }
     function watchTvAssignment(){
-      if(!trusted || !state.uid || !db)return;
+      if(!trusted || !state.uid || !db || displayAuthorized)return;
       tvAssignUnsub?.();
       tvAssignUnsub=onSnapshot(doc(db,"artifacts",APP_ID,"public","data","trustedAssignments",state.uid),snap=>{
-        if(!snap.exists())return;
+        if(displayAuthorized || !snap.exists())return;
         const d=snap.data()||{};
         if(!d.roomCode || !(d.expiresAt>Date.now()))return;
         const assigned=normalizeRoomCode(d.roomCode);

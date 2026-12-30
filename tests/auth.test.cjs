@@ -826,3 +826,25 @@ test("1241 leads see legacy rooms before and after Master Admin opens the direct
   const staff=await call("accountLogin","staff",{username:"staff",password:"initial"});
   assert.equal(staff.rooms.length,1);
 });
+
+test("libraryAccess tracks active room and master sessions and clears on sign-out or revocation",async()=>{
+  const {call,legacy,get,seed}=fixture();
+  legacy(master,"master");
+  await call("unlockMasterAdmin","owner",{password:"master"});
+  assert(get("libraryAccess/owner")?.expiresAt > Date.now());
+  await call("createRoom","owner",{roomCode:"AA",password:"roompass"});
+  await call("unlockRoom","shared",{roomCode:"AA",password:"roompass"});
+  assert(get("libraryAccess/shared")?.expiresAt > Date.now());
+  await call("lockRoom","shared",{roomCode:"AA"});
+  assert(!get("libraryAccess/shared"));
+  // Existing room sessions without libraryAccess are backfilled by checkRoomStatus.
+  seed("rooms/AA/adminSessions/legacy",{uid:"legacy",expiresAt:Date.now()+60000});
+  assert(!get("libraryAccess/legacy"));
+  const status=await call("checkRoomStatus","legacy",{roomCode:"AA"});
+  assert.equal(status.unlocked,true);
+  assert(get("libraryAccess/legacy")?.expiresAt > Date.now());
+  await call("accessDesk","owner",{action:"revoke",scope:"Room",roomCode:"AA",target:"legacy"});
+  assert(!get("libraryAccess/legacy"));
+  await call("lockMasterAdmin","owner");
+  assert(!get("libraryAccess/owner"));
+});

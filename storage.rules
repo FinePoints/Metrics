@@ -42,8 +42,12 @@ service firebase.storage {
         || (appId == "opdslide" && master(appId))
       );
     }
+    function libraryViewer(appId) {
+      let grant = /databases/(default)/documents/artifacts/$(appId)/public/data/libraryAccess/$(request.auth.uid);
+      return master(appId) || (firestore.exists(grant) && firestore.get(grant).data.expiresAt > request.time.toMillis());
+    }
     match /artifacts/opdslide/public/backgrounds/{themeId}/{imageId} {
-      allow read: if request.auth != null;
+      allow read: if request.auth != null && libraryViewer("opdslide");
       allow create: if request.auth != null && master("opdslide")
         && request.resource.size > 0 && request.resource.size < 15 * 1024 * 1024
         && request.resource.contentType in ['image/jpeg','image/png','image/webp'];
