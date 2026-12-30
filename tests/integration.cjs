@@ -168,9 +168,11 @@ async function seedLegacyRoom(code) {
   await call("setRoomType","owner",{roomCode:room.roomCode,name:"Pickup",roomType:"opd"});
   assert.equal((await call("listRooms","owner")).rooms.find(row=>row.id===room.roomCode).name,"Pickup");
   const secondLead={username:"backup",password};
-  await manage({...secondLead,action:"create",role:"admin",rooms:["5000-MAIN"]});
+  await call("roomAccounts","setup-device",{...secondLead,roomCode:"5000-MAIN",action:"create",role:"admin"});
+  assert((await call("accountLogin","backup",secondLead)).changeRequired);
   await leadCreate("Pickup");
-  const grant=await call("accountLogin","backup",secondLead);
+  const grant=await call("accountLogin","backup",{...secondLead,newPassword:"backup-password"});
+  secondLead.password="backup-password";
   assert(grant.rooms.some(row=>row.code==="5000-PICKUP"));
   await call("accountRooms","backup",{roomCode:grant.roomCode,target:"5000-PICKUP"});
   const settings={roomCode:"5000-PICKUP",action:"updateRoom",name:"Staging",roomType:"general"};
@@ -179,7 +181,12 @@ async function seedLegacyRoom(code) {
   await call("setRoomType","owner",{roomCode:"5000-PICKUP",storeNumber:"6000",roomType:"general"});
   await assert.rejects(call("roomAccounts","backup",settings));
   await assert.rejects(call("accountLogin","backup",{...secondLead,roomCode:"5000-PICKUP"}));
-  console.log("Store setup, automatic lead access and transfer revocation passed");
+  await assert.rejects(call("deleteRoom","backup",{roomCode:"5000-PICKUP"}));
+  await call("accountLogin","backup",{...secondLead,roomCode:"5000-OPD-2"});
+  await call("deleteRoom","backup",{roomCode:"5000-OPD-2"});
+  assert(!(await db.doc(root+"roomMeta/5000-OPD-2").get()).exists);
+  assert((await db.doc(root+"roomMeta/5000-OPD").get()).exists);
+  console.log("Store setup, peer creation, room deletion and transfer revocation passed");
   const secure=(action,code)=>call("configureSecurity","owner",{action,code,currentPassword:password});
   const {secret}=await secure("prepare");
   await secure("enable",new TOTP({secret}).generate());

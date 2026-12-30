@@ -1034,6 +1034,7 @@
                 </div>
                 <button type="submit" class="btn-primary">Save room settings</button>
               </form>
+              <button type="button" id="leadDeleteRoom" class="btn-danger">Delete this room</button>
             </details>
             <details id="leadRooms" hidden>
               <summary>+ Add room</summary>
@@ -1057,7 +1058,7 @@
             <form id="raForm" hidden autocomplete="off">
               <div class="cast-grid">
                 <label>Username<input id="raName" required minlength="3" maxlength="40" autocapitalize="none" spellcheck="false"></label>
-                <label>Role<select id="raRole"><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="custom">Custom</option></select></label>
+                <label>Role<select id="raRole"><option value="viewer">Viewer</option><option id="raLeadRole" value="admin" hidden disabled>Store Lead</option><option value="editor">Editor</option><option value="custom">Custom</option></select></label>
               </div>
               <fieldset id="raAssignments" hidden>
                 <legend>Room access</legend>

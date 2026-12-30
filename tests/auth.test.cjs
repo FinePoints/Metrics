@@ -715,3 +715,41 @@ test("existing Store Leads manage current and future rooms only in their store",
   await manage({...user,action:"update",disabled:true});
   assert(!get("rooms/SECOND/adminSessions/second"));
 });
+
+test("named leads can create peers and delete their active store room",async()=>{
+  const {call,legacy,get,seed,now}=fixture();
+  legacy(master,"master");
+  legacy("roomMeta/MAIN","sharedpass");
+  await call("unlockMasterAdmin","master",{password:"master"});
+  await call("createRoom","master",{roomCode:"OTHER",storeNumber:"2000"});
+  const until=now()+3600000;
+  const login={username:"chief",password:"initial"};
+  await call("manageAccounts","master",{action:"create",...login,rooms:["MAIN"],role:"admin",until});
+  await call("accountLogin","chief",login);
+  await call("unlockRoom","shared",{roomCode:"MAIN",password:"sharedpass"});
+  const create=(uid,extra={})=>call("roomAccounts",uid,{roomCode:"MAIN",action:"create",
+    username:"backup",password:"initial",role:"admin",until,...extra});
+  const remove=(uid,roomCode="MAIN")=>call("deleteRoom",uid,{roomCode});
+  await assert.rejects(create("shared"),denied);
+  await assert.rejects(remove("shared"),denied);
+  await assert.rejects(create("chief",{until:0}),{code:"invalid-argument"});
+  await assert.rejects(create("chief",{leadStore:"2000"}),denied);
+  await assert.rejects(create("chief",{rooms:["OTHER"]}),denied);
+  await create("chief");
+  const peer=get("accounts/backup");
+  assert.equal(peer.leadStore,"1241");
+  assert.equal(peer.until,until);
+  assert(peer.force);
+  const signIn=password=>call("accountLogin","backup",{username:"backup",password});
+  assert((await signIn("initial")).changeRequired);
+  await call("accountLogin","backup",{username:"backup",password:"initial",newPassword:"changed"});
+  await assert.rejects(remove("backup","OTHER"),denied);
+  seed("rooms/OTHER/adminSessions/backup",get("rooms/MAIN/adminSessions/backup"));
+  await assert.rejects(remove("backup","OTHER"),denied);
+  await remove("backup");
+  assert(!get("roomMeta/MAIN"));
+  assert(get("roomMeta/OTHER"));
+  assert(!get("rooms/MAIN/adminSessions/chief"));
+  assert.equal((await signIn("changed")).setupStore,"1241");
+  assert.equal((await call("accountLogin","chief",login)).setupStore,"1241");
+});

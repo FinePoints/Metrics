@@ -369,6 +369,17 @@ async function createLeadRoom(tx, username, account, store, code, type, password
   });
 }
 
+async function requireStoreLead(tx, actor, meta) {
+  const deny=()=>new HttpsError("permission-denied","An active Store Lead login for this store is required.");
+  if (!actor?.username || actor.role!=="admin" || !meta) throw deny();
+  const account=(await tx.get(db.doc(accountCollection+"/"+actor.username))).data();
+  if (!account || account.role!=="admin" || account.force || account.disabled ||
+      (account.until && account.until<=Date.now())) throw deny();
+  const store=await leadScope(tx,account);
+  if (!store || store!==storeOf(meta)) throw deny();
+  return {store,account,until:account.until||0};
+}
+
 exports.roomAccounts=onCall(async request=>{
   const uid=identity(request);
   const input=request.data||{};
@@ -381,16 +392,10 @@ exports.roomAccounts=onCall(async request=>{
     if(!active(session)||!meta.exists)throw deny();
     let key=meta.data().accountKey,adminUntil=0;
     if(actor.username){
-      if(actor.role!=="admin")throw deny();
-      const owner=(await tx.get(db.doc(accountCollection+"/"+actor.username))).data();
-      if(!owner || owner.force || owner.role!=="admin")throw deny();
-      const leadStore=await leadScope(tx,owner);
-      if(!canEnter(owner,leadStore,meta.data()))throw deny();
-      const current=roomAccess(owner,key);
-      if(current.role!=="admin"||current.disabled||(current.until&&current.until<=Date.now()))throw deny();
-      adminUntil=current.until;
+      const lead=await requireStoreLead(tx,actor,meta.data());
+      adminUntil=lead.until;
       if(action==="updateRoom"){
-        if(!leadStore || input.storeNumber!==undefined)throw deny();
+        if(input.storeNumber!==undefined)throw deny();
         const name=validateRoomLabel(input.name);
         const roomType=validateRoomType(input.roomType);
         tx.update(metaRef,{name,roomType});
@@ -398,11 +403,11 @@ exports.roomAccounts=onCall(async request=>{
         return {ok:true};
       }
       if(action==="createRoom"){
-        if(!leadStore || input.storeNumber!==undefined || input.password!==undefined)throw deny();
+        if(input.storeNumber!==undefined || input.password!==undefined)throw deny();
         const store=storeOf(meta.data());
         const label=input.newRoomName===undefined ? null : validateRoomLabel(input.newRoomName);
         const code=label ? await availableRoomCode(tx,store,label) : roomName(input.newRoomCode);
-        await createLeadRoom(tx,actor.username,owner,store,code,input.roomType,{},label);
+        await createLeadRoom(tx,actor.username,lead.account,store,code,input.roomType,{},label);
         audit(tx,"Room created",uid,code,actor.username+" · Store "+store);
         return {ok:true,roomCode:code,name:label||code};
       }
@@ -458,7 +463,10 @@ exports.roomAccounts=onCall(async request=>{
         tx.update(ref,{...change,keys:account.keys.filter(k=>k!==key),overrides});
       }
     }else if(action!=="logout"){
-      if(!["viewer","editor","custom"].includes(input.role))throw deny();
+      const newLead=creating && !!actor.username && input.role==="admin";
+      if(newLead && (selected || input.storeNumber!==undefined || input.leadStore!==undefined ||
+          input.setupStore!==undefined || input.disabled))throw deny();
+      if(!newLead && !["viewer","editor","custom"].includes(input.role))throw deny();
       const rights=accountRights(input.role,input.rights);
       if(!actor.username&&rights.includes("approve"))throw deny();
       const until=input.until??0;
@@ -475,7 +483,10 @@ exports.roomAccounts=onCall(async request=>{
         Object.assign(change,await credentials(password(input.password,true)),{force:true});
         tx.delete(limitRef("account",username));
       }
-      if(creating){
+      if(newLead){
+        tx.create(ref,{...change,role:"admin",rights,keys:[],overrides:{},
+          leadStore:storeOf(meta.data()),disabled:false,until});
+      }else if(creating){
         const keys = selected ? selected.map(code=>assignmentKey(tx,code,storeRooms.get(code)))
           : [assignmentKey(tx,room,meta.data())];
         const overrides = until || grant.disabled ? Object.fromEntries(keys.map(k=>[k,grant])) : {};
@@ -1069,28 +1080,33 @@ exports.cleanUnusedSlideImages = onCall({ timeoutSeconds: 60 }, async request =>
 
 exports.deleteRoom = onCall(async request => {
   const uid = identity(request);
-  await requireActiveMasterSession(uid);
-
   const roomCode = roomName(request.data?.roomCode);
-  const base = roomPath(roomCode);
-  const [metaSnap, photosSnap, sessionsSnap, kiosksSnap, screensSnap, studioWeeksSnap, archiveSnap] = await Promise.all([
-    roomMeta(roomCode).get(),
-    db.collection(base + "/photos").get(),
-    db.collection(base + "/adminSessions").get(),
-    db.collection(base + "/trustedKiosks").get(),
-    db.collection(base + "/screens").get(),
-    db.collection(base + "/studioWeeks").get(),
-    db.collection(base + "/archivedSlides").get()
-  ]);
+  // Hold the room and grant reads through cleanup so a transfer or revocation
+  // cannot redirect a confirmed deletion to a different store.
+  return db.runTransaction(tx=>deleteRoomData(tx,uid,roomCode),{maxAttempts:1});
+});
 
-  const accountKey = metaSnap.data()?.accountKey || "";
+async function deleteRoomData(tx,uid,roomCode) {
+  const base = roomPath(roomCode);
+  const metaSnap=await tx.get(roomMeta(roomCode));
+  let actor;
+  if (!active(await tx.get(masterSession(uid)))) {
+    const session=await tx.get(sessionsFor(roomCode).doc(uid));
+    if (!active(session)) throw new HttpsError("permission-denied","Sign in to this room first.");
+    actor=session.data();
+    await requireStoreLead(tx,actor,metaSnap.data());
+  }
+  if (!metaSnap.exists) throw new HttpsError("not-found","Room unavailable.");
+  const collections=["photos","adminSessions","trustedKiosks","screens","studioWeeks","archivedSlides"];
+  const groups=await Promise.all(collections.map(name=>tx.get(db.collection(base+"/"+name))));
+  const accountKey = metaSnap.data().accountKey;
   const accountsSnap = accountKey
-    ? await db.collection(accountCollection).where("keys", "array-contains", accountKey).get()
+    ? await tx.get(db.collection(accountCollection).where("keys", "array-contains", accountKey))
     : { docs: [] };
 
   const prefix = `artifacts/${APP_ID}/public/rooms/${roomCode}/`;
   const paths = new Set();
-  for (const d of [...photosSnap.docs, ...archiveSnap.docs]) {
+  for (const d of [...groups[0].docs, ...groups[5].docs]) {
     const data = d.data() || {};
     const candidates = [
       data.storagePath,
@@ -1114,41 +1130,30 @@ exports.deleteRoom = onCall(async request => {
     }
   }
 
-  const ops = [];
-  for (const d of photosSnap.docs) ops.push(b => b.delete(d.ref));
-  for (const d of sessionsSnap.docs) ops.push(b => b.delete(d.ref));
-  for (const d of kiosksSnap.docs) ops.push(b => b.delete(d.ref));
-  for (const d of screensSnap.docs) ops.push(b => b.delete(d.ref));
-  for (const d of studioWeeksSnap.docs) ops.push(b => b.delete(d.ref));
-  for (const d of archiveSnap.docs) ops.push(b => b.delete(d.ref));
+  for (const group of groups) {
+    for (const doc of group.docs) tx.delete(doc.ref);
+  }
   for (const kind of ["policy", "playback", "notice", "command"]) {
-    ops.push(b => b.delete(db.doc(base + "/broadcast/" + kind)));
+    tx.delete(db.doc(base + "/broadcast/" + kind));
   }
   for (const d of accountsSnap.docs) {
     const data = d.data() || {};
     const overrides = { ...(data.overrides || {}) };
     delete overrides[accountKey];
-    ops.push(b => b.update(d.ref, {
+    tx.update(d.ref, {
       ...(data.role==="admin" && !data.leadStore && data.keys.length===1 ? {leadStore:storeOf(metaSnap.data())} : {}),
       keys: (data.keys || []).filter(k => k !== accountKey),
       overrides,
       revision: randomHex(),
       updatedAt: timestamp()
-    }));
+    });
   }
-  ops.push(b => b.delete(limitRef("target", roomCode)));
-  ops.push(b => b.delete(limitRef("pair", roomCode)));
-  ops.push(b => b.delete(roomMeta(roomCode)));
-  ops.push(b => audit(b, "Room deleted", uid, roomCode));
-
-  for (let i = 0; i < ops.length; i += 450) {
-    const batch = db.batch();
-    for (const op of ops.slice(i, i + 450)) op(batch);
-    await batch.commit();
-  }
-
-  return { ok: true };
-});
+  tx.delete(limitRef("target", roomCode));
+  tx.delete(limitRef("pair", roomCode));
+  tx.delete(roomMeta(roomCode));
+  audit(tx,"Room deleted",uid,roomCode,actor?.username||"Master Admin");
+  return {ok:true};
+}
 
 /* ---------------- Room Admin Unlock (Slide Metrics & Display) ---------------- */
 

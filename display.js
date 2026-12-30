@@ -341,7 +341,8 @@ async function signIntoRoom(room,password,remember){
     function showRoomRole(){
       const role=$("raRole").value;
       $("raRights").hidden=role!=="custom";
-      $("raHint").textContent={viewer:"View slides only.",editor:"View, generate and edit slides.",custom:"View slides and use the selected permissions."}[role];
+      $("raAssignments").hidden=role==="admin" || !storeRooms.length || (!!editingUser && !assigning);
+      $("raHint").textContent={admin:"Full access to all current and future rooms in this store, including deleting rooms and creating Store Leads.",viewer:"View slides only.",editor:"View, generate and edit slides.",custom:"View slides and use the selected permissions."}[role];
     }
     function editRoomUser(user,chooseRooms=false){
       closeEditor();
@@ -367,6 +368,7 @@ async function signIntoRoom(room,password,remember){
       $("raForm").hidden=false;
       $("raName").value=user?.username||"";
       $("raName").readOnly=!!user;
+      $("raLeadRole").hidden=$("raLeadRole").disabled=!!user || !signedAccount.username || !storeRooms.length;
       $("raRole").value=user?.role||"viewer";
       roomChecks.forEach(c=>{
         c.checked=!!user?.rights.includes(c.value);
@@ -439,6 +441,29 @@ async function signIntoRoom(room,password,remember){
       $("raScope").textContent="Manage individual access for "+ROOM_CODE+" only.";
       roomRequest("list");
     };
+    $("leadDeleteRoom").onclick=async()=>{
+      if(uploadBusy || switchingRoom || loggingOut){
+        showToast("Wait for the current operation to finish.","err");
+        return;
+      }
+      const room=ROOM_CODE;
+      if(!confirm("Permanently delete "+room+" and all its slides? This disconnects its TVs and signs everyone out of the room. This cannot be undone."))return;
+      switchingRoom=true;
+      $("lockAdminBtn").disabled=$("accountRooms").disabled=true;
+      $("leadDeleteRoom").disabled=true;
+      $("raStatus").textContent="Deleting room…";
+      try{
+        await httpsCallable(functions,"deleteRoom")({roomCode:room});
+        forgetDisplayLogin();
+        location.replace("access.html?to=display");
+      }catch(error){
+        switchingRoom=false;
+        $("lockAdminBtn").disabled=$("accountRooms").disabled=false;
+        $("leadDeleteRoom").disabled=false;
+        $("raStatus").textContent=error.message||"Could not delete room.";
+        attachRoomListeners();
+      }
+    };
     $("leadSettingsForm").onsubmit=e=>{
       e.preventDefault();
       roomRequest("updateRoom",{name:$("currentRoomName").value,roomType:$("currentRoomType").value});
@@ -459,7 +484,7 @@ async function signIntoRoom(room,password,remember){
         $("raStatus").textContent="Passwords do not match.";return;
       }
       const rooms=[...$("raRooms").querySelectorAll("input:checked")].map(box=>box.value);
-      const selectRooms=!!signedAccount.username && (!editingUser || assigning);
+      const selectRooms=!!signedAccount.username && $("raRole").value!=="admin" && (!editingUser || assigning);
       if(selectRooms && !rooms.length){
         $("raStatus").textContent="Select at least one room.";return;
       }
