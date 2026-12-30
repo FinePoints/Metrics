@@ -22,6 +22,7 @@ const { credentials: passwordCredentials, matches } = require("./password-creden
 const ROOT = "artifacts/" + APP_ID + "/public/data";
 const masterPath = ROOT + "/system/masterAdmin";
 const masterSession = uid => db.doc(masterPath + "/sessions/" + uid);
+const libraryAccess = uid => db.doc(ROOT + "/libraryAccess/" + uid);
 const roomMeta = room => db.doc(ROOT + "/roomMeta/" + room);
 const roomPath = room => ROOT + "/rooms/" + room;
 const timestamp = () => FieldValue.serverTimestamp();
@@ -126,12 +127,16 @@ async function authenticate(request, room, secret, success, requireMaster = fals
 function grant(tx, ref, uid, duration) {
   const expiresAt = Date.now() + duration;
   tx.set(ref, { uid, expiresAt, unlockedAt: timestamp() });
+  tx.set(libraryAccess(uid), { uid, expiresAt, updatedAt: timestamp() });
   return { ok: true, expiresAt };
 }
 
 async function revoke(tx, ...paths) {
   const groups = await Promise.all(paths.map(path => tx.get(db.collection(path))));
-  for (const group of groups) for (const session of group.docs) tx.delete(session.ref);
+  for (const group of groups) for (const session of group.docs) {
+    tx.delete(session.ref);
+    if (!session.ref.path.includes("/trustedKiosks/")) tx.delete(libraryAccess(session.id));
+  }
 }
 
 exports.getMasterStatus = onCall(async request => {
@@ -163,7 +168,8 @@ exports.changeMasterPassword = onCall(async request => {
 });
 
 exports.lockMasterAdmin = onCall(async request => {
-  await masterSession(identity(request)).delete();
+  const uid = identity(request);
+  await Promise.all([masterSession(uid).delete(), libraryAccess(uid).delete()]);
   return { ok: true };
 });
 
@@ -519,7 +525,7 @@ exports.roomAccounts=onCall(async request=>{
         tx.update(ref,{...change,overrides:{...account.overrides,[key]:grant}});
       }
     }
-    for(const row of sessions)tx.delete(row.ref);
+    for(const row of sessions){tx.delete(row.ref);tx.delete(libraryAccess(row.id));}
     audit(tx,"Room account "+action,uid,room,(actor.username||"Shared login")+" → "+username);
     return {ok:true};
   });
@@ -629,7 +635,7 @@ exports.manageAccounts = onCall(async request=>{
     }
     if(action==="create" || action==="update" || renaming)
       tx.set(destination,{...record,revision:randomHex(),updatedAt:timestamp()});
-    for(const session of sessions)tx.delete(session.ref);
+    for(const session of sessions){tx.delete(session.ref);tx.delete(libraryAccess(session.id));}
     if(action!=="rename")audit(tx,"Account "+action,uid,null,nextName);
     return {ok:true};
   });
@@ -672,6 +678,7 @@ exports.accountRooms = onCall(async request => {
     const expiresAt = Math.min(session.data().expiresAt,current.until||Infinity,next.until||Infinity);
     if (expiresAt<=Date.now()) throw denied();
     tx.set(destination.ref,{uid,username,role:next.role,rights:next.rights,expiresAt,unlockedAt:timestamp()});
+    tx.set(libraryAccess(uid),{uid,expiresAt,updatedAt:timestamp()});
     tx.delete(source);
     audit(tx,"Switched room",uid,target,username+" from "+room);
     return {roomCode:target,canGenerate:next.rights.includes("generate")};
@@ -761,8 +768,9 @@ exports.accountLogin = onCall(async request=>{
     const expiresAt=Math.min(Date.now()+ROOM_SESSION_MS,access.until||Infinity);
     if(expiresAt<=Date.now())throw new HttpsError("permission-denied","Account expired.");
     const session=sessionsFor(room).doc(uid);
-    for(const row of prior)if(row.ref.path!==session.path)tx.delete(row.ref);
+    for(const row of prior)if(row.ref.path!==session.path){tx.delete(row.ref);if(row.id!==uid)tx.delete(libraryAccess(row.id));}
     tx.set(session,{uid,username,role:access.role,rights:access.rights,expiresAt,unlockedAt:timestamp()});
+    tx.set(libraryAccess(uid),{uid,expiresAt,updatedAt:timestamp()});
     if(personal.exists)tx.delete(personal.ref);
     audit(tx,"Account login",uid,room,username);
     return {ok:true,username,rights:access.rights,roomCode:room,expiresAt,
@@ -798,6 +806,7 @@ exports.accessDesk = onCall(async request=>{
           !(scope==="Master" || (scope==="Room" && room))) throw new HttpsError("invalid-argument","Select a session.");
       const path = scope==="Master"?masterPath+"/sessions":roomSessions;
       tx.delete(db.doc(path+"/"+target));
+      tx.delete(libraryAccess(target));
       audit(tx,"Signed out "+scope,uid,scope==="Master"?null:room,target.slice(-8));
     } else throw new HttpsError("permission-denied","Only session management is available.");
     return {ok:true};
@@ -1234,6 +1243,7 @@ exports.checkRoomStatus = onCall(async request => {
   const session = await db.doc(roomPath(room) + "/adminSessions/" + uid).get();
   const meta = active(session) ? (await roomMeta(room).get()).data() : null;
   const unlocked = Boolean(meta && (session.data().username || (meta.passwordHash && !meta.sharedDisabled)));
+  if (unlocked) await libraryAccess(uid).set({ uid, expiresAt: session.data().expiresAt, updatedAt: timestamp() });
   const review = unlocked && !!(await db.doc(roomPath(room)+"/broadcast/policy").get()).data()?.review;
   return { exists: unlocked, unlocked, review, ...(unlocked ? {roomCode:room,roomType: normalizeRoomType(meta.roomType)} : {}), canGenerate:unlocked && (!session.data().username || (Array.isArray(session.data().rights) && session.data().rights.includes("generate"))) };
 });
@@ -1247,7 +1257,10 @@ exports.lockRoom = onCall(async request => {
   if (!request.auth) return { ok: true };
   const roomCode = normalizeRoomCode(request.data && request.data.roomCode);
   if (!roomCode) return { ok: true };
-  await db.doc(`artifacts/${APP_ID}/public/data/rooms/${roomCode}/adminSessions/${request.auth.uid}`).delete();
+  await Promise.all([
+    db.doc(`artifacts/${APP_ID}/public/data/rooms/${roomCode}/adminSessions/${request.auth.uid}`).delete(),
+    libraryAccess(request.auth.uid).delete()
+  ]);
   return { ok: true };
 });
 
