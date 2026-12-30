@@ -222,26 +222,49 @@ button.slide-preview-trigger{
 }
 
 /* Keep the room selector on the left and Log Out on the right. */
-#accountRooms:not([hidden]) { margin-right:auto; }
-#studioAccount #accountRooms[hidden] + .identity { margin-right:auto; }
-#displayAccount #accountRooms[hidden] ~ .identity { display:none; }
+.room-picker { margin-right:auto; }
+#studioAccount .room-picker:has(#accountRooms[hidden]) + .identity { margin-right:auto; }
+#displayAccount .room-picker:has(#accountRooms[hidden]) ~ .identity { display:none; }
 #studioAccount, #displayAccount { justify-content:flex-end; }
 #studioAccount .identity, #displayAccount .identity {
   min-width:0;
   overflow-wrap:anywhere;
   line-height:1.25;
 }
+.room-picker {
+  display:inline-flex;
+  flex-direction:column;
+  gap:2px;
+  min-width:0;
+  max-width:min(46%, 18rem);
+  padding:4px 10px;
+  border:1px solid #b8cbed;
+  border-radius:10px;
+  background:linear-gradient(145deg,#fff,#eaf2ff);
+  color:#003ba3;
+}
+.room-picker > span {
+  font:750 10px var(--cast-font);
+  letter-spacing:.06em;
+  text-transform:uppercase;
+}
+.room-picker:has(select[hidden]) { display:none; }
+.room-picker:hover { border-color:#5483cc; }
+.room-picker:focus-within { outline:2px solid #0053e2; outline-offset:2px; }
 #accountRooms {
   min-width:0;
-  max-width:min(34%, 18rem);
-  padding:9px 6px;
-  font:600 14px var(--cast-font);
-  background:#fff;
-  color:#003ba3;
-  border:1px solid #a9bddb;
-  border-radius:8px;
+  max-width:100%;
+  min-height:24px;
+  padding:0 2px 0 0;
+  border:0;
+  background:transparent;
+  color:#123666;
+  font:700 15px var(--cast-font);
   text-overflow:ellipsis;
+  cursor:pointer;
 }
+#accountRooms:focus-visible { outline:2px solid transparent; }
+#accountRooms:disabled { cursor:wait; }
 #accountRooms[hidden] { display:none !important; }
 #displayAccount:has(#accountRooms[hidden]) #connPill { order:-1; }
 #displayAccount:has(#accountRooms:not([hidden])) #connPill {
@@ -262,6 +285,7 @@ button.slide-preview-trigger{
 @media(max-width:480px) {
   #displayAccount.disp-room-bar { padding:10px 8px; gap:6px; }
   #displayAccount .identity, #studioAccount .identity { font-size:14px; }
-  #accountRooms { max-width:30%; font-size:13px; }
+  .room-picker { padding-inline:7px; }
+  #accountRooms { font-size:13px; }
 }
-#studioAccount #accountRooms:not([hidden]) ~ .identity #studioRoomName { display:none; }
+#studioAccount .room-picker:has(#accountRooms:not([hidden])) ~ .identity #studioRoomName { display:none; }
