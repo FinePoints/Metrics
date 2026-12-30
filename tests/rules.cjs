@@ -63,6 +63,18 @@ const bucket="https://firebasestorage.googleapis.com/v0/b/opdslide.firebasestora
     await assertFails(updateDoc(doc(w,photo),{uid:"writer",trashed:1,pending:true}));
     await assertSucceeds(updateDoc(doc(m,photo),{uid:"manager",pending:false}));
     await assertSucceeds(updateDoc(doc(m,photo),{uid:"manager",trashed:1}));
+    // Legacy slides with extra fields, null optionals, or older history entries can still be trashed, reordered, or approved.
+    const legacySlide = room+"photos/legacy_slide";
+    await env.withSecurityRulesDisabled(async ctx=>{
+      await setDoc(doc(ctx.firestore(),legacySlide),{
+        uid:"old",url:bucket+"legacy.jpg",caption:null,description:null,starts:null,ends:null,
+        legacyTag:"v1",history:[{url:bucket+"v0.jpg",caption:null,legacyField:true,saved:1}]
+      });
+    });
+    await assertSucceeds(updateDoc(doc(editor,legacySlide),{uid:"user",order:2}));
+    await assertSucceeds(updateDoc(doc(editor,legacySlide),{uid:"user",trashed:Date.now()}));
+    await assertSucceeds(updateDoc(doc(m,legacySlide),{uid:"manager",trashed:Date.now()}));
+    await assertSucceeds(updateDoc(doc(m,legacySlide),{uid:"manager",pending:false}));
     await assertSucceeds(setDoc(doc(c,room+"photos/slide_title"),{uid:"creator",pending:true,source:"slide-metrics",url:bucket+"current"}));
     await assertFails(setDoc(doc(c,room+"photos/custom"),{uid:"creator",pending:true,source:"slide-metrics",url:bucket+"current"}));
     const target=room+"photos/slide_title";

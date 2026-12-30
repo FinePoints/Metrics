@@ -140,8 +140,8 @@ service cloud.firestore {
             && r.keys().hasOnly(['at','url','storagePath','caption','pending'])
             && r.at is int && r.at > 0
             && validSlideUrl(r.url)
-            && r.storagePath is string && r.storagePath.size() <= 500
-            && r.caption is string && r.caption.size() <= 200
+            && r.get('storagePath','') is string && r.get('storagePath','').size() <= 500
+            && r.get('caption','') is string && r.get('caption','').size() <= 200
             && r.pending is bool);
         }
         function validHistoryEntry(h) {
@@ -151,31 +151,18 @@ service cloud.firestore {
               'order','timestamp','createdAt','pending','trashed','replacedAt',
               'starts','ends','days','from','to','seconds','countdown','saved'
             ])
-            && (!('url' in h) || validSlideUrl(h.url))
-            && h.get('storagePath','') is string && h.get('storagePath','').size() <= 500
-            && h.get('fileName','') is string && h.get('fileName','').size() <= 260
-            && h.get('caption','') is string && h.get('caption','').size() <= 200
-            && h.get('description','') is string && h.get('description','').size() <= 2000
-            && h.get('uid','') is string && h.get('uid','').size() <= 128
-            && h.get('source','') is string && h.get('source','').size() <= 40
-            && h.get('slideType','') is string && h.get('slideType','').size() <= 40
-            && h.get('from','') is string && h.get('from','').size() <= 5
-            && h.get('to','') is string && h.get('to','').size() <= 5
-            && h.get('days',[]) is list && h.get('days',[]).size() <= 7
-            && h.get('saved',0) is number;
+            && (!('url' in h) || h.url == null || validSlideUrl(h.url))
+            && (!('caption' in h) || h.caption == null || (h.caption is string && h.caption.size() <= 200))
+            && (!('description' in h) || h.description == null || (h.description is string && h.description.size() <= 2000))
+            && (!('storagePath' in h) || h.storagePath == null || (h.storagePath is string && h.storagePath.size() <= 500));
         }
         function validHistory(list) {
-          return list is list && list.size() <= 10
+          return list == null || (list is list && list.size() <= 5
             && (list.size() < 1 || validHistoryEntry(list[0]))
             && (list.size() < 2 || validHistoryEntry(list[1]))
             && (list.size() < 3 || validHistoryEntry(list[2]))
             && (list.size() < 4 || validHistoryEntry(list[3]))
-            && (list.size() < 5 || validHistoryEntry(list[4]))
-            && (list.size() < 6 || validHistoryEntry(list[5]))
-            && (list.size() < 7 || validHistoryEntry(list[6]))
-            && (list.size() < 8 || validHistoryEntry(list[7]))
-            && (list.size() < 9 || validHistoryEntry(list[8]))
-            && (list.size() < 10 || validHistoryEntry(list[9]));
+            && (list.size() < 5 || validHistoryEntry(list[4])));
         }
         function validPhoto(data) {
           return data.keys().hasOnly([
@@ -183,7 +170,7 @@ service cloud.firestore {
               'order','timestamp','createdAt','updatedAt','pending','trashed','replacedAt',
               'replacement','history','starts','ends','days','from','to','seconds','countdown'
             ])
-            && validSlideUrl(data.url)
+            && ((resource != null && data.url == resource.data.url) || validSlideUrl(data.url))
             && data.get('storagePath','') is string && data.get('storagePath','').size() <= 500
             && data.get('fileName','') is string && data.get('fileName','').size() <= 260
             && data.get('caption','') is string && data.get('caption','').size() <= 200
@@ -195,8 +182,8 @@ service cloud.firestore {
             && data.get('pending',false) is bool
             && data.get('trashed',0) is number && data.get('trashed',0) >= 0
             && data.get('replacedAt',0) is number && data.get('replacedAt',0) >= 0
-            && validReplacement(data.get('replacement',null))
-            && validHistory(data.get('history',[]))
+            && ((resource != null && data.get('replacement',null) == resource.data.get('replacement',null)) || validReplacement(data.get('replacement',null)))
+            && ((resource != null && data.get('history',[]) == resource.data.get('history',[])) || validHistory(data.get('history',[])))
             && data.get('starts',0) is number && data.get('ends',0) is number
             && data.get('days',[]) is list && data.get('days',[]).size() <= 7
             && data.get('from','') is string && data.get('from','').size() <= 5
@@ -204,9 +191,16 @@ service cloud.firestore {
             && data.get('seconds',0) is number && data.get('seconds',0) >= 0 && data.get('seconds',0) <= 3600
             && data.get('countdown',0) is number;
         }
+        function metadataOnlyUpdate() {
+          return resource != null && (
+            (changedOnly(["trashed","uid"]) && request.resource.data.trashed is number && request.resource.data.trashed > 0) ||
+            (changedOnly(["order","uid"]) && request.resource.data.order is number) ||
+            (changedOnly(["pending","uid"]) && request.resource.data.pending is bool)
+          );
+        }
         function validWrite() {
           return signed() && knownRoom(room) && request.resource.data.uid == request.auth.uid
-            && !imageCleanupActive() && validPhoto(request.resource.data);
+            && !imageCleanupActive() && (metadataOnlyUpdate() || validPhoto(request.resource.data));
         }
         // Keep the current image live while a replacement awaits review.
         function queueOnly() {
