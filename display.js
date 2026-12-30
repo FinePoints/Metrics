@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.3.30";
+    const APP_VERSION = "1.3.31";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -2461,7 +2461,7 @@ async function signIntoRoom(room,password,remember){
       // Normalize URL to active room and remove one-time ?auth= token
       const params = new URLSearchParams(location.search);
 
-      if (ROOM_CODE && params.get("room") !== ROOM_CODE) {
+      if (!trusted && ROOM_CODE && params.get("room") !== ROOM_CODE) {
         params.set("room", ROOM_CODE);
         history.replaceState(null, "", `${location.pathname}?${params.toString()}`);
       }
