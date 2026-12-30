@@ -12,7 +12,7 @@
       getFunctions, httpsCallable
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-    const APP_VERSION = "1.3.27";
+    const APP_VERSION = "1.3.28";
     const APP_ID = WaltonCast.APP_ID;
     const DEFAULT_ROOM = "OPD1241";
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -128,10 +128,10 @@
       const theme=selectedTheme(),list=$("libItems");
       list.replaceChildren();
       $("libSave").disabled=working||!theme;
-      $("removeTheme").disabled=working||!theme||!!Object.keys(theme.images).length;
+      $("removeTheme").disabled=working||!theme||!!Object.keys(theme.images||{}).length;
       if(!theme){list.textContent="Create a theme to start.";return}
       const selectedType=$("libType").value;
-      const allEntries=Object.entries(theme.images);
+      const allEntries=Object.entries(theme.images||{});
       const entries=allEntries.filter(([,item])=>item&&item.type===selectedType).sort(([,a],[,b])=>(a.name||"").localeCompare(b.name||"",undefined,{numeric:true,sensitivity:"base"}));
       if(!allEntries.length)list.textContent="This theme is empty.";
       else if(!entries.length)list.textContent=`No ${types[selectedType]||selectedType} backgrounds in this theme yet.`;
@@ -182,12 +182,12 @@
     };
     $("removeTheme").onclick=()=>{
       const t=selectedTheme();
-      if(!t||Object.keys(t.images).length||!confirm('Permanently delete empty theme “'+t.name+'” for all rooms?'))return;
+      if(!t||Object.keys(t.images||{}).length||!confirm('Permanently delete empty theme “'+t.name+'” for all rooms?'))return;
       libraryTask(async()=>{
         const ref=themeDoc(t.id);
         await runTransaction(db,async tx=>{
           const snap=await tx.get(ref);
-          if(!snap.exists()||Object.keys(snap.data().images).length)throw Error("Only empty themes can be deleted.");
+          if(!snap.exists()||Object.keys(snap.data().images||{}).length)throw Error("Only empty themes can be deleted.");
           tx.delete(ref);
         });
         libraryMessage("Theme deleted.");
@@ -617,6 +617,7 @@
       const confirmed = confirm(`Delete room "${roomCode}" and all its slides? This cannot be undone.`);
       if (!confirmed) return;
 
+      $("deleteRoomBtn").disabled = true;
       try {
         await httpsCallable(functions, "deleteRoom")({ roomCode });
         showToast(`Deleted room "${roomCode}".`, "ok");
@@ -635,6 +636,8 @@
       } catch (err) {
         console.error("Delete room error:", err);
         showToast(err.message || "Could not delete room.", "err");
+      } finally {
+        $("deleteRoomBtn").disabled = false;
       }
     }
 
@@ -695,6 +698,9 @@
       $("devices").replaceChildren();
       $("noticeState").textContent="";
       $("noticeText").value="";
+      if($("adminWeatherZip"))$("adminWeatherZip").value="";
+      if($("adminWeatherStatus"))$("adminWeatherStatus").textContent="Weather off";
+      if($("review")){$("review").checked=false;$("review").disabled=true;}
       $("target").replaceChildren(new Option("All displays","*"));
     }
     $("review").onchange=async()=>{
@@ -928,7 +934,7 @@
     function accountStatus(user){
       if(user.disabled)return "Disabled";
       if(user.until && user.until<=Date.now())return "Expired";
-      return user.rooms.length?"Active":"Unassigned";
+      return (user.rooms.length||user.setupStore)?"Active":"Unassigned";
     }
     function drawAccounts(){
       const term=$("findUser").value.trim().toLowerCase();
@@ -1311,9 +1317,9 @@
     }
 
     function queuedControls(slide){
-      const room=recoveryRoom();
+      const room=state.selectedRoom;
       return Cast.replacementPanel(slide,true,true,async approve=>{
-        if(room!==recoveryRoom())return;
+        if(room!==state.selectedRoom)return;
         const ref=doc(db,...roomPath(room),"photos",slide.id);
         try{
           await runTransaction(db,tx=>Cast.changeQueue(tx,ref,slide,state.uid,approve));
@@ -1594,16 +1600,18 @@
 
         // Desktop HTML5 drag-and-drop
         row.addEventListener("dragstart", e => {
-          dragFromIdx = idx;
+          const curIdx = Number(row.dataset.idx);
+          dragFromIdx = curIdx;
           row.classList.add("dragging");
           if (e.dataTransfer) {
             e.dataTransfer.effectAllowed = "move";
-            e.dataTransfer.setData("text/plain", String(idx));
+            e.dataTransfer.setData("text/plain", String(curIdx));
           }
         });
         row.addEventListener("dragover", e => {
           e.preventDefault();
-          if (dragFromIdx === null || dragFromIdx === idx) return;
+          const curIdx = Number(row.dataset.idx);
+          if (dragFromIdx === null || dragFromIdx === curIdx) return;
           const rect = row.getBoundingClientRect();
           const above = (e.clientY - rect.top) < rect.height / 2;
           row.classList.toggle("drop-above", above);
@@ -1614,12 +1622,13 @@
         });
         row.addEventListener("drop", async e => {
           e.preventDefault();
+          const curIdx = Number(row.dataset.idx);
           const isAbove = row.classList.contains("drop-above");
           row.classList.remove("drop-above", "drop-below");
           const from = dragFromIdx;
           dragFromIdx = null;
-          if (from === null || from === idx) return;
-          let target = isAbove ? idx : idx + 1;
+          if (from === null || from === curIdx) return;
+          let target = isAbove ? curIdx : curIdx + 1;
           if (from < target) target -= 1;
           await moveSlide(from, target);
         });
@@ -1690,7 +1699,7 @@
         upBtn.title = "Move up";
         upBtn.setAttribute("aria-label", `Move slide #${idx + 1} up`);
         upBtn.disabled = idx === 0;
-        upBtn.addEventListener("click", () => moveSlide(idx, idx - 1));
+        upBtn.addEventListener("click", () => { const i = Number(row.dataset.idx); moveSlide(i, i - 1); });
 
         const downBtn = document.createElement("button");
         downBtn.type = "button";
@@ -1699,7 +1708,7 @@
         downBtn.title = "Move down";
         downBtn.setAttribute("aria-label", `Move slide #${idx + 1} down`);
         downBtn.disabled = idx === state.slides.length - 1;
-        downBtn.addEventListener("click", () => moveSlide(idx, idx + 1));
+        downBtn.addEventListener("click", () => { const i = Number(row.dataset.idx); moveSlide(i, i + 1); });
 
         const replaceBtn = document.createElement("button");
         replaceBtn.type = "button";

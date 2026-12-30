@@ -494,6 +494,9 @@ test("TV pairing is rate-limited, supports 6-char Room Admin codes, and checkRoo
   await call("manageTrustedKiosk","room-admin",{action:"approve",roomCode:"AA",deviceId:"tv2",label:"Backroom TV"});
   assert.equal(get("rooms/AA/trustedKiosks/tv2").label,"Backroom TV");
   assert.equal(get("trustedAssignments/tv2").roomCode,"AA");
+  await call("manageTrustedKiosk","room-admin",{action:"revoke",roomCode:"AA",deviceId:"tv2"});
+  assert(!get("rooms/AA/trustedKiosks/tv2"));
+  assert(!get("trustedAssignments/tv2"));
   await call("manageTrustedKiosk","room-admin",{action:"revoke",roomCode:"AA",deviceId:"tv1"});
   assert(!get("rooms/AA/trustedKiosks/tv1"));
   const status=await call("checkRoomStatus","no-rights",{roomCode:"AA"});

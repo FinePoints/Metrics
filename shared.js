@@ -472,8 +472,7 @@ const WaltonCast = (() => {
       if (!Array.isArray(data.rooms) || !data.rooms.includes(room)) throw Error("Room unavailable");
       select.replaceChildren(...data.rooms.map(code=>{
         const name = data.roomNames?.[code]?.trim();
-        // Older rooms without a saved name receive their code as the name.
-        return new Option(name && name!==code ? name : "Unnamed room", code);
+        return new Option(name || code, code);
       }));
     } catch {
       if (request !== roomRequest) return;

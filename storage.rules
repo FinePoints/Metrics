@@ -16,8 +16,9 @@ service firebase.storage {
     function trustedKiosk(appId,roomCode) {
       let kiosk = /databases/(default)/documents/artifacts/$(appId)/public/data/rooms/$(roomCode)/trustedKiosks/$(request.auth.uid);
       let meta = /databases/(default)/documents/artifacts/$(appId)/public/data/roomMeta/$(roomCode);
+      let epoch = firestore.get(meta).data.get("kioskEpoch", "");
       return firestore.exists(kiosk) && firestore.get(kiosk).data.expiresAt > request.time.toMillis() &&
-        firestore.get(kiosk).data.get("epoch", 0) == firestore.get(meta).data.get("kioskEpoch", 0);
+        epoch is string && epoch != "" && firestore.get(kiosk).data.get("epoch", "") == epoch;
     }
     match /artifacts/{appId}/public/rooms/{roomCode}/{fileName} {
       allow read: if request.auth != null && knownRoom(appId,roomCode) && (allowed(appId,roomCode,"read") || trustedKiosk(appId,roomCode) || master(appId));
@@ -36,8 +37,10 @@ service firebase.storage {
           && resource.metadata.get("uid","") == request.auth.uid
           && !firestore.exists(/databases/(default)/documents/artifacts/$(appId)/public/data/rooms/$(roomCode)/studioUploads/$(fileName));
       }
-      allow delete: if request.resource == null && request.auth != null && knownRoom(appId,roomCode)
-        && (ownUnpublishedStudioUpload() || allowed(appId,roomCode,"delete") || master(appId));
+      allow delete: if request.resource == null && request.auth != null && (
+        (knownRoom(appId,roomCode) && (ownUnpublishedStudioUpload() || allowed(appId,roomCode,"delete")))
+        || (appId == "opdslide" && master(appId))
+      );
     }
     match /artifacts/opdslide/public/backgrounds/{themeId}/{imageId} {
       allow read: if request.auth != null;

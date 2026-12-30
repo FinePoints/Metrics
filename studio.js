@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "1.3.27";
+const APP_VERSION = "1.3.28";
 const SCHEDULED_REPLACEMENTS_ENABLED = false;
 const PLACEHOLDER_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100%" height="100%" fill="#f4f6f8"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="bold" fill="#a0aab5">Please Upload Background Image</text></svg>'
@@ -221,12 +221,16 @@ function pickDefaultBackground(view){
   if(!rows.length)return null;
   const everyday=rows.filter(r=>r.theme.trim().toLowerCase()==="everyday");
   if(everyday.length)return pickRandom(everyday);
-  const firstTheme=rows[0].key.split("/")[0];
+  const firstTheme=[...new Map(rows.map(r=>[r.key.split("/")[0],r.theme])).entries()]
+    .sort(([,a],[,b])=>sortAlpha(a,b))[0][0];
   return pickRandom(rows.filter(r=>r.key.startsWith(firstTheme+"/")));
 }
 function clearBackground(view){
   const img=$(VIEWS[view].bg);
-  cancelDownload(img);backgroundErrors.delete(view);
+  const prev=jobs.get(img);
+  jobs.delete(img);
+  prev?.cancel?.();
+  backgroundErrors.delete(view);
   choices.delete(view);
   img.src=PLACEHOLDER_IMG;
   if(view==="title")renderTitle();
@@ -274,6 +278,7 @@ async function browseLibrary(){
   $("browseLibrary").disabled=true;
   try{
     const {db,fsMod}=await getFirebaseClients();
+    if(!libraryActive)return;
     libraryUnsub?.();
     libraryUnsub=fsMod.onSnapshot(fsMod.collection(db,"artifacts",SLIDESHOW_APP_ID,"public","data","backgroundThemes"),snap=>{
       catalog=snap.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>sortAlpha(a.name,b.name));
@@ -283,7 +288,7 @@ async function browseLibrary(){
         const valid=cur&&libraryRows(type).some(r=>r.key===cur);
         if(!valid){
           const next=pickDefaultBackground(type);
-          if(cur)showToast("A background was removed. Switched to Everyday.");
+          if(cur)showToast(next?`A background was removed. Switched to ${next.theme}.`:"A background was removed.");
           if(next)chooseBackground(next.key,type,false);
           else clearBackground(type);
         }
@@ -356,7 +361,7 @@ async function chooseBackground(key,view=currentView(),markDirty=true){
     await Promise.race([img.decode(),deadline]);
     if(jobs.get(img)===job&&view==="title")renderTitle();
   }catch(error){
-    if(jobs.get(img)!==job)return;
+    if(jobs.get(img)!==job || error?.message==="cancelled")return;
     const errors=error.errors||[error];
     let reason="Could not download the background. Check your connection and Storage CORS settings.";
     if(!navigator.onLine)reason="You’re offline. Reconnect to load this background.";
@@ -1120,19 +1125,28 @@ function drawAnnouncement(canvas, scale = 1) {
     ctx.fillStyle = color;
     ctx.font = `${weight} ${size}px Arial, sans-serif`;
     ctx.textBaseline = "top";
-    let line = "";
-    for (const word of value.trim().split(/\s+/)) {
-      const next = line ? line + " " + word : word;
-      if (line && ctx.measureText(next).width > 1696) {
-        ctx.fillText(line, 112, top, 1696);
+    const paragraphs = String(value || "").replace(/\r\n?/g, "\n").split("\n");
+    for (const para of paragraphs) {
+      const trimmed = para.trim();
+      if (!trimmed) {
         top += size * 1.25;
-        line = word;
-      } else {
-        line = next;
+        continue;
       }
+      let line = "";
+      for (const word of trimmed.split(/\s+/)) {
+        const next = line ? line + " " + word : word;
+        if (line && ctx.measureText(next).width > 1696) {
+          ctx.fillText(line, 112, top, 1696);
+          top += size * 1.25;
+          line = word;
+        } else {
+          line = next;
+        }
+      }
+      ctx.fillText(line, 112, top, 1696);
+      top += size * 1.25;
     }
-    ctx.fillText(line, 112, top, 1696);
-    return top + size * 1.25;
+    return top;
   }
   const bodyTop = drawText($("announcementTitle").value || "Announcement", 104, 700, "#ffffff", 192);
   drawText($("announcementMessage").value, 62, 400, "#e3ecff", bodyTop + 54);
@@ -1162,6 +1176,7 @@ function toggleView() {
     refreshBackgrounds();
     syncFyDateInput();
   }
+  if (!$("sendSlideBtn").disabled) clearSendProgress();
   renderLastPushInfo();
   renderWeekCompletion();
   updateContainerFonts();
@@ -1242,10 +1257,10 @@ async function renderSlideCanvas(view) {
       width: `${width}px`, maxWidth: `${width}px`, minWidth: `${width}px`,
       height: `${height}px`, minHeight: `${height}px`, aspectRatio: "auto"
     });
-    updateContainerFonts();
     if (document.fonts && document.fonts.ready) {
       await document.fonts.ready.catch(() => {});
     }
+    updateContainerFonts();
     await new Promise(r => setTimeout(r, 150));
 
     const canvas = await html2canvas(container, {
@@ -1295,7 +1310,7 @@ async function exportGraphic() {
   } catch (err) {
     console.error(err);
     const msg = err && err.name === "SecurityError"
-      ? "Browser blocked local image export. Re-select the background image using the file picker at the bottom."
+      ? "Browser blocked image export. Retry or choose another shared background."
       : "Export failed. Please try again.";
     showToast(msg);
   } finally {
@@ -1525,11 +1540,11 @@ async function watchSharedRoomSession(roomCode){
   try{
     const {auth,db,fsMod,functions,fnMod}=await getFirebaseClients();
     if(!current())return;
-    let snapshotVersion = 0;
+    let snapshotVersion = 0, switchingRoom = false;
     const ref=fsMod.doc(db,"artifacts",SLIDESHOW_APP_ID,"public","data","rooms",room,"adminSessions",auth.currentUser.uid);
     roomSessionUnsub=fsMod.onSnapshot(ref,{includeMetadataChanges:true},async snap=>{
       const version = ++snapshotVersion;
-      if(!current()||!navigator.onLine)return;
+      if(!current()||!navigator.onLine||switchingRoom)return;
       if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){
         connectionState("checking");
         setSlideshowStatus("Reconnecting to Firebase…");
@@ -1589,8 +1604,11 @@ async function watchSharedRoomSession(roomCode){
             return edited && !confirm("Switch rooms and discard the current slide draft?");
           },
           switching:value=>{
+            switchingRoom=value;
             $("disconnectSlideshowBtn").disabled=value;
             $("sendSlideBtn").disabled=value;
+            $("exportBtn").disabled=value;
+            if(!value && current())watchSharedRoomSession(room);
           }
         });
         setSlideshowStatus("Connected to Room "+room+".","ok");
@@ -1930,6 +1948,16 @@ $("viewSelect").addEventListener("change",()=>{
   updateSendMode();
 });
 
+function clearSendProgress() {
+  const panel = $("sendProgress");
+  if (!panel) return;
+  panel.hidden = true;
+  delete panel.dataset.state;
+  $("sendProgressBar").value = 0;
+  $("sendProgressPercent").textContent = "0%";
+  $("sendProgressStatus").textContent = "";
+}
+
 function setSendProgress(percent, message, state = "sending") {
   const panel = $("sendProgress");
   const status = $("sendProgressStatus");
@@ -1988,7 +2016,7 @@ async function sendToSlideshow() {
     const { auth, db, storage, functions, fsMod, stMod, fnMod } = await getFirebaseClients();
     const uid = auth.currentUser.uid;
     const st = await fnMod.httpsCallable(functions, "checkRoomStatus")({ roomCode: room });
-    if(st.data?.canGenerate===false&&st.data.unlocked)throw Error("Studio access required.");
+    if(st.data?.canGenerate===false&&st.data.unlocked)throw Object.assign(Error("Studio access required."),{schedule:true});
     if (!st.data?.unlocked) {
       if(room===getActiveRoomCode())connectionState("expired");
       throw new Error("Session expired.");
@@ -2079,9 +2107,13 @@ async function sendToSlideshow() {
       ? (awaitingReview ? "Replacement queued for approval" : "Replacement scheduled")
       : (awaitingReview ? "Sent for approval" : "Published to slideshow");
     setSendProgress(100, sentMessage, "complete");
-    if (weekCompletionWatch?.room === room && weekCompletionWatch.week === completionWeek) {
-      weekCompletionWatch.completed.add(view);
-      renderWeekCompletion();
+    if (completionWeek) {
+      if (weekCompletionWatch?.room === room && weekCompletionWatch.week === completionWeek) {
+        weekCompletionWatch.completed.add(view);
+        renderWeekCompletion();
+      } else {
+        syncWeekCompletion();
+      }
     }
     if(replaceAt){
       $("replaceTime").value="";
@@ -2112,7 +2144,7 @@ async function sendToSlideshow() {
     } else if (code.includes("resource-exhausted")) {
       msg = rawMsg || "Too many failed attempts. Try again later.";
     } else if (err && err.name === "SecurityError") {
-      msg = "Browser blocked local image export. Re-select the background image at the bottom.";
+      msg = "Browser blocked image export. Retry or choose another shared background.";
     } else if (code) {
       msg = `Firebase error (${code}).`;
     }
