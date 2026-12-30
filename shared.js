@@ -456,12 +456,14 @@ const WaltonCast = (() => {
     const request = ++roomRequest;
     select.onchange = null;
     select.hidden = !username;
-    select.replaceChildren();
-    if (!username) return;
+    if (!username) {
+      select.replaceChildren();
+      return;
+    }
 
     // Keep the signed-in room visible while Firebase checks the assignments.
-    select.replaceChildren(new Option(room, room));
-    select.dataset.single = "true";
+    const currentLabel = Array.from(select.options).find(option=>option.value===room)?.text;
+    select.replaceChildren(new Option(currentLabel || "Current room", room));
     select.disabled = true;
     let refreshLabel = "Refresh rooms";
     try {
@@ -469,10 +471,10 @@ const WaltonCast = (() => {
       if (request !== roomRequest) return;
       if (!Array.isArray(data.rooms) || !data.rooms.includes(room)) throw Error("Room unavailable");
       select.replaceChildren(...data.rooms.map(code=>{
-        const name = data.roomNames?.[code];
-        return new Option(name && name!==code ? name+" · "+code : code, code);
+        const name = data.roomNames?.[code]?.trim();
+        // Older rooms without a saved name receive their code as the name.
+        return new Option(name && name!==code ? name : "Unnamed room", code);
       }));
-      select.dataset.single = String(data.rooms.length === 1);
     } catch {
       if (request !== roomRequest) return;
       refreshLabel = "Retry loading rooms";

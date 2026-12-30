@@ -221,9 +221,10 @@ button.slide-preview-trigger{
   display:block;width:100%;height:auto;max-height:calc(100vh - 108px);max-height:calc(100dvh - 108px);object-fit:contain
 }
 
-/* Single-room headers keep account details on the left and Log Out on the right. */
+/* Keep the room selector on the left and Log Out on the right. */
+#accountRooms:not([hidden]) { margin-right:auto; }
 #studioAccount #accountRooms[hidden] + .identity { margin-right:auto; }
-#displayAccount #accountRooms[hidden] + .identity { display:none; }
+#displayAccount #accountRooms[hidden] ~ .identity { display:none; }
 #studioAccount, #displayAccount { justify-content:flex-end; }
 #studioAccount .identity, #displayAccount .identity {
   min-width:0;
@@ -242,13 +243,13 @@ button.slide-preview-trigger{
   text-overflow:ellipsis;
 }
 #accountRooms[hidden] { display:none !important; }
-#accountRooms[data-single="true"]:not([hidden]) + .identity {
-  order:-1;
-  margin-right:auto;
+#displayAccount:has(#accountRooms[hidden]) #connPill { order:-1; }
+#displayAccount:has(#accountRooms:not([hidden])) #connPill {
+  align-self:center;
+  margin-top:0;
 }
-#displayAccount:has(#accountRooms[data-single="true"]:not([hidden])) #connPill {
-  order:-2;
-  margin-right:0;
+#displayAccount:has(#accountRooms:not([hidden])) #connPill.live {
+  transform:translateY(-8px);
 }
 #displayAccount:has(#accountRooms:not([hidden])) #toolsTitle {
   position:absolute;
@@ -257,7 +258,6 @@ button.slide-preview-trigger{
   height:1px;
   overflow:hidden;
 }
-#displayAccount:has(#accountRooms:not([hidden])) #connPill { margin-right:auto; }
 #displayAccount #toolsTitle { margin-right:auto; }
 @media(max-width:480px) {
   #displayAccount.disp-room-bar { padding:10px 8px; gap:6px; }
