@@ -492,8 +492,8 @@ const WaltonCast = (() => {
       try {
         const {data} = await call({roomCode:room,target});
         commit(data.roomCode);
-        location.replace(studio && data.canGenerate ? "index.html" :
-          "display.html?room="+encodeURIComponent(data.roomCode));
+        const page=studio && data.canGenerate ? "index.html" : "display.html";
+        location.replace(page+"?room="+encodeURIComponent(data.roomCode));
       } catch (error) {
         switching(false);
         select.disabled = false;

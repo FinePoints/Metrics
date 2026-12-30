@@ -530,6 +530,11 @@ async function signIntoRoom(room,password,remember){
       if((activeDisplayTab==="settings"&&!controls)||(activeDisplayTab==="accounts"&&accountPanel.hidden))setDisplayTab("live");
       const studio=document.querySelector('.cast-nav a[href^="index"]');
       if(studio)studio.hidden=!allowed("generate");
+      if(unlocked && !trusted && allowed("generate")){
+        for(const link of document.querySelectorAll('a[href^="index.html"]')){
+          link.href="index.html?room="+encodeURIComponent(ROOM_CODE);
+        }
+      }
       if(!unlocked && !$("roomTools").hidden)closeModal("roomTools");
       $("uploadOpenBtn").hidden = !unlocked||!allowed("edit");
       $("lockAdminBtn").hidden = !unlocked;

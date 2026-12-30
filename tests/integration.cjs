@@ -206,6 +206,13 @@ async function seedLegacyRoom(code) {
   await call("accountRooms","backup",{roomCode:grant.roomCode,target:"5000-PICKUP"});
   const settings={roomCode:"5000-PICKUP",action:"updateRoom",name:"Staging",roomType:"general"};
   await call("roomAccounts","backup",settings);
+  const currentType=async()=> (await call("checkRoomStatus","backup",{roomCode:settings.roomCode})).roomType;
+  const activeSession=db.doc(root+"rooms/5000-PICKUP/adminSessions/backup");
+  assert.equal(await currentType(),"general");
+  assert.equal((await activeSession.get()).get("roomType"),"general");
+  await call("setRoomType","owner",{roomCode:settings.roomCode,roomType:"opd"});
+  assert.equal(await currentType(),"opd");
+  assert.equal((await activeSession.get()).get("roomType"),"opd");
   await assert.rejects(call("roomAccounts","backup",{...settings,roomCode:"6000-OPD"}));
   await call("setRoomType","owner",{roomCode:"5000-PICKUP",storeNumber:"6000",roomType:"general"});
   await assert.rejects(call("roomAccounts","backup",settings));

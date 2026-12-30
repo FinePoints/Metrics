@@ -405,6 +405,10 @@ exports.roomAccounts=onCall(async request=>{
         if(input.storeNumber!==undefined)throw deny();
         const name=validateRoomLabel(input.name);
         const roomType=validateRoomType(input.roomType);
+        if (roomType!==normalizeRoomType(meta.data().roomType)) {
+          const sessions=await tx.get(sessionsFor(room));
+          updateRoomSessions(tx,sessions,roomType,false);
+        }
         tx.update(metaRef,{name,roomType});
         audit(tx,"Room settings updated",uid,room,actor.username);
         return {ok:true};
@@ -872,6 +876,16 @@ exports.createRoom = onCall(async request => {
   });
 });
 
+// Studio already watches its own session. A room type change triggers a fresh
+// status check there without exposing private room metadata to the browser.
+function updateRoomSessions(tx, sessions, roomType, moving) {
+  for (const session of sessions.docs) {
+    const actor=session.data();
+    if (moving && actor.username && actor.role==="admin") tx.delete(session.ref);
+    else if (roomType && active(session)) tx.update(session.ref,{roomType});
+  }
+}
+
 exports.setRoomType = onCall(async request => {
   const uid = identity(request);
   const room = roomName(request.data?.roomCode);
@@ -882,8 +896,10 @@ exports.setRoomType = onCall(async request => {
     const meta = await tx.get(ref);
     if (!meta.exists) throw new HttpsError("not-found", "Room unavailable.");
     const store = storeNumber(request.data.storeNumber ?? storeOf(meta.data()));
-    if (store !== storeOf(meta.data())) {
-      const sessions=await tx.get(sessionsFor(room));
+    const moving=store!==storeOf(meta.data());
+    const typeChanged=roomType!==normalizeRoomType(meta.data().roomType);
+    const sessions=moving || typeChanged ? await tx.get(sessionsFor(room)) : null;
+    if (moving) {
       if(meta.data().accountKey){
         const users = await tx.get(db.collection(accountCollection).where("keys","array-contains",meta.data().accountKey));
         for (const row of users.docs) {
@@ -895,10 +911,8 @@ exports.setRoomType = onCall(async request => {
             keys:account.keys.filter(key=>key!==meta.data().accountKey),revision:randomHex()});
         }
       }
-      for (const session of sessions.docs) {
-        if (session.data().username && session.data().role==="admin") tx.delete(session.ref);
-      }
     }
+    if (sessions) updateRoomSessions(tx,sessions,typeChanged ? roomType : null,moving);
     const label = request.data.name===undefined ? {} : {name:validateRoomLabel(request.data.name)};
     tx.update(ref, { ...label, roomType, storeNumber:store });
     return { roomType, storeNumber:store };
@@ -1203,7 +1217,7 @@ exports.checkRoomStatus = onCall(async request => {
   const meta = active(session) ? (await roomMeta(room).get()).data() : null;
   const unlocked = Boolean(meta && (session.data().username || (meta.passwordHash && !meta.sharedDisabled)));
   const review = unlocked && !!(await db.doc(roomPath(room)+"/broadcast/policy").get()).data()?.review;
-  return { exists: unlocked, unlocked, review, ...(unlocked ? {roomType: normalizeRoomType(meta.roomType)} : {}), canGenerate:unlocked && (!session.data().username || (Array.isArray(session.data().rights) && session.data().rights.includes("generate"))) };
+  return { exists: unlocked, unlocked, review, ...(unlocked ? {roomCode:room,roomType: normalizeRoomType(meta.roomType)} : {}), canGenerate:unlocked && (!session.data().username || (Array.isArray(session.data().rights) && session.data().rights.includes("generate"))) };
 });
 
 // Replace the previously deployed callable so old clients cannot bypass Control Center.

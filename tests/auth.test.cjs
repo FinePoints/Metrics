@@ -548,7 +548,7 @@ test("master recovery rotates the password and revokes only master sessions whil
 });
 
 test("Master Admin can select a room generator and Studio defaults legacy rooms to OPD",async()=>{
-  const {call,legacy,seed,now}=fixture();
+  const {call,legacy,seed,now,get}=fixture();
   legacy(master,"master");
   legacy("roomMeta/AA","roompass");
   seed("rooms/AA/adminSessions/editor",{expiresAt:now()+60000});
@@ -559,6 +559,11 @@ test("Master Admin can select a room generator and Studio defaults legacy rooms 
   await assert.rejects(call("setRoomType","owner",{roomCode:"AA",roomType:"unknown"}),invalid);
   await call("setRoomType","owner",{roomCode:"AA",roomType:"general"});
   assert.equal((await status()).roomType,"general");
+  assert.equal(get("rooms/AA/adminSessions/editor").roomType,"general");
+  await call("setRoomType","owner",{roomCode:"AA",roomType:"opd"});
+  assert.equal((await status()).roomCode,"AA");
+  assert.equal((await status()).roomType,"opd");
+  assert.equal(get("rooms/AA/adminSessions/editor").roomType,"opd");
   await call("createRoom","owner",{roomCode:"BB",roomType:"general"});
   const {rooms}=await call("listRooms","owner");
   assert.equal(rooms.find(room=>room.id==="BB").roomType,"general");
@@ -707,6 +712,9 @@ test("existing Store Leads manage current and future rooms only in their store",
   await assert.rejects(edit({storeNumber:"5678"}),denied);
   await edit({});
   assert.equal(get("roomMeta/NEW").name,"Breakroom");
+  assert.equal(get("rooms/NEW/adminSessions/phone").roomType,"general");
+  await edit({roomType:"opd"});
+  assert.equal(get("rooms/NEW/adminSessions/phone").roomType,"opd");
   await call("setRoomType","owner",{roomCode:"NEW",roomType:"general",storeNumber:"5678"});
   assert(!get("rooms/NEW/adminSessions/phone"));
   await assert.rejects(edit({}),denied);
