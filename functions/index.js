@@ -1139,8 +1139,12 @@ exports.deleteRoom = onCall(async request => {
   // cannot redirect a confirmed deletion to a different store.
   const res = await db.runTransaction(tx=>deleteRoomData(tx,uid,roomCode),{maxAttempts:1});
   // Clean up screens outside the transaction so a concurrent TV heartbeat cannot abort commit.
-  const screensSnap = await db.collection(roomPath(roomCode) + "/screens").get().catch(() => ({ docs: [] }));
-  for (const s of screensSnap.docs) await s.ref.delete().catch(() => {});
+  try {
+    const screensSnap = await db.collection(roomPath(roomCode) + "/screens").get();
+    for (const s of screensSnap.docs || []) {
+      try { await s.ref.delete(); } catch {}
+    }
+  } catch {}
   return res;
 });
 
