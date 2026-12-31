@@ -1262,7 +1262,7 @@
       if(slide.pending)summary.className="review-flag";
       options.append(summary);
       const review=document.createElement("button");
-      review.textContent=slide.pending?"Approve for playback":"Hold for review";
+      review.textContent=slide.pending?"Approve for playback":"Hold for Review";
       review.type="button";
       review.onclick=()=>{
         if(confirm(review.textContent+" in "+state.selectedRoom+"?"))editSlide(slide,{pending:!slide.pending});
@@ -1426,7 +1426,7 @@
         if(slide.replacement)info.append(queuedControls(slide));
         const button=document.createElement("button");
         button.type="button";
-        button.textContent="Move to bin";
+        button.textContent="Move to Bin";
         button.onclick=()=>deleteSlide(slide);
         actions.append(button);
       }
@@ -1723,7 +1723,7 @@
         const delBtn = document.createElement("button");
         delBtn.type = "button";
         delBtn.className = "btn-danger";
-        delBtn.textContent = "Move to bin";
+        delBtn.textContent = "Move to Bin";
         delBtn.addEventListener("click", () => deleteSlide(slide));
 
         controls.append(upBtn, downBtn, replaceBtn, archiveButton(slide), delBtn);
