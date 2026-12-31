@@ -410,9 +410,9 @@
     .gallery-item details[open] summary {margin:0 -10px;border-bottom:1px solid var(--border)}
     .gallery-item details label {display:block;width:100%;margin-bottom:6px}
     .gallery-item details input {box-sizing:border-box;width:100%;margin-top:4px}
-    .gallery-item .gallery-actions {gap:8px;margin-top:10px}
-    .gallery-item .gallery-actions button {min-width:40px;min-height:36px}
-    .gallery-item .btn-danger {margin-left:auto}
+    .gallery-item .gallery-actions {flex-wrap:wrap;gap:8px;margin:10px 0 12px}
+    .gallery-item .gallery-actions button {min-width:40px;min-height:36px;flex:0 0 auto;white-space:nowrap;padding:6px 10px}
+    .gallery-item .btn-danger {margin-left:0}
     .gallery-item.dragging {
       opacity: 0.45;
       border-style: dashed;
@@ -793,12 +793,12 @@
 #roomAccounts #raRemove{color:#a10d22;background:#fff0f2}
 #raStatus:not(:empty){font-weight:600;margin:10px 0}
 </style>
-  <!-- const APP_VERSION = "1.3.32"; -->
-  <script defer src="updates.js?v=1.3.32" data-version="1.3.32"></script>
-  <link rel="stylesheet" href="shared.css?v=1.3.32">
-  <link rel="stylesheet" href="operations.css?v=1.3.32">
-  <script defer src="shared.js?v=1.3.32"></script>
-  <script defer src="operations.js?v=1.3.32"></script>
+  <!-- const APP_VERSION = "1.3.33"; -->
+  <script defer src="updates.js?v=1.3.33" data-version="1.3.33"></script>
+  <link rel="stylesheet" href="shared.css?v=1.3.33">
+  <link rel="stylesheet" href="operations.css?v=1.3.33">
+  <script defer src="shared.js?v=1.3.33"></script>
+  <script defer src="operations.js?v=1.3.33"></script>
 </head>
 <body class="room-locked">
   <div id="sessionWait" hidden>
@@ -1280,6 +1280,6 @@
     <div class="nws-foot">This test clears automatically</div>
   </aside>
   <aside id="alertScreen" hidden role="alert"><strong>IMPORTANT ANNOUNCEMENT</strong><div id="alertBody"></div><button id="alertStop" hidden>End announcement</button></aside>
-  <script type="module" src="display.js?v=1.3.32"></script>
+  <script type="module" src="display.js?v=1.3.33"></script>
 </body>
 </html>
