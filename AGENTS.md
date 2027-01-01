@@ -4,11 +4,23 @@ WaltonCast is a static website with a Firebase backend. GitHub repository: FineP
 
 ## Where to work
 
-- `index.html` is Studio. Preserve the alignment of generated text and artwork on existing static slide backgrounds. Keep legacy themes and backgrounds available during migration.
-- `display.html` is room administration and kiosk playback. Keep the slideshow in kiosk mode. Preserve room isolation, TV pairing, offline playback and existing schedules.
-- `admin.html` is Control Center. Master Admin manages all rooms. Named Store Leads can assign individual logins within their store. Shared room passwords stay scoped to their room.
-- `operations.js` and `operations.css` contain shared behavior and styles. `sw.js`, `updates.js` and the web manifests control installed app updates.
+- `index.html` + `studio.css` + `studio.js` is Studio (canvas rendering, FY week/calendar, background library, publishing). Preserve the alignment of generated text and artwork on existing slide backgrounds.
+- `display.html` + `display.css` + `display.js` is room administration and kiosk playback (`tv/index.html` redirects to `display.html?trusted=1`). Keep the slideshow in kiosk mode. Preserve room isolation, TV pairing, offline playback, NWS weather/alerts and existing schedules.
+- `admin.html` + `admin.css` + `admin.js` is Control Center. Master Admin manages all rooms. Named Store Leads can assign individual logins within their store. Shared room passwords stay scoped to their room.
+- `access.html` + `access.js` is personal account sign-in; `shared.js` + `shared.css` + `operations.js` + `operations.css` hold shared UI, recovery/history, QR SVG, playback schedules and NWS weather helpers. `sw.js`, `updates.js` and the web manifests control installed app updates.
 - `functions/index.js`, `firestore.rules` and `storage.rules` enforce backend permissions. Keep email-based sign-in and recovery disabled. Confirm through the UI before deleting user content or accounts.
+
+## Quick codebase map
+
+- **Firestore root:** `artifacts/opdslide/public/data/`
+  - Global: `system/masterAdmin`, `system/masterAdmin/sessions/{uid}`, `system/imageCleanup`, `roomMeta/{room}`, `accounts/{user}`, `events/{id}`, `trustedAssignments/{uid}`, `libraryAccess/{uid}`, `backgroundThemes/{themeId}`.
+  - Per room (`rooms/{room}/`): `photos/{photo}`, `adminSessions/{uid}`, `trustedKiosks/{uid}`, `screens/{uid}`, `broadcast/{command|notice|playback|policy}`, `archivedSlides/{slide}`, `studioUploads/{file}`, `studioWeeks/{week}`.
+- **Storage root:** `artifacts/opdslide/public/rooms/{room}/{file}` and `artifacts/opdslide/public/backgrounds/{themeId}/{imageId}`.
+- **Section anchors (grep `/* ----`):**
+  - `display.js`: Dynamic Room Configuration, State, Helpers, Admin Session & UI, Slideshow Engine, Kiosk Mode, Modals & Drawer, Direct Admin Upload, Firebase Live Init & Auto-Reconnect, Wire UI Events.
+  - `admin.js`: Rooms Management, Slideshow Editor & Video/Image Uploads, Firebase Initialization, Event Wiring.
+  - `studio.js`: Config, State, Helpers, Controls, Rendering, Week / FY date, FY calendar picker, View switching, Export, Live Slideshow, Init.
+- **Version bump:** Run `node scripts/bump-version.cjs <x.y.z>` (updates all 10 versioned files: `access.html`, `admin.html`, `admin.js`, `display.html`, `display.js`, `display.webmanifest`, `index.html`, `site.webmanifest`, `studio.js`, `sw.js`).
 
 ## Keep changes focused
 

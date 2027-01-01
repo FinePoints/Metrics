@@ -1,4 +1,4 @@
-const CACHE_NAME = "slide-metrics-v1.3.32";
+const CACHE_NAME = "slide-metrics-v1.3.33";
 const scope = self.registration.scope;
 
 const sdk = ["app","auth","storage","functions","firestore"].map(name =>
@@ -13,6 +13,7 @@ self.addEventListener("install", event => {
       new Request(new URL("operations.js",scope),{cache:"reload"}),
       new Request(new URL("operations.css",scope),{cache:"reload"}),
       new Request(new URL("display.js",scope),{cache:"reload"}),
+      new Request(new URL("display.css",scope),{cache:"reload"}),
       new Request(new URL("display.html",scope),{cache:"reload"}),
       new Request(new URL("tv/index.html",scope),{cache:"reload"})
     ]);
@@ -69,7 +70,7 @@ self.addEventListener("fetch", event => {
   const path = url.pathname.slice(new URL(scope).pathname.length);
   const display = path === "display.html";
   const tvEntry = path === "tv" || path === "tv/" || path === "tv/index.html";
-  const asset = /^((shared|operations)\.(js|css)|(studio|display)\.js|figtree\.woff2|updates\.js|favicon\.svg|waltoncast\.svg|facts\.json)$/.test(path);
+  const asset = /^((shared|operations|studio|display)\.(js|css)|figtree\.woff2|updates\.js|favicon\.svg|waltoncast\.svg|facts\.json)$/.test(path);
   // Always revalidate Control Center without saving it for offline use.
   if (path === "admin.html" && request.mode === "navigate") {
     event.respondWith(fetch(request,{cache:"no-cache"}).catch(offlinePage));

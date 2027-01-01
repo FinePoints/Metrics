@@ -14,7 +14,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     /* ---------------- Dynamic Room Configuration ---------------- */
-    const APP_VERSION = "1.3.32";
+    const APP_VERSION = "1.3.33";
     const APP_ID = "opdslide";
     const DEFAULT_ROOM_CODE = "";
     const LAST_ROOM_KEY = "opdslide_last_room";
@@ -898,7 +898,7 @@ async function signIntoRoom(room,password,remember){
         const moderate=document.createElement("button");
         moderate.type="button";
         if(p.pending)moderate.className="btn-green";
-        moderate.textContent=p.pending?"Approve":"Hold for review";
+        moderate.textContent=p.pending?"Approve":"Hold for Review";
         moderate.onclick=async()=>{
           if(!confirm(moderate.textContent+" · "+(p.caption||p.fileName||p.id)+"?"))return;
           const ref=doc(db,...roomPath(),"photos",p.id);
@@ -919,7 +919,7 @@ async function signIntoRoom(room,password,remember){
           if(p.replacement&&(allowed("approve")||allowed("generate")))info.append(queuedControls(p));
           if(allowed("delete")){
             const trash=document.createElement("button");
-            trash.textContent="Move to bin";trash.onclick=()=>deletePhoto(p);item.append(trash);
+            trash.textContent="Move to Bin";trash.onclick=()=>deletePhoto(p);item.append(trash);
           }
         }
 
@@ -946,7 +946,7 @@ async function signIntoRoom(room,password,remember){
           const del = document.createElement("button");
           del.type = "button";
           del.className = "btn-danger";
-          del.textContent = "Move to bin";
+          del.textContent = "Move to Bin";
           del.title = "Move to recycle bin";
           del.style.padding = "5px 8px";
           del.addEventListener("click", () => deletePhoto(p));
@@ -1980,7 +1980,7 @@ async function signIntoRoom(room,password,remember){
         if(allowed("delete")){
           const button=document.createElement("button");
           button.type="button";
-          button.textContent="Move to bin";
+          button.textContent="Move to Bin";
           button.onclick=()=>deletePhoto(slide);
           actions.append(button);
         }
